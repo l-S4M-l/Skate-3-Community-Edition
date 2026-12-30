@@ -10,7 +10,8 @@
 //   skate3_hd_textures pack <out.s3hd> <dir> <game files>...    the pack of <dir>/<id>.rgba (the upscaled pictures, same form): BC1,
 //                                                               or BC3 where it has alpha, with every mip, each locked to its
 //                                                               original (which is why the game files are read again)
-// Game files: a .big, a folder of them, a disc image (Skate 1's with its loose world streams); for `pack` also the folder of `worn`.
+// Game files: a .big, a folder of them, a disc image (Skate 1's with its loose world streams), Skate It's decrypted image or its folder
+// (its maps alone); for `pack` also the folder of `worn`.
 #include "skate3/assets/bc_encode.hpp"
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/cas_parts.hpp"
@@ -19,6 +20,7 @@
 #include "skate3/assets/hd_textures.hpp"
 #include "skate3/assets/rx2_world.hpp"
 #include "skate3/assets/skate1_world.hpp"
+#include "skate3/assets/skate_it_world.hpp"
 #include "skate3/assets/world_district.hpp"
 #include "skate3/assets/xenos_texture.hpp"
 #include "skate3/io/long_path.hpp"
@@ -48,12 +50,15 @@ namespace {
 std::string lower(std::string s) { for (auto& c : s) c = char(std::tolower(static_cast<unsigned char>(c))); return s; }
 bool is_rx2(std::span<const std::uint8_t> b) { return b.size() > 0x60 && std::memcmp(b.data(), "\x89RW4", 4) == 0; }
 
-// The .big archives of the inputs; of Skate 1's disc also its loose RX2 files and world streams (.xsf); a folder's pictures of `worn`.
+// The .big archives of the inputs; of Skate 1's disc also its loose RX2 files and world streams (.xsf); of Skate It each
+// map's stream (_Pres.wst); a folder's pictures of `worn`.
 std::vector<fs::path> bigs(int argc, char** argv, int first) {
     std::vector<fs::path> out;
     for (int i = first; i < argc; ++i) {
         const fs::path in = argv[i];
-        if (fs::is_directory(in)) {
+        if (const auto skate_it = resolve_skate_it_data(in)) {
+            for (const auto& w : skate_it_worlds(*skate_it)) out.push_back(*skate_it / "level" / w.stream / (std::string(w.stream) + "_Pres.wst"));
+        } else if (fs::is_directory(in)) {
             for (const auto& e : fs::recursive_directory_iterator(in))
                 if (const auto type = lower(e.path().extension().string()); type == ".big" || type == ".rgba") out.push_back(e.path());
         } else if (identify_container(in) == ContainerKind::disc_image) {
@@ -77,6 +82,11 @@ void walk(const fs::path& path, const std::function<void(const std::string& wher
         const auto data = path.parent_path().parent_path().parent_path().parent_path(); // <data>/content/world/stream/BAM.xsf
         visit_skate1_world(data, [&](const AtocRecord& r, std::span<const std::uint8_t> b) { if (is_rx2(b)) visit(path.filename().string(), r.asset_id, b); },
                            false, nullptr, path.stem().string()); // (not what only its far cells hold)
+        return;
+    } else if (type == ".wst") { // <data>/level/<world>/<world>_Pres.wst
+        const auto world = path.parent_path();
+        visit_skate_it_stream(world.parent_path().parent_path(), world.filename().string(), "Pres",
+                              [&](const AtocRecord& r, const std::string& cell, std::span<const std::uint8_t> b) { if (is_skate_it_arena(b)) visit(cell, r.asset_id, b); });
         return;
     } else if (type == ".rx2") {
         skate3::io::ifstream in(path, std::ios::binary);
@@ -131,6 +141,12 @@ struct Found {
     std::string where;
 };
 
+std::string guid_name(std::uint64_t guid) {
+    char t[32];
+    std::snprintf(t, sizeof t, "guid:%016llx", static_cast<unsigned long long>(guid));
+    return t;
+}
+
 int list(int argc, char** argv) {
     const fs::path out = argv[2];
     fs::create_directories(out);
@@ -155,7 +171,20 @@ int list(int argc, char** argv) {
                     } catch (const std::exception& x) { ++failed[std::string("cas_db: ") + x.what()]; }
                 }
         }
+        const auto met = [&](const std::string& id, const GpuTexture& g, const std::string& where) -> Found& { // (under the mutex)
+            auto& f = found[id];
+            if (!f.copies++) f = {g.width, g.height, g.faces, std::uint32_t(g.levels.size()), g.format, g.data.size(), 1, {}, {}, where};
+            f.bigs.insert(file);
+            return f;
+        };
         walk(path, [&](const std::string& where, std::uint64_t asset, std::span<const std::uint8_t> data) {
+            if (is_skate_it_arena(data)) {
+                std::lock_guard l(mutex);
+                for (const auto& mesh : read_skate_it_meshes(data))
+                    for (const auto& [role, guid] : mesh.material.textures) roles[guid_name(guid)].insert(role), shaders[guid_name(guid)].insert(mesh.material.material_class);
+                for (const auto& t : read_skate_it_textures(data)) met(hd::id_text(hd::texture_key(t.texture)), t.texture, where).names.insert(guid_name(t.guid));
+                return;
+            }
             Rx2Arena arena;
             try { arena = parse_rx2(data, {}, layout_of(path)); } catch (const std::exception& e) { std::lock_guard l(mutex); ++failed[std::string("arena: ") + e.what()]; return; }
             for (const auto& m : arena.materials) {
@@ -163,11 +192,7 @@ int list(int argc, char** argv) {
                 for (const auto& p : m.params) {
                     if (const auto n = converter_material_texture(p.string_value); !n.empty()) { roles[n].insert(p.name); shaders[n].insert(m.attributor_material); }
                 }
-                for (const auto& [role, guid] : m.texture_refs) {
-                    char t[32];
-                    std::snprintf(t, sizeof t, "guid:%016llx", static_cast<unsigned long long>(guid));
-                    roles[t].insert(role), shaders[t].insert(m.attributor_material);
-                }
+                for (const auto& [role, guid] : m.texture_refs) roles[guid_name(guid)].insert(role), shaders[guid_name(guid)].insert(m.attributor_material);
             }
             for (std::size_t i = 0; i < arena.textures.size(); ++i) {
                 const auto& t = arena.textures[i];
@@ -176,14 +201,10 @@ int list(int argc, char** argv) {
                     const auto id = hd::id_text(hd::texture_key(g));
                     std::string name = lower(t.name);
                     if (name.ends_with(".texture")) name.resize(name.size() - 8);
-                    char guid[32];
-                    std::snprintf(guid, sizeof guid, "guid:%016llx", static_cast<unsigned long long>(t.guid.value_or(0)));
                     std::lock_guard l(mutex);
-                    auto& f = found[id];
-                    if (!f.copies++) f = {g.width, g.height, g.faces, std::uint32_t(g.levels.size()), g.format, g.data.size(), 1, {}, {}, where};
-                    f.bigs.insert(file);
+                    auto& f = met(id, g, where);
                     if (!name.empty()) f.names.insert(name);
-                    if (t.guid) f.names.insert(guid);
+                    if (t.guid) f.names.insert(guid_name(*t.guid));
                     f.names.insert(converter_texture_name(data, asset, i));
                 } catch (const std::exception& e) { std::lock_guard l(mutex); ++failed["texture format " + std::to_string(t.format) + (t.tiled ? " tiled: " : " linear: ") + e.what()]; }
             }
@@ -226,14 +247,21 @@ std::set<std::string> each(std::set<std::string> wanted, const std::vector<fs::p
             if (const auto id = hd::id_text(key); wanted.erase(id)) use(id, key, g);
             continue;
         }
+        const auto met = [&](const GpuTexture& g) {
+            const auto key = hd::texture_key(g);
+            const auto id = hd::id_text(key);
+            { std::lock_guard l(mutex); if (!wanted.erase(id)) return; }
+            use(id, key, g);
+        };
         walk(path, [&](const std::string&, std::uint64_t, std::span<const std::uint8_t> data) {
+            if (is_skate_it_arena(data)) {
+                for (const auto& t : read_skate_it_textures(data)) met(t.texture);
+                return;
+            }
             for (const auto& t : parse_rx2(data, {}, layout_of(path)).textures) {
                 GpuTexture g;
                 try { g = extract_xenos_texture(data, t); } catch (const std::exception&) { continue; } // (a format `list` counts as failed)
-                const auto key = hd::texture_key(g);
-                const auto id = hd::id_text(key);
-                { std::lock_guard l(mutex); if (!wanted.erase(id)) continue; }
-                use(id, key, g);
+                met(g);
             }
         }, skipped);
     }

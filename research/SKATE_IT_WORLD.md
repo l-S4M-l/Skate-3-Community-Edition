@@ -197,6 +197,9 @@ knows; the X Games mission arrows, `xgames_missions_V5` with an `arrow` texture:
   the renderer refills with the frame before (vk_renderer.cpp record_video_screen, as Skate 2's / 3's screens); HOST family 45 takes the
   frame's post gain back.
 
+- HD textures (2026-12-30): each map's colour textures have larger copies in the pack `hd_textures_skateit`, opened by the player's own disc
+  (research/modding/HD_TEXTURES.md "Skate It"). `skate3_hd_textures list <out> skate_it.iso` lists all of them with their roles.
+
 ### Score attacks as Session Spots (2026-12-19; user: "just do the score attacks do them as session spots")
 
 - `read_skate_it_score_attacks` (assets/skate_it_world): db/skater.vlt `challenges` records `<level>_<kind><NN>` whose parent is
