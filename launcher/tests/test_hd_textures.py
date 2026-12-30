@@ -80,4 +80,4 @@ def test_each_games_pack_is_a_mod_of_its_own(tmp_path: Path) -> None:
         inspected = mod_validator.inspect_package(package)
         assert inspected.warnings == [] and inspected.metadata.type == HD_TEXTURES_TYPE
         ids.add(inspected.metadata.id)
-    assert ids == {"hd-textures", "hd-textures-skate-1", "hd-textures-skate-2"}
+    assert ids == {"hd-textures", "hd-textures-skate-1", "hd-textures-skate-2", "hd-textures-skate-it"}
