@@ -4,12 +4,14 @@ developer mode."""
 from __future__ import annotations
 
 import json
+import struct
 import zipfile
 from pathlib import Path
 
 import pytest
 
 from backend import cosmetic_builder as cb
+from backend.console_texture import read_console_texture
 from backend.errors import ValidationError
 from backend.services import Services
 from conftest import PNG
@@ -313,3 +315,113 @@ def test_an_unexpected_error_is_logged_and_shown_once(qtbot, tmp_path: Path, mon
         error_report.report(*error)
     assert len(shown) == 1 and shown[0][0] == "Something went wrong" and "held" in shown[0][1] and "launcher.log" in shown[0][1]
     assert sum("Unexpected error" in r.message for r in caplog.records) == 2 and caplog.records[0].exc_info
+
+
+# ---- the game's own textures (.psg, .rx2) in the slots: files made here, an 8 x 4 picture (left: a red corner in green; right: blue)
+RED, GREEN, BLUE = b"\xff\0\0", b"\0\xff\0", b"\0\0\xff"
+PICTURE = (8, 4, (RED * 2 + GREEN * 2 + BLUE * 4) + (GREEN * 4 + BLUE * 4) * 3)
+BLOCKS = (struct.pack("<HH4B", 0xF800, 0x07E0, 0b01010000, 0x55, 0x55, 0x55), struct.pack("<HH4B", 0x001F, 0x001F, 0, 0, 0, 0))
+CLEAR = bytes(8)  # a DXT5 block's alpha half: every pixel see-through
+ARGB = [b"\0" + PICTURE[2][at:at + 3] for at in range(0, 96, 3)]
+
+
+def console_file(magic: bytes, record: bytes, pixels: bytes) -> bytes:
+    header = bytearray(0x60); header[:7] = b"\x89RW4" + magic
+    for at, value in ((0x20, 2), (0x30, 0x60), (0x44, 0x100)): struct.pack_into(">I", header, at, value)
+    table = struct.pack(">12I", 0, 0, len(pixels), 0, 0, 0x00010034, 0x90, 0, len(record), 0, 0, 0x000200E8)
+    return (bytes(header) + table + record).ljust(0x100, b"\0") + pixels
+
+
+def psg(fmt: int, pixels: bytes, pitch: int = 0) -> bytes:
+    return console_file(b"ps3", struct.pack(">BBBBIHHHHIII", fmt, 1, 2, 0, 0xAAE4, 8, 4, 1, 0, pitch, 0, 0), pixels)
+
+
+def rx2(fmt: int, order: int, tiled: int, units: dict[int, bytes], size: int, packed: int = 0) -> bytes:
+    swap = {1: 2, 2: 4}[order]
+    pixels = bytearray(size)
+    for at, unit in units.items():
+        pixels[at:at + len(unit)] = b"".join(unit[i:i + swap][::-1] for i in range(0, len(unit), swap))
+    fetch = (tiled << 31, order << 6 | fmt, 3 << 13 | 7, 0, 0, packed << 11)
+    return console_file(b"xb2", bytes(28) + struct.pack(">6I", *fetch), bytes(pixels))
+
+
+CONSOLE_FILES = {
+    "dxt1.psg": psg(0x86, b"".join(BLOCKS)),
+    "dxt5.psg": psg(0x88, b"".join(CLEAR + b for b in BLOCKS)),
+    "argb.psg": psg(0xA5, b"".join(b"".join(ARGB[y * 8:y * 8 + 8]).ljust(64, b"\0") for y in range(4)), pitch=64),
+    "dxt1.rx2": rx2(18, 1, 1, {0: BLOCKS[0], 8: BLOCKS[1]}, 8192),
+    "dxt5.rx2": rx2(20, 1, 1, {0: CLEAR + BLOCKS[0], 32: CLEAR + BLOCKS[1]}, 16384),
+    "tiny.rx2": rx2(18, 1, 1, {1024: BLOCKS[0], 1032: BLOCKS[1]}, 8192, packed=1),  # in the tile of its smaller sizes
+    "argb.rx2": rx2(6, 2, 0, {i // 8 * 128 + i % 8 * 4: pixel[::-1] for i, pixel in enumerate(ARGB)}, 4096),
+}
+
+
+@pytest.mark.parametrize("name", CONSOLE_FILES)
+def test_a_psg_or_rx2_reads_and_a_broken_one_is_refused(tmp_path: Path, name: str) -> None:
+    data = CONSOLE_FILES[name]
+    path = tmp_path / name; path.write_bytes(data)
+    assert read_console_texture(path) == PICTURE
+    for cut in (0, 6, 0x21, 0x70, 0xA0, 0x100, len(data) - 1):
+        path.write_bytes(data[:cut])
+        with pytest.raises(ValidationError, match=name):
+            read_console_texture(path)
+    for at in range(8, 0x100, 4):  # any field gone wild: a picture of its size or a refusal, nothing else
+        for wild in (b"\xff" * 4, b"\0\0\x7f\xff", b"\0" * 4):
+            path.write_bytes(data[:at] + wild + data[at + 4:])
+            try: width, height, rgb = read_console_texture(path)
+            except ValidationError: continue
+            assert len(rgb) == width * height * 3
+
+
+def test_xbox_tiles() -> None:
+    from backend.console_texture import _tiled
+    known = {4: (4, 16, 64, 1152, 2048, 308, 3964), 8: (8, 16, 64, 4224, 2048, 792, 8056), 16: (32, 16, 64, 8320, 2048, 1584, 16240)}
+    for unit, offsets in known.items():
+        assert tuple(_tiled(x, y, unit) for x, y in ((1, 0), (0, 1), (8, 0), (0, 8), (0, 16), (5, 3), (31, 31))) == offsets
+        assert sorted(_tiled(x, y, unit) for x in range(32) for y in range(32)) == list(range(0, 1024 * unit, unit))
+
+
+def test_a_psg_or_rx2_dropped_on_a_slot_becomes_a_png(qtbot, tmp_path: Path, monkeypatch) -> None:
+    """User, 2026-12-30: "convert it inplace so when packing the sce its just a png, make sure with them to strip alpha off"."""
+    from PyQt5.QtCore import QMimeData, QPoint, Qt, QUrl
+    from PyQt5.QtGui import QDragEnterEvent, QDropEvent, QImage
+    from PyQt5.QtWidgets import QMessageBox
+    from gui.cosmetic_builder_page import CosmeticBuilderPage
+    shown = []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda parent, title, text, *a: shown.append(text)))
+    page = CosmeticBuilderPage(lambda: "", lambda folder: "", tmp_path / "builder")  # no game is set
+    qtbot.addWidget(page)
+
+    def drop(slot, path: Path) -> None:
+        data = QMimeData(); data.setUrls([QUrl.fromLocalFile(str(path))])
+        enter = QDragEnterEvent(QPoint(5, 5), Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier)
+        enter.ignore(); slot.dragEnterEvent(enter)
+        assert enter.isAccepted()
+        slot.dropEvent(QDropEvent(QPoint(5, 5), Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier))
+
+    art = tmp_path / "art"; art.mkdir()
+    for name, data in (("TEE.PSG", "dxt5.psg"), ("tee_n.rx2", "dxt5.rx2"), ("thumb.psg", "argb.psg")): (art / name).write_bytes(CONSOLE_FILES[data])
+    (art / "TEE.png").write_bytes(PNG); (art / "broken.rx2").write_bytes(CONSOLE_FILES["dxt1.rx2"][:-1])
+    before = {p: p.read_bytes() for p in art.iterdir()}
+    drop(page.slots["image"], art / "TEE.PSG"); drop(page.slots["normal"], art / "tee_n.rx2"); drop(page.pack_thumb, art / "thumb.psg")
+    images = page.pack.items[0].images
+    made = [Path(p) for p in (images["image"], images["normal"], page.pack.thumb)]
+    assert [p.name for p in made] == ["TEE.png", "tee_n.png", "thumb.png"] and page.slots["image"].name.text() == "TEE.png"
+    for png in made:
+        picture = QImage(str(png))
+        assert (tmp_path / "builder") in png.parents and not picture.hasAlphaChannel()
+        assert [picture.pixelColor(x, y).name() for x, y in ((0, 0), (3, 0), (0, 1), (7, 3))] == ["#ff0000", "#00ff00", "#00ff00", "#0000ff"]
+
+    drop(page.slots["image"], art / "broken.rx2")
+    qtbot.waitUntil(lambda: bool(shown), timeout=2000)
+    assert "broken.rx2 is damaged" in shown[0] and page.slots["image"].path == images["image"] == str(made[0])
+    drop(page.slots["emissive"], art / "TEE.png")
+    assert Path(images["emissive"]) == art / "TEE.png"  # the user's own PNG as it is
+
+    with zipfile.ZipFile(cb.export_sce(page.pack, tmp_path / "tee.sce")) as archive:
+        assert sorted(archive.namelist()) == ["info.json", "mod/my_shirt.png", "mod/my_shirt_emissive.png", "mod/my_shirt_normal.png", "thumb.png"]
+        assert archive.read("mod/my_shirt.png") == made[0].read_bytes()
+    cb.save_project(page.pack, tmp_path / f"tee{cb.PROJECT_SUFFIX}")
+    page.new_pack()
+    cb.check(cb.load_project(tmp_path / f"tee{cb.PROJECT_SUFFIX}"))
+    assert {p: p.read_bytes() for p in art.iterdir()} == before  # nothing changed or added beside the dropped files
