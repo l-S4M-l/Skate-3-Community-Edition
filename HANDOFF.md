@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PB DEMOS GO ON A SECOND LONGER (2026-12-30, branch `pb-demo-tail` on CE main 381b03a4, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi";
+  user: "if they land at the exact tick the run ends you dont see the final score ... if its got the 2s record 3s")
+- Auto Save PB Demos: 3 s after the run instead of 2 for 1-Ups, challenge packs and Skate 2 spots; 1 s instead of none for every other spot, whose run already
+  has Skate 3's 2 s after the timer in it (those are the ones that missed the final score). Still cut where the skater is moved. `pb_rollaway_ticks` in main.cpp;
+  research/modding/PB_LEADERBOARD.md "Rollaway tail".
+- Checked in hidden solo rounds: a combo landed on the run's very last tick at a Skate 3 spot, its score in the last second of the demo in the Replay Editor;
+  a pack and a 1-Up; all their demos verify. In a video of a pack's or a Skate 2 spot's Party Play PB the third second is black: the game goes black there 2 s
+  after a run.
+- NOT checked: an online round, a full build and test run (main.cpp alone rebuilt, on 77430774; no test covers it).
+
 THE LEADERBOARDS SHOW THE SITE'S CATEGORIES ON EACH PHYSICS (2026-12-29, branch `records-site-boards` on CE main 1423eced, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
   session "Online"; the user, asked "Make the in-game Leaderboards show the same categories as the site?": "Match the site"; merged into CE main 2026-12-30)
 - The site changed on 2026-12-29: Skate 3 Normal and Hardcore have Overall only, on every map; a Skate 1 or 2 map's Old School is on Skate 2's physics only, its other

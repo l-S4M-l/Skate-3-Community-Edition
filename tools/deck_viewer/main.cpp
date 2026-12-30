@@ -18108,12 +18108,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ticks, named "<game> PB <score>"; the run gets it as an F10 demo would).
         struct PbAutoDemo{std::uint64_t from=0,end=0,to=0;std::string name;}; // [from, to), the run's end in it: `to` may be ahead (pb_rollaway_ticks)
         // (user 2026-12-19: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway") a run in a Skate 2 world, or a
-        // challenge pack's (Smokey's Challenges: cc_ games), ends on its landing: its PB demo goes on 2 s (120 ticks) past the run's end
+        // challenge pack's (Smokey's Challenges: cc_ games), ends on its landing: its PB demo goes on past the run's end
         // (user 2026-12-26: "do the same for 1up") a 1-Up's run ends at its timer, the script waits 3 s before the next (1 s after a failed online run)
+        // (user 2026-12-30: "if they land at the exact tick the run ends you dont see the final score ... if its got the 2s record 3s") 3 s there,
+        // and 1 s after the other runs, which have Skate 3's 2 s after the timer in them
         const auto pb_rollaway_ticks=[](const std::string& key,const std::string& map,const std::string& type)->std::uint64_t{
-            if(type=="1-Up")return 120;
+            if(type=="1-Up")return 180;
             const auto stem=std::filesystem::path(map).stem().string();
-            return (key.find("|cc_")!=std::string::npos&&key.find("|cc_skateit_")==std::string::npos)||assets::is_skate2_world(stem)||assets::find_skate2_dlc_world(stem)?120:0;}; // (Skate It's score attacks have Skate 3's 2 s after the timer: no tail)
+            return (key.find("|cc_")!=std::string::npos&&key.find("|cc_skateit_")==std::string::npos)||assets::is_skate2_world(stem)||assets::find_skate2_dlc_world(stem)?180:60;}; // (Skate It's score attacks have Skate 3's 2 s)
         std::optional<PbAutoDemo> pb_auto_demo;
         // ==== PB Leaderboard ==== the PB ghost (pb_ghost.hpp): the run it goes with (the player's run under way: its session, its first
         // history tick), the track on show (the session's best run with a demo, read on a worker), the ghost's joints on its skin.
