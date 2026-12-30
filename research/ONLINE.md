@@ -3490,3 +3490,25 @@ cam to work atm it still attached to the user". HOST.
   - A Spot Battle (`ots_univ_01_ol`) to its end: open in his first turn (708 ticks ran meanwhile), B: watching again. Open in his
     next turn until it closed by itself as the own turn came up. All 30 states and the results alike in both games.
   - Not: a real controller, three or more players, a commentator's F2, the sound from the camera's place, the other turn games.
+
+## The freeze when a player joins a running challenge (2026-12-30)
+
+HOST. In a player's log of V.0.5.4, 19 of 21 `ONLINE_CHALLENGE loaded` lines have a slow frame right behind them, 545 to 1200 ms (median 581).
+
+- Cause: a join into a running challenge, and the host's start, make every player load the round. `online_challenge::Host::load` then read, on the game
+  thread and each time: `ChallengeDatabase` (about 170 ms), `load_mission_spatial_index` (420 ms), `add_global_locators` (8 ms). They are the same for
+  every round. Party Play already read them on a worker (`party_play::Host::prepare`).
+- Now `Host::game_data` reads them once, on a worker, from the first frame in an online game (main.cpp, "online load"); `load`, `load_custom` and
+  `load_skate1` take them from there. The database is shared; the places are copied, because a round moves some (`prefer_group_locations`,
+  `place_custom`). A load that comes before the worker is done waits for the rest. Reading that failed is tried again; other packs are read again.
+- 47 loads of seven kinds of challenge, before and after: the same results; median 580 to 3.7 ms, longest 690 to 5.3 ms. About 50 MB stay in memory.
+- From a hard disk that has not read the files yet the first reading took 19 s in one run (another build ran beside it); that was the game thread's before.
+- Custom items (`online_items::Exchange`): SHA-256, decode, and the cache file's opening, sealing and writing ran on the game thread, about 6.5 ms a MB,
+  a returning player's items all in one frame. `check` hands them to a worker, `finish_checks` (every frame, from `tick`) takes the results. 18 MB of
+  items: from the cache about 160 to 1.2 ms on the game thread, newly received 46 to 1 ms. A cache file that does not open is removed and the item asked
+  for again, as before.
+- Hidden games on a local server at 30 fps (`ots_univ_04_ol`), the longest frame at the host's start and at three joins: 634, 607, 608, 605 ms before; 139,
+  41, 42, 42 ms after. With two full games on one PC: 93 to 240 ms at the start, 41 and 50 ms at the join. No Vulkan validation errors.
+- Still there: the joiner's skater as he is swapped in, 70 to 130 ms in one frame (textures 30 to 40, the actors' lists 30 to 40), once more for each
+  item that arrives. A joiner whose board is a pack item costs one more frame of about 130 ms, the one that logs `ONLINE the board of <name>: wheels
+  roll`. Not touched: `load_skate2_own` (San Vanelona's own challenges read Skate 2's files at every load).

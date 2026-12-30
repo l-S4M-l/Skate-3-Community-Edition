@@ -749,6 +749,14 @@ if(TARGET skate3_missions)
     target_compile_options(skate3_online_edges_tests PRIVATE /bigobj)
   endif()
   add_test(NAME online_edges COMMAND skate3_online_edges_tests)
+  # ==== online load ==== a round's data comes from what the game keeps (online_challenge.hpp Host::game_data): the same as reading the
+  # files again, for each kind of round, whatever ran before; with the player's Skate 1 one of its Spot Battles too
+  add_executable(skate3_online_round_load_tests online_round_load_tests.cpp)
+  target_link_libraries(skate3_online_round_load_tests PRIVATE skate3_challenge skate3_missions skate3_assets skate3_debug_viewer skate3_anim_host skate3_core skate3_online_release Xinput9_1_0)
+  target_compile_definitions(skate3_online_round_load_tests PRIVATE SKATE3_HAS_MISSIONS=1 UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  if(MSVC)
+    target_compile_options(skate3_online_round_load_tests PRIVATE /bigobj)
+  endif()
   # ==== walk-in doors ==== Skate 1's, Skate 2's and Skate 3's walk-in teleporters in Free Play; with the player's Skate 1 / 2 their doors
   add_executable(skate3_old_city_doors_tests old_city_doors_tests.cpp)
   target_link_libraries(skate3_old_city_doors_tests PRIVATE skate3_missions skate3_assets skate3_debug_viewer Xinput9_1_0)
@@ -768,6 +776,7 @@ if(TARGET skate3_missions)
   if(SKATE3_GAME_DATA_DIR AND EXISTS "${SKATE3_GAME_DATA_DIR}/big/db.big")
     add_test(NAME online_places_retail COMMAND skate3_online_places_tests "${SKATE3_GAME_DATA_DIR}")
     add_test(NAME online_edges_retail COMMAND skate3_online_edges_tests "${SKATE3_GAME_DATA_DIR}")
+    add_test(NAME online_round_load_retail COMMAND skate3_online_round_load_tests "${SKATE3_GAME_DATA_DIR}")
     add_test(NAME challenge_db_retail COMMAND skate3_challenge_db_check "${SKATE3_GAME_DATA_DIR}" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     # ==== career story ==== the first challenges of the career through the game-side flow (MissionHost + ChallengeBridge on the retail
     # state graph, objectives forced, the end dialog answered with Continue): each must end Owned

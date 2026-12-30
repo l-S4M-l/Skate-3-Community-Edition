@@ -11,6 +11,7 @@
 #include "skate3/online/frames.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -19,6 +20,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -79,9 +81,16 @@ void item_cache() {
     const items::ItemRef ref{0xCE5C000000000001ull, online::sha256(bytes), static_cast<std::uint32_t>(bytes.size())};
     const auto key = items::cache_key({}, online::Bytes{1}), other_key = items::cache_key({}, online::Bytes{2}); // two PCs
     const auto file = dir / (online_items::hash_text(ref.hash) + ".s3cx");
+    const auto settle = [](online_items::Exchange& game) { // until the worker has checked everything
+        for (int k = 0; k < 5000 && game.checking(); ++k) {
+            game.tick(0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
     const auto wear = [&](online_items::Exchange& game, std::optional<online::Key32> with) { // how many requests it makes
         game.set_cache(dir, with);
         game.manifest(7, {ref});
+        settle(game);
         return game.take_requests().size();
     };
     const auto receive = [&](online_items::Exchange& game) {
@@ -91,6 +100,7 @@ void item_cache() {
         m.total = ref.size;
         m.data = bytes;
         game.chunk(m);
+        settle(game);
         return game.take_ready().size();
     };
     const auto entries = [&] { return std::distance(fs::directory_iterator(dir, ec), fs::directory_iterator()); };

@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -843,7 +844,7 @@ inline bool key_is_item(std::uint64_t key, const items::Item& item) {
 
 // ---------------------------------------------------------------------------------------------------------------- the exchange
 
-// What goes on between this game and the server for custom items in one game. Main thread (Session).
+// What goes on between this game and the server for custom items in one game. Main thread (Session); the items are checked on a worker.
 class Exchange {
 public:
     struct Local { std::uint64_t key = 0; items::Hash hash{}; std::shared_ptr<const net::Bytes> bytes; bool still = false; /* WornPicture::still it was made with */ };
@@ -879,10 +880,9 @@ public:
     void manifest(std::uint64_t user, const std::vector<items::ItemRef>& refs) {
         wearing_[user] = refs;
         for (const auto& ref : refs) {
-            if ((known_ && known_(user, ref.key)) || done_.contains(ref.hash) || failed_.contains(ref.hash) || incoming_.contains(ref.hash)) continue;
-            if (from_cache(ref)) continue;
-            incoming_[ref.hash] = Incoming{ref.size, {}, ref.key};
-            requests_.push_back(items::request_message(ref.hash));
+            if ((known_ && known_(user, ref.key)) || done_.contains(ref.hash) || failed_.contains(ref.hash) || incoming_.contains(ref.hash) || checking_.contains(ref.hash)) continue;
+            if (cached(ref)) { check(ref, {}, true); continue; }
+            request(ref);
             std::cout << "ONLINE custom item: asking for " << hash_text(ref.hash).substr(0, 8) << " (" << ref.size << " bytes, worn as 0x" << hex16(ref.key) << ")\n";
         }
     }
@@ -893,23 +893,10 @@ public:
         if (m.total != in.size || m.offset != in.data.size() || m.data.size() > in.size - in.data.size()) { fail(m.hash, "a chunk out of place"); return; }
         in.data.insert(in.data.end(), m.data.begin(), m.data.end());
         if (in.data.size() < in.size) return;
-        Incoming done = std::move(in);
+        const items::ItemRef ref{in.key, m.hash, in.size};
+        auto data = std::move(in.data);
         incoming_.erase(it);
-        if (net::sha256(done.data) != m.hash) { fail(m.hash, "its bytes are not the announced item"); return; }
-        try {
-            ready_.push_back(Ready{m.hash, done.key, items::decode_item(done.data)});
-        } catch (const std::exception& e) {
-            fail(m.hash, std::string("refused: ") + e.what());
-            return;
-        }
-        done_.insert(m.hash);
-        if (cache_key_)
-            if (const auto sealed = items::seal_cached(*cache_key_, m.hash, done.data); !sealed.empty()) {
-                std::error_code ec;
-                skate3::io::create_directories(dir_, ec);
-                try { write_file(cache_file(m.hash), sealed); } catch (const std::exception&) {}
-            }
-        std::cout << "ONLINE custom item: " << hash_text(m.hash).substr(0, 8) << " received and checked (" << done.data.size() << " bytes)\n";
+        check(ref, std::move(data), false);
     }
     // The server ended a request without the item: its owner left, it was busy (an owner uploads four at once), or the item was
     // refused. Asked again after 5, 10 and 15 s while a player still wears it (a refused one is refused again at once).
@@ -928,8 +915,9 @@ public:
     // The session's clock (seconds): the retries that are due are asked again.
     void tick(double now) {
         now_ = now;
+        finish_checks();
         for (auto& [hash, retry] : retries_) {
-            if (retry.at <= 0 || now < retry.at || incoming_.contains(hash) || failed_.contains(hash) || done_.contains(hash)) continue;
+            if (retry.at <= 0 || now < retry.at || checking_.contains(hash) || incoming_.contains(hash) || failed_.contains(hash) || done_.contains(hash)) continue;
             retry.at = 0;
             for (const auto& [user, refs] : wearing_)
                 for (const auto& ref : refs)
@@ -961,6 +949,7 @@ public:
         for (const auto& [user, refs] : wearing_) if (wears(user, key)) users.push_back(user);
         return users;
     }
+    bool checking() const { return !checking_.empty(); }
     void mark_failed(const items::Hash& hash) { failed_.insert(hash); done_.erase(hash); }
     // ==== full characters ==== what a player announced (null: nothing)
     const std::vector<items::ItemRef>* worn_by(std::uint64_t user) const {
@@ -971,30 +960,72 @@ public:
 private:
     struct Incoming { std::uint32_t size = 0; net::Bytes data; std::uint64_t key = 0; };
     std::filesystem::path cache_file(const items::Hash& hash) const { return dir_ / (hash_text(hash) + ".s3cx"); }
-    // An item received in an earlier session: opened with this PC's key (one that does not open goes: another PC's, or cut short) and
-    // checked as if it had just come.
-    bool from_cache(const items::ItemRef& ref) {
+    // An item received in an earlier session. Only looks for the file; the worker opens and checks it.
+    bool cached(const items::ItemRef& ref) const {
         if (!cache_key_) return false;
-        const auto file = cache_file(ref.hash);
         std::error_code ec;
-        if (!skate3::io::exists(file) || skate3::io::file_size(file, ec) != ref.size + items::CACHE_SEAL_BYTES || ec) return false;
-        net::Bytes sealed(ref.size + items::CACHE_SEAL_BYTES);
-        {
-            skate3::io::ifstream in(file, std::ios::binary);
-            in.read(reinterpret_cast<char*>(sealed.data()), static_cast<std::streamsize>(sealed.size()));
-            if (!in) return false;
-        }
-        const auto bytes = items::open_cached(*cache_key_, ref.hash, sealed);
-        if (!bytes || net::sha256(*bytes) != ref.hash) { skate3::io::remove(file, ec); return false; }
+        const auto file = cache_file(ref.hash);
+        return skate3::io::exists(file) && skate3::io::file_size(file, ec) == ref.size + items::CACHE_SEAL_BYTES && !ec;
+    }
+    void request(const items::ItemRef& ref) {
+        incoming_[ref.hash] = Incoming{ref.size, {}, ref.key};
+        requests_.push_back(items::request_message(ref.hash));
+    }
+
+    // ---- the check of an item (SHA-256, decode, cache file), on a worker: about 6.5 ms a MB
+    struct Check { items::ItemRef ref; net::Bytes data; bool from_cache = false; };
+    struct Checked { items::ItemRef ref; bool from_cache = false; std::optional<items::Item> item; std::string why; };
+    void check(const items::ItemRef& ref, net::Bytes data, bool from_cache) {
+        checking_.insert(ref.hash);
+        checks_.push_back({ref, std::move(data), from_cache});
+    }
+    static Checked run_check(Check c, const std::filesystem::path& file, const std::optional<net::Key32>& key) {
+        Checked out{c.ref, c.from_cache, {}, {}};
         try {
-            ready_.push_back(Ready{ref.hash, ref.key, items::decode_item(*bytes)});
-        } catch (const std::exception&) {
-            skate3::io::remove(file, ec);
-            return false;
+            if (c.from_cache) {
+                net::Bytes sealed(c.ref.size + items::CACHE_SEAL_BYTES);
+                skate3::io::ifstream in(file, std::ios::binary);
+                in.read(reinterpret_cast<char*>(sealed.data()), static_cast<std::streamsize>(sealed.size()));
+                auto opened = in ? items::open_cached(*key, c.ref.hash, sealed) : std::nullopt;
+                if (!opened) throw std::runtime_error("its cache file does not open");
+                c.data = std::move(*opened);
+            }
+            if (net::sha256(c.data) != c.ref.hash) throw std::runtime_error("its bytes are not the announced item");
+            out.item = items::decode_item(c.data);
+        } catch (const std::exception& e) {
+            out.why = e.what();
+            std::error_code ec;
+            if (c.from_cache) skate3::io::remove(file, ec);
+            return out;
         }
-        done_.insert(ref.hash);
-        std::cout << "ONLINE custom item: " << hash_text(ref.hash).substr(0, 8) << " from this game's cache\n";
-        return true;
+        if (!c.from_cache && key) try { // a cache file that cannot be written does not cost the item
+            if (const auto sealed = items::seal_cached(*key, c.ref.hash, c.data); !sealed.empty()) {
+                std::error_code ec;
+                skate3::io::create_directories(file.parent_path(), ec);
+                write_file(file, sealed);
+            }
+        } catch (const std::exception&) {}
+        return out;
+    }
+    // Every frame (tick): takes what the worker finished, then hands it what waits. One worker at a time.
+    void finish_checks() {
+        if (check_job_.valid() && check_job_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+            for (auto& c : check_job_.get()) {
+                checking_.erase(c.ref.hash);
+                const auto name = hash_text(c.ref.hash).substr(0, 8);
+                if (c.item) {
+                    done_.insert(c.ref.hash);
+                    ready_.push_back(Ready{c.ref.hash, c.ref.key, std::move(*c.item)});
+                    std::cout << "ONLINE custom item: " << name << (c.from_cache ? " from this game's cache\n" : " received and checked\n");
+                } else if (!c.from_cache) fail(c.ref.hash, c.why);
+                else if (std::any_of(wearing_.begin(), wearing_.end(), [&](const auto& w) { return wears(w.first, c.ref.key); })) request(c.ref); // a bad file: asked for again
+            }
+        if (check_job_.valid() || checks_.empty()) return;
+        check_job_ = std::async(std::launch::async, [todo = std::exchange(checks_, {}), dir = dir_, key = cache_key_]() mutable {
+            std::vector<Checked> out;
+            for (auto& c : todo) { const auto file = dir / (hash_text(c.ref.hash) + ".s3cx"); out.push_back(run_check(std::move(c), file, key)); }
+            return out;
+        });
     }
     void fail(const items::Hash& hash, const std::string& why) {
         incoming_.erase(hash);
@@ -1015,6 +1046,9 @@ private:
     double now_ = 0;
     std::vector<net::Bytes> requests_;
     std::vector<Ready> ready_;
+    std::set<items::Hash> checking_;               // being checked, or waiting for it
+    std::vector<Check> checks_;                    // waiting for the worker
+    std::future<std::vector<Checked>> check_job_;
 };
 
 } // namespace online_items
