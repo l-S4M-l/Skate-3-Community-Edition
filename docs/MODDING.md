@@ -928,14 +928,14 @@ nothing.
 ## HD textures (`hd_textures`)
 
 An HD texture pack is larger copies of a game's own textures: the ground, walls, objects and the skater's clothes look sharper close up.
-There are three, each on its own: `HD Textures` (Skate 3), `HD Textures Skate 1` (San Van and Skate 1's clothes) and `HD Textures Skate 2`
-(New San Van, the DLC worlds and Skate 2's clothes). Any of them can be on together.
+There are four, each on its own: `HD Textures` (Skate 3), `HD Textures Skate 1` (San Van and Skate 1's clothes), `HD Textures Skate 2`
+(New San Van, the DLC worlds and Skate 2's clothes) and `HD Textures: Skate It` (its 14 maps). Any of them can be on together.
 Install the .sce in the launcher and keep it enabled; switch it off there and the game's own textures are back at the next launch.
 
 The pictures are locked to your game: each one opens only with the texture it stands for, read from your own files of that game when a map
 loads. Without those files, or with a changed one, the game uses its own texture and carries on. Skate 3's pack takes 7.2 GB of disk
 space and up to 0.9 GB more video memory than the plain game, Skate 2's 4.1 GB and about 0.4 GB,
-Skate 1's 4.9 GB and about 0.9 GB.
+Skate 1's 4.9 GB and about 0.9 GB, Skate It's 283 MB and at most 35 MB.
 
     info.json, thumb.png
     mod/*.s3hd                      one or more pack files (made with skate3_hd_textures and tools/hd_textures/upscale.py)

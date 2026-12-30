@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+HD TEXTURES FOR SKATE IT'S 14 MAPS (2026-12-30, branch `hd-textures-skate-it` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-hd-skate-it`, NOT merged, not pushed;
+  user: "Start")
+- `Skate It HD textures.sce`, 283 MB, in build-dist\Distributable mods\other: 1,015 colour textures of the maps at 4x, opened by the player's own Skate It files alone. It
+  needs a build with this branch: before it the game did not look for larger pictures on these maps.
+- Code: the Skate It loader asks the packs (`hd::best`, world_district.cpp); `skate3_hd_textures` list / dump / pack read the decrypted image or the folder; the upscaler waits for
+  `skate.3.exe` too (the release's name), not only `skate 3.exe`.
+- Checked: all pictures against their originals; ctest 295 of 295 (the three that need discs, and `skate_it_world` with the real disc, run on their own); launcher tests 430; `upscale.py self-check`;
+  the .sce installed, on and off through the launcher's own code; all 14 maps load with the pack at their spawn; three maps with and without; four 22 s rides in Paris, about 1000 fps both ways.
+- NOT checked: riding around by hand, away from the spawns; travel between maps; online; a card with little memory. One Plan B run took 63 s to close (its first frame came at 11 s);
+  two more took 12 and 14 s, the cause was not found. One run of the upscaler died by itself (python, 0xc000070a) and went on after a restart.
+- How it is made, numbers: research/modding/HD_TEXTURES.md "Skate It".
+
 RAY-TRACED REFLECTIONS FOLLOW THE SURFACE (2026-12-30, branch `ray-reflection-bumps` on CE main a2281e36, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session "performance bugs";
   user: "issues lighting reflections are innacurate too shiny, its like it doesnt take the normal into account so its just like a perfect mirror, it looks super unrealistic";
   merged into CE main 2026-12-30, "looks good merge it")

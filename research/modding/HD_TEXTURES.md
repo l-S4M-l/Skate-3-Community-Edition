@@ -2,7 +2,7 @@
 
 User, 2026-12-22: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE
 ISO SO IT CANT BE GOT WITHOUT IT". Community Edition only. Skate 1 and Skate 2 have packs of their own since 2026-12-25 ("Skate 1 and
-Skate 2" below). Player's side: docs/MODDING.md "HD textures".
+Skate 2" below), Skate It's maps since 2026-12-30 ("Skate It"). Player's side: docs/MODDING.md "HD textures".
 
 ## The lock
 
@@ -179,8 +179,38 @@ Skate 1 (2026-12-28): 2,962 pictures, 3,937 MB (median 1.2 of 255 per texel, 1.3
 oddest looked at by eye, 12 left out: whitish grain on dark folds, made-up glints and wrinkles on skin. The package: 4.9 GB, installed, on and off
 the same way.
 
-Left out: hair of Skate 1 (its strands are laid out in the game), the marquee decks, tinted or painted items, Skate It, and 454 Skate 1 textures
+Left out: hair of Skate 1 (its strands are laid out in the game), the marquee decks, tinted or painted items, and 454 Skate 1 textures
 whose material does not say what they are.
+
+## Skate It (2026-12-30)
+
+The colour textures of its 14 maps at 4x, `assets/mods/hd_textures_skateit`. The Wii's textures go through `hd::best` in
+`load_district_impl` (world_district.cpp) as the game decodes them (CMPR -> BC1, RGB5A3 -> BGRA8, every stored mip): the key is of those
+bytes, so a change to `decode_skate_it_texture` closes the pack. The water, the video screens, the environment cubes and the map
+menu's pictures are read elsewhere and stay the game's own.
+
+    skate3_hd_textures list <work> skate_it.iso                         (the decrypted image, or Dolphin's extracted folder)
+    python tools/hd_textures/upscale.py select <work>/textures.tsv ids.txt
+    skate3_hd_textures dump <in> ids.txt skate_it.iso
+    python tools/hd_textures/upscale.py run <in> <out> --model X
+    skate3_hd_textures pack skateit.s3hd <out> skate_it.iso
+    python tools/hd_textures/upscale.py sce "Skate It HD textures.sce" 1.0.0 skateit.s3hd --mod hd_textures_skateit
+
+1,637 different textures (`list` takes a second): 266 lightmaps, 207 shine maps, 74 masks and a few more are left alone, 24 are colour and
+shine in one and are left out as for the other games. 1,020 to enlarge, small ones: 322 are 128 x 128, 262 are 64 x 64, 3 are 512 x 512, 22.4
+million pixels in all. Packed: 1,015 pictures, 283 MB.
+
+All 1,020 compared with their originals as the other packs (median 2.7 of 255 per texel, 0.14 over a wider area) and for flakes and made-up lines
+along the edges; about 160 of the oddest and 16 at random looked at by eye. Five of 32 x 32 are left out (`SOFT`): twigs, threads, pale spots and a frame the
+game's picture does not have.
+
+Hidden runs at each map's own spawn, 1920 x 1080, the user's config and skater, RTX 4070 Ti SUPER: all 14 maps load with the pack and end clean, no "card is
+full" line. Matrix, Paris and X Games with and without it from the same place: same colours, the skater unchanged. The gain is clear on Paris's and Matrix's
+ground and small in X Games (more grain in the concrete, its large painted lines stay soft).
+
+A 22 s ride in Paris, no frame cap, two without / two with by turns: median 1040, 1232 / 973, 1154 fps. With the pack 6 % lower in both pairs, less than the
+same ride differs from itself. First frame 11.1, 9.3 / 9.5, 9.2 s. The pack adds 6 (Plan B) to 35 MB (Community Center) to a map, reckoned from the pictures' sizes: too
+little for the process's memory counter, whose peak was about 640 MB in every run.
 
 ## Checks
 
