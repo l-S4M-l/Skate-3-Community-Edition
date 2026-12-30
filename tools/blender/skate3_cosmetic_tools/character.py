@@ -21,7 +21,6 @@ BONE_NAME = re.compile(r"^[A-Za-z0-9_]{1,48}$")
 MAX_BONES = 255
 MAX_MATERIALS = 16
 MAX_VERTICES = 250000
-ONLINE_TRIANGLES = 200000       # past this, other players see the default skater
 MOVED = 0.005                   # metres: a game bone this far from where it was counts as moved
 
 
@@ -266,8 +265,8 @@ def check(arm):
         errors.append("%d materials: the most is %d" % (len(materials), MAX_MATERIALS))
     if vertices > MAX_VERTICES:
         errors.append("%d points: the most is %d" % (vertices, MAX_VERTICES))
-    if triangles > ONLINE_TRIANGLES:
-        warnings.append("%d triangles: past %d, other players online see the default skater instead (you still see yours)" % (triangles, ONLINE_TRIANGLES))
+    if triangles > export.ONLINE_TRIANGLES:
+        warnings.append("%d triangles: past %d, other players online see the default skater instead (you still see yours)" % (triangles, export.ONLINE_TRIANGLES))
     info.append("%d mesh(es), %d triangles, about %d points in the game, %d material(s)" % (len(meshes), triangles, vertices, len(materials)))
     return errors, warnings, info
 
@@ -344,8 +343,8 @@ def export_character(arm, name, cid, out_path, author="", version="1.0.0", descr
             raise ValueError("the .glb has %d skins (the game needs exactly one)" % facts["skins"])
         if facts["points"] > MAX_VERTICES:
             raise ValueError("%d points in the .glb: the most is %d" % (facts["points"], MAX_VERTICES))
-        if facts["triangles"] > ONLINE_TRIANGLES:
-            report("WARNING: %d triangles in the .glb: past %d, other players online see the default skater" % (facts["triangles"], ONLINE_TRIANGLES))
+        if facts["triangles"] > export.ONLINE_TRIANGLES:
+            report("WARNING: %d triangles in the .glb: past %d, other players online see the default skater" % (facts["triangles"], export.ONLINE_TRIANGLES))
         entry = {"id": cid, "name": name, "character": True, "gender": gender, "mesh_file": mesh_file}
         thumb = None
         if pictures:
