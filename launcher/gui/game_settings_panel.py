@@ -273,7 +273,7 @@ class GameSettingsPanel(QWidget):
         self._reload_timer.setSingleShot(True)
         self._reload_timer.setInterval(150)
         self._reload_timer.timeout.connect(self._reload_if_changed)
-        self.watcher.fileChanged.connect(lambda _: self._reload_timer.start())
+        self.watcher.fileChanged.connect(self._reload_timer.start)  # no lambda: told late, after the panel is gone, it crashed the launcher
         self._own_write = False
 
     def open_setup(self) -> None:

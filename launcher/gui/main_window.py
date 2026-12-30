@@ -127,9 +127,9 @@ class MainWindow(QMainWindow):
         self._fit_timer = QTimer(self); self._fit_timer.setSingleShot(True); self._fit_timer.setInterval(40); self._fit_timer.timeout.connect(self._fit_ui_scale)
         self._connect(); self.clear_mod_details(); self.tray = TrayController(self, self.launch_game, services.paths.resources)
         self.watcher = QFileSystemWatcher([str(services.paths.data), str(services.paths.profiles), str(services.paths.mods)], self)
-        self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self.refresh)
-        # the window's own timer: none left once it closes. Not while a mod goes in: its files are swapped meanwhile, and the import refreshes
-        self.watcher.directoryChanged.connect(lambda _: self._install_queue or self._refresh_timer.start())
+        self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self._folders_changed)
+        # the window's own timer: none left once it closes. No lambda: told late, after the window is gone, it crashed the launcher
+        self.watcher.directoryChanged.connect(self._refresh_timer.start)
         self.game_exited.connect(self._on_game_exit)
         self.discord_join.connect(self._launch)
         self._restore_geometry(); self.refresh(); QTimer.singleShot(0, self.verify_async)
@@ -559,6 +559,9 @@ class MainWindow(QMainWindow):
         """The Controllers page in front (the game's F8 / `skate 3.exe -controller`), on `input_configs` when given."""
         if input_configs: self.controllers_override = Path(input_configs)
         self.refresh(); self.navigate(self.CONTROLLERS_PAGE); self.show_and_raise()
+
+    def _folders_changed(self) -> None:
+        if not self._install_queue: self.refresh()  # not while a mod goes in: its files are swapped meanwhile, and the import refreshes
 
     def refresh(self) -> None:
         settings = self.services.settings.load(); mods = self.services.mods.list(); profiles = self.services.profiles.list(); active = settings["active_profile"]
