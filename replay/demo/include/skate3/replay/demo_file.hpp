@@ -25,7 +25,8 @@
 //                                  the skater's record (record, truck, wheel, custom, stance, style, animation_style,
 //                                  posture, gestures) and the host settings that change physics (v10_bounce_pop,
 //                                  speed_wobble_strength, speed_wobble_start). Floats as hex words. mod_options <key,key|-> (since
-//                                  2026-12-22): the Mods > Other switches that were on (mod_options.hpp)
+//                                  2026-12-22): the Mods > Other switches that were on (mod_options.hpp). scoring 2 (since
+//                                  2026-12-30): a revert counts as it ends; no line: on every tick of it
 //   profile <n>                    then n lines "| <text>": the skater's profile text (may be 0)
 //   ticks
 //   t <buttons hex> <lt> <rt> <lx> <ly> <rx> <ry> <subtype 0|1> <push> <steer> <brake> <camera> <hash hex>

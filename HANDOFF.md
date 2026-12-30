@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+A REVERT IN A MANUAL KEEPS THE COMBO GOING (2026-12-30, branch `revert-in-manual` on `launcher-pack-updates` d3a94432, worktree `.CLAUDE
+  WORKSPACES\skate3-ce-old-city-doors`, session "bug shi"; user: "reverting drops your points if your in a manual it should not do that")
+- The scoring was told "a revert has ended" (State byte 70) on every tick of a revert. The real game allows six reverts in one combo and counts them by that
+  mark, so a single revert used them all up in 7 ticks and the combo was banked at its end. The mark is on for one tick now, the first after a revert, as in
+  TU3: `StateSelector::revert_exited_normally` through `ScoreFrame` (score_feed.hpp). research/SCORING_1TO1.md "A revert in a manual": the code, a recording,
+  the game's animation graph.
+- As in the real game: the 7th revert ends the combo; a revert's name and its points come when it is over; one that ends in a bail or in the air, or whose deck
+  touches the ground on the way (82D8B168..B178), has neither, but the last kind does not end the combo.
+- Demos: a run's header has `set scoring 2` now. A file without it (every older demo) and a TAS project from before are scored with the old rule, so their
+  scores come out as recorded (`demo_old_revert_score`, research/DEMO_FILES.md). An older build's Validate can refuse a new demo that has a revert in it.
+- skate 3 cpp has the same fix on a branch of the same name.
+- Checked: test `score_feed_goofy_dark_catch` on the retail data: 0 / 1 / 6 / 7 reverts in a manual bank 1 / 1 / 1 / 2 combos (the old rule: 1 / 2 / 7 / 8);
+  hidden rides on University, a tail and a nose manual with two reverts each: one combo each (73 and 59 points; the build before banked the tail ride as three,
+  40, 36 and 31); a recording of the tail ride verifies, and so do two older demos with reverts, one a PB demo of build 825969 (its 4,918 points as recorded);
+  the whole game builds, the 31 scoring, demo, replay and trick tests pass.
+- NOT checked: the full test run, a controller by hand, the `set scoring` line of a new TAS run (compiled only), a recording of the real game with a revert in
+  a manual (there is none).
+- State: on the branch, not merged.
+
 LAUNCHER: MOD UPDATES ARE ASKED ABOUT BY VERSION AND STAY IN, A NEW MOD ASKS TO BE TURNED ON (2026-12-30, branch `launcher-pack-updates` on CE main a2281e36,
   worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi"; user: "packs dont update in the launcher sometimes and overall the popup that
   shows up to replace looks weird with the text saying like - yes make it work better also make it so when installing a new pack it asks if you want it on")

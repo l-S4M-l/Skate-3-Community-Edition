@@ -4228,6 +4228,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // shortcut: the builds by number, another release cut from their code needs its number here.
         const auto demo_late_slide_ground=[&]{return (demo_round_playing()||(tas_run_arg&&demo_file))
             &&(demo_file->header.build=="563566"||demo_file->header.build=="552564");};
+        // ==== revert in a manual ==== demos from before 2026-12-30 (no "set scoring") were scored with State 70 on for a whole revert
+        // (score_feed.hpp): they, and TAS projects from before, keep that, or their recorded scores would not come out again.
+        const auto demo_old_revert_score=[&]{return (demo_round_playing()||(tas_run_arg&&demo_file))&&!demo_file->header.setting("scoring");};
         // ==== demo render ==== --demo-play FILE with --render WxH / --fps N / --output FILE: the demo played into a video
         // (replay/demo video_writer.hpp). Every video frame is drawn, however long that takes: the game runs slower (or faster) than real time
         // so that the video has exactly that size and rate on any PC. --bitrate MBIT, --encoder NAME, --no-hud (the scene alone),
@@ -13090,6 +13093,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     frame.deck_forward={f(lab.body()[24]),f(lab.body()[25]),f(lab.body()[26])};
                     frame.grind_scorable=publication.grind_scorable_152;                 // Grinds 152
                     frame.requests_runout=publication.state_78;                          // State 78
+                    frame.revert_exited_normally=demo_old_revert_score()?state==PS::RevertGround:selector.revert_exited_normally; // State 70
                     frame.retrieving_board=publication.offboard.retrieving_board_323;     // OffBoard 323
                     // ==== border tricks ==== State 69 of a physics respawn: from the tick that has it (a long fall) or the 702 it caused (a
                     // floor: found after this block) until the teleport lands. Held, not a pulse: the graph's category enters 702 a tick later
@@ -17460,6 +17464,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(h.living_world&&!lw_cast_line.empty())h.set("lw_cast",lw_cast_line); // the ambient AI skaters drawn at start-up
                 h.set("v10_bounce_pop",v10_bounce_pop?"1":"0");h.set("speed_wobble_strength",setup_hex(speed_wobble_strength));h.set("speed_wobble_start",setup_hex(speed_wobble_start));
                 if(mirror_world)h.set("mirrored_world","1"); // ==== mirrored world ==== (no line: the normal world, as every older demo)
+                h.set("scoring","2"); // ==== revert in a manual ==== (demo_old_revert_score)
                 h.set("mod_options",replay::demo::mod_option::text(mod_options_now())); // ==== demo mod options ==== (a change during the run: a round event)
                 // ==== Realistic Mod ==== the tuning the run starts with (no line = stock: a run without the mod writes what it always did);
                 // a change during the run adds "realistic_changes" (realistic_sync)
@@ -18001,6 +18006,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(history.on())h.world=history.world(); // ==== city layer ==== (built since the map load)
             std::erase_if(h.settings,[](const auto& kv){return kv.first=="tas"||kv.first.starts_with("party_")||kv.first=="realistic"||kv.first=="realistic_changes";});
             h.set("tas","1");
+            h.set("scoring","2"); // ==== revert in a manual ==== (a new run, also with an older demo or project open)
             if(realistic_now.on)h.set("realistic",realistic_now.to_text()); // ==== Realistic Mod ==== the TAS run keeps the tuning it starts with (pinned)
             h.set("mod_options",replay::demo::mod_option::text(mod_options_now())); // ==== demo mod options ==== (pinned too)
             if(in_party){ // the party's set-up, and the switches that change it (Better Party Play, its cutscenes)
