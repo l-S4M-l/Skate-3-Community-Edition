@@ -648,7 +648,10 @@ anyone who turns **Custom Meshes** off in Mods > Other or Custom Textures off in
 **Cosmetic Builder.** The launcher makes packs for you (the
 Cosmetic Builder button in the sidebar): name the pack, add items, pick each item's model from the alias list, drop its images
 on the Base colour / Normal / Roughness / Metallic / Ambient occlusion / Emissive / Edit Skater picture slots and the pack picture
-on its slot. The form is checked as you type (the launcher's own pack checks). Render Preview has the game draw the item: it
+on its slot. A slot also takes the game's own texture files, a PS3 `.psg` or an Xbox 360 `.rx2` (DXT1, DXT3, DXT5 or A8R8G8B8, up to
+4096 a side; the largest texture when a file holds several): it turns them into a PNG at once, so the pack holds only PNGs. The PNG has
+the texture's colours without its alpha, which the game reads as gloss on clothes. Your file is not changed.
+The form is checked as you type (the launcher's own pack checks). Render Preview has the game draw the item: it
 starts `skate 3.exe` hidden in Edit Skater's set, puts the item on a new skater of its gender under the camera of its Edit Skater
 grid and saves eight views as the skater turns (about ten seconds; the slider turns the skater). Make Edit Skater Picture has the
 game make the item's grid picture as its own are made: the item worn by the skater, cut out on a transparent background and close

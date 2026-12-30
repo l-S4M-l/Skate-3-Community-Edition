@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+COSMETIC BUILDER TAKES PSG AND RX2 (2026-12-30, branch `builder-psg-rx2` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-psg-slots`; user: "make the
+  cosmetic builder work off psg and rx2s dragged into the slot if it does then convert it inplace so when packing the sce its just a png, make sure with them to strip
+  alpha off the psgs and rx2s too"; NOT merged, waits for the user)
+- Every picture slot takes a PS3 `.psg` or an Xbox 360 `.rx2`, dropped or picked, and turns it into a PNG without alpha at once. The preview, a project and the .sce see
+  only the PNG. It is kept under `data/cosmetic_builder/converted/<its picture's hash>/`; nothing is written beside the user's file. A PNG or JPG is used as it is.
+- Read by the launcher itself (`launcher/backend/console_texture.py`, plain Python), not by the game: works before a game is set, 0.05 to 0.3 s a texture.
+  DXT1, DXT3, DXT5 and A8R8G8B8, up to 4096 a side, the largest texture of a file. Sizes and offsets are checked; a bad file gets a message and the slot stays as it was.
+- Checked: every Create-A-Skater texture reads (4,252 PSG, 3,265 RX2); about 460 RX2 against the recomp's `rx2_parser.py`: never more than 1 of 255 apart; about 2,160 textures
+  against the other console's copy: the same but for one modded one and three of another size; by eye DXT1, DXT5 and A8R8G8B8; an .sce made of them holds only PNGs without alpha.
+  Launcher tests: 435 passed, the four window-size ones fail offscreen as on main.
+- NOT checked: a drop by hand from Explorer, the pack in the running game, a real DXT3 file (none in the game's clothes).
+- Left out, with a message: other formats, and an .rx2 written by the genrx2 converter (it stores no size). None of either was found.
+
 RAY-TRACED REFLECTIONS FOLLOW THE SURFACE (2026-12-30, branch `ray-reflection-bumps` on CE main a2281e36, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session "performance bugs";
   user: "issues lighting reflections are innacurate too shiny, its like it doesnt take the normal into account so its just like a perfect mirror, it looks super unrealistic";
   merged into CE main 2026-12-30, "looks good merge it")
