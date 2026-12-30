@@ -337,7 +337,7 @@ class GameSettingsPanel(QWidget):
                     break
         if added:
             try:
-                self._own_write = True
+                self._own_write = bool(self.watcher.files())  # (not watched yet, as at first: this save is never told, the game's next one is)
                 self.settings.save()
             except OSError as exc:
                 self._own_write = False

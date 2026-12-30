@@ -277,13 +277,14 @@ def test_the_search_finds_a_category_by_its_name(qtbot, tmp_path: Path) -> None:
 
 
 def test_a_change_told_after_the_panel_is_gone_does_no_harm(qtbot, tmp_path: Path) -> None:
-    """config.ini changed by the game shows in the open panel; told just after the panel was thrown away, it crashed the launcher."""
+    """config.ini changed by the game shows in the open panel, also the first change after the panel added the keys an older file lacks;
+    told just after the panel was thrown away, it crashed the launcher."""
     import gc
     from PyQt5.QtWidgets import QApplication, QSpinBox
     from gui.game_settings_panel import GameSettingsPanel
     path = tmp_path / "config.ini"; path.write_text("# Max frames per second.\nmax_fps = 60\n", encoding="utf-8")
-    GameSettingsPanel().set_file(path); whole = path.read_text(encoding="utf-8")  # (the first panel adds the keys the file lacks)
     panel = GameSettingsPanel(); qtbot.addWidget(panel); panel.set_file(path)
+    whole = path.read_text(encoding="utf-8"); assert "vulkan = " in whole  # (a key it added)
     path.write_text(whole.replace("max_fps = 60", "max_fps = 77"), encoding="utf-8")
     qtbot.waitUntil(lambda: any(w.value() == 77 for w in panel.findChildren(QSpinBox)))
     for fps in range(80, 90):
