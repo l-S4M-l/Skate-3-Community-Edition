@@ -24,7 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 COSMETIC BUILDER TAKES PSG AND RX2 (2026-12-30, branch `builder-psg-rx2` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-psg-slots`; user: "make the
   cosmetic builder work off psg and rx2s dragged into the slot if it does then convert it inplace so when packing the sce its just a png, make sure with them to strip
-  alpha off the psgs and rx2s too"; NOT merged, waits for the user)
+  alpha off the psgs and rx2s too"; merged into CE main 2026-12-30, "Merge it"; not pushed)
 - Every picture slot takes a PS3 `.psg` or an Xbox 360 `.rx2`, dropped or picked, and turns it into a PNG without alpha at once. The preview, a project and the .sce see
   only the PNG. It is kept under `data/cosmetic_builder/converted/<its picture's hash>/`; nothing is written beside the user's file. A PNG or JPG is used as it is.
 - Read by the launcher itself (`launcher/backend/console_texture.py`, plain Python), not by the game: works before a game is set, 0.05 to 0.3 s a texture.
