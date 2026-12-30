@@ -829,10 +829,9 @@ start as copies of this game's character; each slot keeps the key of the look it
 taken up when the worker is free: a pro = `marquee_character` (his marquee.big build) + `load_character_swap`; a created
 skater = `CasLiveSkater::build_for_puppet` in memory from this game's own part data (a part it lacks, e.g. a DLC pack that
 is not installed, is left out; no cloth); a Skate 2 character = `build_skate2_skater` (below); the stock skater otherwise or
-when the build fails. One build at a time (`std::async`), the finished ones handed to `DebugViewer::replace_extra_actors`
-together once nothing more is being built, so players who arrive together cost one swap. Each call used to rebuild the
-scene's whole upload (0.5 s in University: the join freeze); since 2026-12-06 it replaces the skater model's part alone
-("The join freeze" below). A puppet is not drawn while its player's look is awaited
+when the build fails. One build at a time (`std::async`), the finished ones handed to `DebugViewer::begin_extra_actor_swap`,
+which puts them in without holding a frame ("The skater swap in the background" below). Until 2026-12-30 `replace_extra_actors`
+did it in one frame, and until 2026-12-06 that rebuilt the scene's whole upload ("The join freeze" below). A puppet is not drawn while its player's look is awaited
 (3 s from arrival) or in work (8 s at most). HOST: the batching, the hide and its limits are this port's.
 
 **The viewer (`DebugViewerOptions::live_actor_looks`, `DebugViewer::replace_extra_actors`).** With the option the load keeps
@@ -3508,7 +3507,53 @@ HOST. In a player's log of V.0.5.4, 19 of 21 `ONLINE_CHALLENGE loaded` lines hav
   items: from the cache about 160 to 1.2 ms on the game thread, newly received 46 to 1 ms. A cache file that does not open is removed and the item asked
   for again, as before.
 - Hidden games on a local server at 30 fps (`ots_univ_04_ol`), the longest frame at the host's start and at three joins: 634, 607, 608, 605 ms before; 139,
-  41, 42, 42 ms after. With two full games on one PC: 93 to 240 ms at the start, 41 and 50 ms at the join. No Vulkan validation errors.
+  41, 42, 42 ms after. With two full games on one PC: 93 to 240 ms at the start, 41 and 50 ms at the join. (The validation layer was not on in these runs.)
 - Still there: the joiner's skater as he is swapped in, 70 to 130 ms in one frame (textures 30 to 40, the actors' lists 30 to 40), once more for each
-  item that arrives. A joiner whose board is a pack item costs one more frame of about 130 ms, the one that logs `ONLINE the board of <name>: wheels
-  roll`. Not touched: `load_skate2_own` (San Vanelona's own challenges read Skate 2's files at every load).
+  item that arrives: the next section. (The frame of about 130 ms at a joiner's pack board was that second swap, not the wheels.) Not touched:
+  `load_skate2_own` (San Vanelona's own challenges read Skate 2's files at every load).
+
+## The skater swap in the background (2026-12-30)
+
+HOST. User: "i'm going on my spot battle run, then i get message like x player has joined the pre-game lobby, and that moment my game would stutter for
+few frames during my run".
+
+- Cause: a player's look, built on a worker, went into the scene in one frame on the game thread (`replace_extra_actors` -> `rebuild_live_upload` ->
+  `update_visual_model`): the model with every skater and pedestrian built again (University: 382,471 vertices, 1.9 million indices), the new textures
+  uploaded, and the GPU waited for. 86 to 181 ms in a player's log, median 114.
+- Now `DebugViewer::begin_extra_actor_swap` starts it and `extra_actor_swap` is asked each frame. One worker puts the maps on the new models, builds the
+  merged model and its lists (the same functions as before: `live_board_model`, `append_hidden_actor`, `build_visual_model`), makes the GPU images of the textures the
+  upload does not hold (one block of memory for all) and fills two staging buffers. The draws copy the textures, 8 MB a frame at most (at least one).
+  When all are there and the lists are ready, `finish_model_swap` puts the skaters in between two frames: textures by their serials, ranges, the bundles'
+  first materials. The lists are copied at the start of the next draw.
+- No wait for the GPU: a barrier in front of the list copy covers the frames before it on the same queue; a descriptor set is rewritten when its own
+  frame begins (`model_slots_dirty`); the replaced textures and buffers go once no frame can use them (`model_retired`, at most 16 a frame).
+- The vertex stream: only the slices of actors that moved in it are skinned and copied again. A new count alone no longer fills it whole.
+- What the worker reads is changed by nobody meanwhile: `change_live_sources` waits for it first, then the lists are made again (the player's own skater, his
+  colours, a hat's size). After four tries, or when the model does not fit the room the upload kept, the swap is made in one frame, as before.
+- A puppet with a swap on its way takes up no other recipe (`online_looks::Board::swapping`). One swap runs at a time, with every look that is ready.
+- A window that draws nothing (minimised) for two seconds: `flush_model_swap` copies the rest and waits.
+- The old way stays for the PB ghost, a scene with no kept room, the Blender export and the Cosmetic Builder. `SKATE3_LIVE_SWAP=now`: always (A/B).
+
+MEASURED, hidden games without the 30 fps cap (`SKATE3_HIDDEN_UNCAPPED=1`), University, a Spot Battle in play, on one PC. The joiners were
+`skate3_online_probe --look-pro / --look-text`, so no second game loaded beside the host. A normal frame is 7 ms.
+
+| The frame the skater comes in | before | after |
+|---|---:|---:|
+| a pro | 65 ms | under 12 ms |
+| a created skater with his own board | 72 ms | under 12 ms |
+| another pro | 95 ms | under 12 ms |
+| the same three with ray tracing (`SKATE3_RAYS=5`) | 64, 75, 59 ms, and 18 to 25 the frame after | under 12 ms |
+
+- The swap itself: 0.6 to 1.3 ms on the game thread (one of 2.5 ms), the worker 40 to 90 ms; the skater is in 40 to 100 ms after his look is built.
+- Two players changing their look every 0.9 and 1.3 s for half a minute (30 swaps), one leaving during his: longest frame 18 ms.
+- One frame of 94 ms (in `render`) came three seconds after a swap in one of the runs and in no other. Not explained.
+- Other frames of 14 to 42 ms in these runs, before this change too: the round's load, the end of its opening scene and of a turn (`post_lab` 14 to 42 ms). Not
+  looked into.
+- With a whole second game joining on the same PC (the Skate 2 Rust port), frames of 14 to 75 ms come where its look arrives. The same look sent by
+  the probe (`--save-looks`, `--look-file`) brings none: it is the other game loading.
+- `SKATE3_VERIFY_BOARD_UPLOAD=1` (now against a copy in memory; reading the card's took 4 s a frame): no mismatch in any run.
+- Vulkan validation 1.4.370 with synchronisation validation (`--validation`): no message. With the barrier taken out it reports the index buffer, with the
+  textures freed at once the image view, so it does look at this code. The layer of SDK 1.2.189 crashes on this game, before this change too.
+- Forced in a test build, validated the same way: the player's own skater rebuilt during a swap (11 times), the lists made again, the fall-back to one
+  frame, a second swap (`replace_extra_actors`) meanwhile. In the final build: joins with the window minimised, and with ray tracing.
+- NOT checked: the real server, an AMD or Intel card, San Vanelona, custom maps, more than three players.

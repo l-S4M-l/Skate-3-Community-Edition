@@ -22,8 +22,8 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-HD TEXTURES FOR SKATE IT'S 14 MAPS (2026-12-30, branch `hd-textures-skate-it` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-hd-skate-it`, NOT merged, not pushed;
-  user: "Start")
+HD TEXTURES FOR SKATE IT'S 14 MAPS (2026-12-30, branch `hd-textures-skate-it` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-hd-skate-it`;
+  user: "Start"; merged into CE main 2026-12-30, "Merge it"; not pushed)
 - `Skate It HD textures.sce`, 283 MB, in build-dist\Distributable mods\other: 1,015 colour textures of the maps at 4x, opened by the player's own Skate It files alone. It
   needs a build with this branch: before it the game did not look for larger pictures on these maps.
 - Code: the Skate It loader asks the packs (`hd::best`, world_district.cpp); `skate3_hd_textures` list / dump / pack read the decrypted image or the folder; the upscaler waits for
@@ -33,6 +33,32 @@ HD TEXTURES FOR SKATE IT'S 14 MAPS (2026-12-30, branch `hd-textures-skate-it` on
 - NOT checked: riding around by hand, away from the spawns; travel between maps; online; a card with little memory. One Plan B run took 63 s to close (its first frame came at 11 s);
   two more took 12 and 14 s, the cause was not found. One run of the upscaler died by itself (python, 0xc000070a) and went on after a restart.
 - How it is made, numbers: research/modding/HD_TEXTURES.md "Skate It".
+
+NO MORE STUTTER WHEN ANOTHER PLAYER'S SKATER COMES IN (2026-12-30, on CE main f61944e0, from the Skate 2 Rust port's side)
+- Before: about a second after "<name> has joined pre-game lobby" the joiner's skater was put into the scene in one frame, 86 to 181 ms in a player's log,
+  again for each item of his that came later. Now a worker makes it ready while the game goes on and the frames copy its textures; the swap costs the game
+  thread about 1 ms (`DebugViewer::begin_extra_actor_swap` / `extra_actor_swap`, `VulkanRenderer::begin_model_swap` .. `finish_model_swap`).
+- The old way (`replace_extra_actors`) stays for the PB ghost and as the fall-back. `SKATE3_LIVE_SWAP=now` is the A/B.
+- `skate3_online_probe` can send a look (`--look-pro`, `--look-text`, `--look-file`, `--look-every`), to try joins without a second game.
+- Checked: full build; ctest 297 of 297, with a new one (`online_looks`). Hidden games on a local server: the frame a skater comes in took 59 to 95 ms before, under
+  12 ms after (a normal one is 7 ms there), with ray tracing too. Vulkan validation with synchronisation checks: silent, and it does report two faults put in on purpose. Two CE games: the joiner's skater, clothes
+  and custom board are right in the pictures. Design and numbers: research/ONLINE.md, last section.
+- NOT checked: on the real server with other people; an AMD or Intel card; more than three players at once; San Vanelona and custom maps.
+- Open: 14 to 42 ms in one frame as a round's opening scene or a turn ends (`post_lab`; there before this change).
+- Correction to NO MORE FREEZE WHEN A PLAYER JOINS below: the frame of about 130 ms at a joiner's pack board was a second swap, not the wheels. The validation layer was off in its runs.
+
+COSMETIC BUILDER TAKES PSG AND RX2 (2026-12-30, branch `builder-psg-rx2` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-psg-slots`; user: "make the
+  cosmetic builder work off psg and rx2s dragged into the slot if it does then convert it inplace so when packing the sce its just a png, make sure with them to strip
+  alpha off the psgs and rx2s too"; merged into CE main 2026-12-30, "Merge it"; not pushed)
+- Every picture slot takes a PS3 `.psg` or an Xbox 360 `.rx2`, dropped or picked, and turns it into a PNG without alpha at once. The preview, a project and the .sce see
+  only the PNG. It is kept under `data/cosmetic_builder/converted/<its picture's hash>/`; nothing is written beside the user's file. A PNG or JPG is used as it is.
+- Read by the launcher itself (`launcher/backend/console_texture.py`, plain Python), not by the game: works before a game is set, 0.05 to 0.3 s a texture.
+  DXT1, DXT3, DXT5 and A8R8G8B8, up to 4096 a side, the largest texture of a file. Sizes and offsets are checked; a bad file gets a message and the slot stays as it was.
+- Checked: every Create-A-Skater texture reads (4,252 PSG, 3,265 RX2); about 460 RX2 against the recomp's `rx2_parser.py`: never more than 1 of 255 apart; about 2,160 textures
+  against the other console's copy: the same but for one modded one and three of another size; by eye DXT1, DXT5 and A8R8G8B8; an .sce made of them holds only PNGs without alpha.
+  Launcher tests: 435 passed, the four window-size ones fail offscreen as on main.
+- NOT checked: a drop by hand from Explorer, the pack in the running game, a real DXT3 file (none in the game's clothes).
+- Left out, with a message: other formats, and an .rx2 written by the genrx2 converter (it stores no size). None of either was found.
 
 RAY-TRACED REFLECTIONS FOLLOW THE SURFACE (2026-12-30, branch `ray-reflection-bumps` on CE main a2281e36, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session "performance bugs";
   user: "issues lighting reflections are innacurate too shiny, its like it doesnt take the normal into account so its just like a perfect mirror, it looks super unrealistic";

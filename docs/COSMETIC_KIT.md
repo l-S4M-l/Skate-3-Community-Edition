@@ -50,6 +50,9 @@ tick **Skate 3 Cosmetic Tools**. Its panel is in the 3D Viewport's sidebar (pres
    gender's), its textures and its Edit Skater pictures. Import it in the launcher (**Mods > Import mod**), turn it on, and play. The
    launcher's **Cosmetic Builder** can redo the pictures with the game's own camera (**Make Edit Skater Picture**).
 
+To start from one of the game's own textures, drop its `.psg` (PS3) or `.rx2` (Xbox 360) on a Cosmetic Builder slot: it becomes a PNG
+(`docs/MODDING.md` "Cosmetic Builder").
+
 ## Extra bones
 
 Need a part to hang from its own bone (a tassel, a bag, an ear flap)? Add bones to the skater's skeleton (Edit Mode on the skeleton),
