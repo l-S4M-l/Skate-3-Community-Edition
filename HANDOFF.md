@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NO MORE STUTTER WHEN ANOTHER PLAYER'S SKATER COMES IN (2026-12-30, on CE main f61944e0, from the Skate 2 Rust port's side)
+- Before: about a second after "<name> has joined pre-game lobby" the joiner's skater was put into the scene in one frame, 86 to 181 ms in a player's log,
+  again for each item of his that came later. Now a worker makes it ready while the game goes on and the frames copy its textures; the swap costs the game
+  thread about 1 ms (`DebugViewer::begin_extra_actor_swap` / `extra_actor_swap`, `VulkanRenderer::begin_model_swap` .. `finish_model_swap`).
+- The old way (`replace_extra_actors`) stays for the PB ghost and as the fall-back. `SKATE3_LIVE_SWAP=now` is the A/B.
+- `skate3_online_probe` can send a look (`--look-pro`, `--look-text`, `--look-file`, `--look-every`), to try joins without a second game.
+- Checked: full build; ctest 297 of 297, with a new one (`online_looks`). Hidden games on a local server: the frame a skater comes in took 59 to 95 ms before, under
+  12 ms after (a normal one is 7 ms there), with ray tracing too. Vulkan validation with synchronisation checks: silent, and it does report two faults put in on purpose. Two CE games: the joiner's skater, clothes
+  and custom board are right in the pictures. Design and numbers: research/ONLINE.md, last section.
+- NOT checked: on the real server with other people; an AMD or Intel card; more than three players at once; San Vanelona and custom maps.
+- Open: 14 to 42 ms in one frame as a round's opening scene or a turn ends (`post_lab`; there before this change).
+- Correction to NO MORE FREEZE WHEN A PLAYER JOINS below: the frame of about 130 ms at a joiner's pack board was a second swap, not the wheels. The validation layer was off in its runs.
+
 COSMETIC BUILDER TAKES PSG AND RX2 (2026-12-30, branch `builder-psg-rx2` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-psg-slots`; user: "make the
   cosmetic builder work off psg and rx2s dragged into the slot if it does then convert it inplace so when packing the sce its just a png, make sure with them to strip
   alpha off the psgs and rx2s too"; merged into CE main 2026-12-30, "Merge it"; not pushed)
