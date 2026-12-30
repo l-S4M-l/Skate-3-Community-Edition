@@ -47,7 +47,7 @@ tick **Skate 3 Cosmetic Tools**. Its panel is in the 3D Viewport's sidebar (pres
    - **Over the clothes** (props, belts, necklaces): moved out over whatever top and trousers are worn, so a wire or a chain never
      disappears inside a hoodie.
 4. **Export.** In **3. Export**, name the pack, give your name and press **Export Pack**. You get one `.sce`: the item's meshes (each
-   gender's), its textures and its Edit Skater pictures. Import it in the launcher (**Mods > Import SCE**), tick it, and play. The
+   gender's), its textures and its Edit Skater pictures. Import it in the launcher (**Mods > Import mod**), turn it on, and play. The
    launcher's **Cosmetic Builder** can redo the pictures with the game's own camera (**Make Edit Skater Picture**).
 
 ## Extra bones
@@ -96,7 +96,7 @@ arms), your own extra bones (a tail, ears, a cape). It is chosen in Edit Skater 
 5. Press **Check Character**. It lists what the game would refuse, and says how many game bones you moved and how many you added.
    **Fix Bone Names** renames bones of yours with bad names; **Apply Transforms** bakes a moved or scaled skeleton or mesh.
 6. Name it and press **Export Character**: a `.sce` with `info.json`, `mod/<id>.glb` and a picture. Import it in the launcher
-   (Mods > Import SCE).
+   (Mods > Import mod).
 
 The rules the game checks (Check Character tells you before you export):
 - One skeleton, at most 255 bones. Bone names are 1 to 48 letters, digits or `_`, and different ignoring capitals (Blender's

@@ -13,7 +13,8 @@ from .locking import data_lock
 
 
 def retry(function: Callable, *args, attempts: int = 10, delay: float = 0.2):
-    """Antivirus scanners hold a fresh exe, or a file of a fresh folder, for a moment: try a rename again before giving up."""
+    """Antivirus scanners hold a fresh exe, or a file of a fresh folder, for a moment, and the window reads the launcher's own files while a
+    worker writes them: try again before giving up."""
     for attempt in range(attempts):
         try:
             return function(*args)
@@ -27,7 +28,7 @@ def read_json(path: Path, default: Any) -> Any:
     if not path.exists():
         return default
     try:
-        with path.open("r", encoding="utf-8") as stream:
+        with retry(path.open, "r", -1, "utf-8") as stream:
             return json.load(stream)
     except (OSError, json.JSONDecodeError) as exc:
         backup = path.with_suffix(path.suffix + ".corrupt")
@@ -47,7 +48,7 @@ def atomic_write_json(path: Path, value: Any) -> None:
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(name, path)
+        retry(os.replace, name, path)
     except Exception:
         try:
             os.unlink(name)

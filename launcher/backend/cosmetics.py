@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 
-from .errors import ValidationError
+from .errors import LauncherError, ValidationError
 from .game_folder import gamedata_of
 from .storage import retry
 
@@ -499,6 +499,7 @@ def items_of(metadata_extra: dict[str, Any], installed: Path | None = None) -> l
 
 # ------------------------------------------------------------------ the game's cosmetics folder
 OWN_CHALLENGES = "my-challenges"  # the game's Challenge Maker keeps the player's own challenges in a folder of this name: no mod's
+LEFTOVER = re.compile(r"\..+\.(?:stage|old)-[0-9a-f]+")  # sync_pack_folder's own folders, where a launch was cut off
 
 
 @dataclass(frozen=True)
@@ -549,8 +550,9 @@ def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str,
         for folder in sorted(p for p in target.iterdir() if p.is_dir() and p.name.casefold() != OWN_CHALLENGES):
             marker = _marker(folder)
             mod = marker.get("mod") if marker is not None else None
-            # (by its own name, or a stage / old folder of a launch that was cut off: a copy the player made of a pack has the marker too)
-            if mod is not None and mod not in wanted and (folder.name == mod or folder.name.startswith(f".{mod}.")):
+            # (by its own name: a copy the player made of a pack has the marker too. The game reads a leftover before the pack itself, and
+            # keeps the first of an id: the old version)
+            if LEFTOVER.fullmatch(folder.name) or (mod is not None and mod not in wanted and folder.name == mod):
                 shutil.rmtree(folder, ignore_errors=True)
                 removed.append(folder.name)
     for mod_id, version in sorted(wanted.items()):
@@ -587,6 +589,9 @@ def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str,
                 if old.exists():
                     retry(os.replace, old, destination)
                 raise
+        except PermissionError as exc:
+            raise LauncherError(f"The game's copy of the mod {mod_id} could not be updated: another program has one of its files open. "
+                                "Close the game and any folder window that shows the mod, then press Play again.") from exc
         finally:
             shutil.rmtree(stage, ignore_errors=True)
             shutil.rmtree(old, ignore_errors=True)

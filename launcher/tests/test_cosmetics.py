@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from backend.cosmetics import MANAGED_MARKER, MODEL_ALIASES, sync_cosmetics
-from backend.errors import ValidationError
+from backend.errors import LauncherError, ValidationError
 from backend.mod_validator import inspect_package
 from backend.services import Services
 from backend.verification import KIND_COMMUNITY
@@ -361,12 +361,26 @@ def test_a_pack_that_stays_held_leaves_the_old_one(services: Services, tmp_path:
     sync_cosmetics(tmp_path / "game", services.paths.mods, [("my_decks", "1.0.0")])
     _enable(services, tmp_path, version="1.1.0")
     hold_renames(lambda source: held in source.name)
-    with pytest.raises(PermissionError):
+    with pytest.raises(LauncherError, match="Close the game"):
         sync_cosmetics(tmp_path / "game", services.paths.mods, [("my_decks", "1.1.0")])
     pack = tmp_path / "game" / "cosmetics" / "my_decks"
     assert json.loads((pack / MANAGED_MARKER).read_text(encoding="utf-8"))["version"] == "1.0.0"
     assert (pack / "mod" / "deck.png").read_bytes() == PNG
     assert [p.name for p in pack.parent.iterdir()] == ["my_decks"]  # no stage or old folder left for the game to read
+
+
+def test_what_a_cut_off_launch_left_goes_while_the_pack_is_on(services: Services, tmp_path: Path) -> None:
+    """The game reads the folders by name and keeps the first of an id: an old copy in .my_decks.old-... came before the update."""
+    folder = tmp_path / "game" / "cosmetics"
+    _enable(services, tmp_path)
+    sync_cosmetics(tmp_path / "game", services.paths.mods, [("my_decks", "1.0.0")])
+    shutil.copytree(folder / "my_decks", folder / ".my_decks.old-0123")
+    (folder / ".my_decks.stage-4567").mkdir()  # its marker comes last: this one was cut off before it
+    shutil.copy(folder / "my_decks" / "info.json", folder / ".my_decks.stage-4567")
+    _enable(services, tmp_path, version="1.1.0")
+    sync_cosmetics(tmp_path / "game", services.paths.mods, [("my_decks", "1.1.0")])
+    assert [p.name for p in folder.iterdir()] == ["my_decks"]
+    assert json.loads((folder / "my_decks" / "info.json").read_text(encoding="utf-8"))["version"] == "1.1.0"
 
 
 def test_sync_with_nothing_enabled_makes_no_folder(tmp_path: Path) -> None:

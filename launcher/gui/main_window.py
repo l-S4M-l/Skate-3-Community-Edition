@@ -3,7 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import html
+import logging
 
+from packaging.version import Version
 from PyQt5.QtCore import QByteArray, QDir, QEasingCurve, QEvent, QFileSystemWatcher, QObject, QPropertyAnimation, QRunnable, QSize, QThreadPool, QTimer, Qt, QUrl, pyqtSignal
 from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QImageReader, QMouseEvent, QPixmap, QResizeEvent
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView,
@@ -19,7 +21,8 @@ from backend.hd_textures import HD_TEXTURES_TYPE
 from backend.challenges import CHALLENGES_TYPE
 from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
-from backend.errors import ConfirmationRequired, LauncherError, ValidationError
+from backend.errors import AlreadyInstalled, ConfirmationRequired, LauncherError, ValidationError
+from backend.models import ModMetadata
 from backend.play_time import PlayTime, format_duration, format_last_played
 from backend.custom_maps import PACK as MAP_PACK
 from backend.services import Services
@@ -42,6 +45,8 @@ from .titlebar import TitleBar
 from .tray import TrayController
 from .widgets import (SCROLLBAR_WIDTH, GutterScrollArea, PhotoPen, SettingsCard, StatusLine, ToggleSwitch, filter_setting_rows, scroll_area,
                       section_title, setting_row)
+
+log = logging.getLogger(__name__)
 
 MOD_FILTERS = ("all", "enabled", "builtin", "installed")  # the Mods page's All / Enabled / Built in / Installed buttons
 # ==== support ==== the launch page's orange Support us button (user, 2026-12-09) opens this in the browser
@@ -87,7 +92,7 @@ class MainWindow(QMainWindow):
     discord_join = pyqtSignal(str)  # ==== discord invites ==== a friend's invite accepted in Discord (from its thread): the game's join secret
     install_progress = pyqtSignal(str, int)  # what the import is doing, percent (from the import's thread)
     EDGE = 7
-    SETTINGS_PAGE, CONTROLLERS_PAGE = 3, 4  # main.ui's pages: home, mods, profiles, settings, controllers
+    MODS_PAGE, SETTINGS_PAGE, CONTROLLERS_PAGE = 1, 3, 4  # main.ui's pages: home, mods, profiles, settings, controllers
 
     def __init__(self, services: Services):
         super().__init__()
@@ -121,7 +126,8 @@ class MainWindow(QMainWindow):
         self._connect(); self.clear_mod_details(); self.tray = TrayController(self, self.launch_game, services.paths.resources)
         self.watcher = QFileSystemWatcher([str(services.paths.data), str(services.paths.profiles), str(services.paths.mods)], self)
         self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self.refresh)
-        self.watcher.directoryChanged.connect(lambda _: self._refresh_timer.start())  # the window's own timer: none left once it closes
+        # the window's own timer: none left once it closes. Not while a mod goes in: its files are swapped meanwhile, and the import refreshes
+        self.watcher.directoryChanged.connect(lambda _: self._install_queue or self._refresh_timer.start())
         self.game_exited.connect(self._on_game_exit)
         self.discord_join.connect(self._launch)
         self._restore_geometry(); self.refresh(); QTimer.singleShot(0, self.verify_async)
@@ -279,7 +285,7 @@ class MainWindow(QMainWindow):
         self.ui.createProfileButton.clicked.connect(self.create_profile); self.ui.renameProfileButton.clicked.connect(self.rename_profile); self.ui.duplicateProfileButton.clicked.connect(self.duplicate_profile); self.ui.deleteProfileButton.clicked.connect(self.delete_profile)
         self.ui.importProfileButton.clicked.connect(self.import_profile); self.ui.exportProfileButton.clicked.connect(self.export_profile)
         self.ui.profilesList.itemActivated.connect(lambda item: self.services.profiles.select(item.data(Qt.UserRole)) or self.refresh())
-        self._install_queue: list[Path] = []
+        self._install_queue: list[Path] = []; self._new_mods: list[ModMetadata] = []
         self.install_bar = QProgressDialog("", None, 0, 100, self); self.install_bar.setWindowTitle("Importing"); self.install_bar.setMinimumWidth(440)
         self.install_bar.setMinimumDuration(500); self.install_bar.setAutoReset(False)  # (a small mod is in before it would show)
         self.install_bar.setWindowFlag(Qt.WindowCloseButtonHint, False); self.install_bar.reset()  # (a new one shows itself unasked)
@@ -472,7 +478,7 @@ class MainWindow(QMainWindow):
         self.force_exit = True; self.close(); QTimer.singleShot(0, self._exit_for_update)
 
     def _exit_for_update(self) -> None:
-        import logging, os
+        import os
         self.stop_discord_status(); logging.shutdown()
         os._exit(0)  # the new launcher waits for this process; its lock file is stale once this pid is gone (QLockFile)
 
@@ -905,6 +911,15 @@ class MainWindow(QMainWindow):
         """Yes or No, for what cannot be undone with a click: Enter alone says No."""
         return QMessageBox.question(self, title, text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
+    def _ask(self, title: str, text: str, yes: str, no: str = "Cancel", enter: bool = True) -> bool:
+        """A question whose buttons say what they do. Enter picks `yes` (`enter` False: `no`), the orange one; Esc `no`."""
+        box = QMessageBox(QMessageBox.Question, title, text, parent=self)
+        go, stay = box.addButton(yes, QMessageBox.AcceptRole), box.addButton(no, QMessageBox.RejectRole)
+        default = go if enter else stay
+        self._mark(default, "primary", True); box.setDefaultButton(default); box.setEscapeButton(stay)
+        box.exec_()
+        return box.clickedButton() == go
+
     def close_mod_details(self) -> None:
         self.ui.modList.blockSignals(True)
         try: self.ui.modList.setCurrentRow(-1); self.ui.modList.clearSelection()
@@ -945,6 +960,8 @@ class MainWindow(QMainWindow):
         self._launch()
 
     def _launch(self, invite: str = "") -> None:
+        if self._install_queue:  # (the game would get the version it had, or half of the new one)
+            QMessageBox.information(self, "Still importing", "A mod is still being imported. Press Play when it is done."); return
         arguments = f"{self.services.settings.get('game.launch_arguments') or ''} --discord-join {invite}" if invite else None
         self.ui.playButton.setEnabled(False); self.ui.verificationLabel.setText("Verifying and launching…")
         def done(process: object) -> None:
@@ -1014,19 +1031,42 @@ class MainWindow(QMainWindow):
             self._show_install_progress(f"Importing {path.name}…", 0)
             def progress(step: str, done: int, total: int) -> None:
                 self.install_progress.emit(f"{step} {path.name}: {done / 1e6:.0f} / {total / 1e6:.0f} MB", done * 100 // total)
-            self._work(lambda: self.services.mods.install_path(path, replace=replace, progress=progress), finished, failure)
-        def finished(_: object = None) -> None:
+            self._work(lambda: self.services.mods.install_path(path, replace=replace, progress=progress), lambda mod: finished(mod, not replace), failure)
+        def finished(mod: ModMetadata | None = None, new: bool = False) -> None:
             self.install_bar.reset(); self._install_queue.pop(0)
+            if mod is not None:
+                self.selected_mod = mod.id; self.navigate(self.MODS_PAGE)  # its details open: the version it is now
+                if new: self._new_mods.append(mod)
             if self._install_queue: self._install_next(); return
-            self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("Import SCE"); self.refresh()
+            self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("+  Import mod"); self.refresh(); self._offer_new_mods()
         def report(exc: Exception) -> None:
+            log.warning("Import failed: %s", path, exc_info=exc)
             self.install_bar.reset(); QMessageBox.critical(self, "Import failed", f"{path.name}: {exc}"); finished()
         def failed(exc: Exception) -> None:
             self.install_bar.reset()
-            if not isinstance(exc, ConfirmationRequired): report(exc)
-            elif QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes: install(True, report)
+            if not isinstance(exc, AlreadyInstalled): report(exc)
+            elif self._ask_replace(exc.package, exc.installed): install(True, report)
             else: finished()
         install(False, failed)
+
+    def _next_start(self) -> str:
+        return "\n\nSkate 3 is open: close it and press Play again to get this." if self.services.launcher.running else ""
+
+    def _ask_replace(self, package: ModMetadata, installed: ModMetadata) -> bool:
+        """With both versions: a file that is no newer is one reason an update seems not to take."""
+        name, has, new, note = installed.name, installed.version, package.version, self._next_start()
+        if Version(new) > Version(has): return self._ask("Update mod", f"Update {name} from {has} to {new}?{note}", "Update")
+        if Version(new) < Version(has):
+            return self._ask("Older version", f"You have {name} {has}. This file is older: {new}.\n\nGo back to {new}?{note}", f"Go back to {new}", f"Keep {has}", False)
+        return self._ask("Same version", f"You already have {name} {has}, and this file is {new} too.\n\nInstall it again?{note}", "Install again")
+
+    def _offer_new_mods(self) -> None:
+        """A new mod comes turned off: one question for all that an import brought (user, 2026-12-30)."""
+        new, self._new_mods = self._new_mods, []
+        if not new: return
+        text = f"{new[0].name} is installed.\n\nTurn it on?" if len(new) == 1 else "Installed:\n" + "\n".join(f"•  {mod.name}" for mod in new) + "\n\nTurn them on?"
+        if self._ask("Mod installed" if len(new) == 1 else "Mods installed", text + self._next_start(), "Turn on", "Leave off"):
+            for mod in new: self._set_mod_enabled(mod.id, True)
 
     def toggle_mod(self) -> None:
         if not self.selected_mod or self.selected_mod == HUD_OPTIONS_ID: return
@@ -1053,7 +1093,7 @@ class MainWindow(QMainWindow):
         if (mod_id in profile.enabled_mods) == enable: return
         try: self.services.mods.set_enabled(mod_id, profile.id, enable); self.refresh()
         except ConfirmationRequired as exc:
-            if QMessageBox.question(self, "Resolve dependencies", str(exc)) == QMessageBox.Yes:
+            if QMessageBox.question(self, "Other mods change too", f"{exc}\n\nGo ahead?") == QMessageBox.Yes:
                 self.services.mods.set_enabled(mod_id, profile.id, enable, confirmed=True)
             self.refresh()
         except ValidationError as exc:
@@ -1063,7 +1103,7 @@ class MainWindow(QMainWindow):
         if not self.selected_mod or self.selected_mod.startswith("builtin"): return  # builtin: / builtin-group: (the game's own)
         try: self.services.mods.remove(self.selected_mod)
         except ConfirmationRequired as exc:
-            if QMessageBox.question(self, "Uninstall mod", str(exc)) != QMessageBox.Yes: return
+            if not self._sure("Uninstall mod", f"{exc}\n\nUninstall it?"): return
             self.services.mods.remove(self.selected_mod, confirmed=True)
         self.clear_mod_details(); self.refresh()
 

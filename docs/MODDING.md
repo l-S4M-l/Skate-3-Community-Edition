@@ -561,9 +561,10 @@ model out of your own game data (its LOD 0 in the bind pose, in metres, y up) wi
 that is taken out, so the picture is plain colour. Skate 1 hair and your own pack images keep theirs, which is their cut-out. The same
 from a command line: `skate 3.exe --hidden --export-asset ITEM glb|obj|png OUT`.
 
-**Installing.** In the launcher's Mods page: Import SCE (an `.sce`, a `.zip` of the same layout, or drop the pack's folder on
-the window), then tick it. At the next launch the launcher copies the enabled cosmetics mods into the `cosmetics` folder beside
-`skate 3.exe`, and takes out the ones you switched off or uninstalled. The items are in Edit Skater > Merchandise, first in the grid
+**Installing.** In the launcher's Mods page: Import mod (an `.sce`, a `.zip` of the same layout, or drop the pack's folder on
+the window), then Turn on when it asks. Raise `version` in `info.json` with every change: the launcher asks about an update by its
+number. At the next launch the launcher copies the enabled cosmetics mods into the `cosmetics` folder beside `skate 3.exe`, and
+takes out the ones you switched off or uninstalled. The items are in Edit Skater > Merchandise, first in the grid
 of their kind (Decks, T-Shirts, Pants, Hats ...), with their own name and thumbnail; they are never tinted or locked. An
 item on a model the game has wear styles for gets them with the same image (the styles are other models with the same UVs):
 a tee's low hem, sleeves pushed up, a shirt or jacket open, a hood up, a cap or snapback backwards, 45 degrees left or right,
@@ -610,7 +611,7 @@ own styles, each drawn with its own textures. Export it with `finish YOUR.blend 
 weights needed: the game gives each vertex the tee's own). A skater saved in a wear style whose pack is gone wears the same
 print in the game's shape.
 
-A pack with shapes installs like any other (Import SCE, or `sce_tool.py pack` below): the launcher checks each `mesh_file` and
+A pack with shapes installs like any other (Import mod, or `sce_tool.py pack` below): the launcher checks each `mesh_file` and
 `skin_mesh_file` is a `.glb` in the package, and the `wear_style`, `base_under`, `cloth`, `slot`, `location`, `style_of`, `rope`, `over_clothes`
 fields, by the game's own rules.
 
@@ -1012,7 +1013,7 @@ Party Play under My Challenges right away and on the Challenge Map and online af
 Pack as .sce opens a card of your saved challenges, the same card as Select Random's Custom Selection: the chosen ones glow (all of them
 at first). A or a click chooses one or leaves it out, X chooses all / clears all, Tab or the bar at the top searches. Y (Pack, or a click
 on it) asks for a name and writes `<name>.sce` with the chosen ones beside the packs' folder (`gamedata\<name>.sce` from the launcher; the
-page shows the path): a pack other players add with the launcher's Import SCE. Its challenges are named after the pack, so they never
+page shows the path): a pack other players add with the launcher's Import mod. Its challenges are named after the pack, so they never
 clash with the other player's own My Challenges.
 
 Open Editor is the mouse and keyboard editor. Your skater is hidden and the camera is free:
@@ -1082,7 +1083,7 @@ the repository.
 ## Plugin mods (`plugin`)
 
 Some mods are code that comes in their own `.sce` instead of in the game: without the pack the mod is not in the game at all (no entry on
-Game Settings > Mods). Install the `.sce` in the launcher (Import SCE) and keep it enabled; at each launch the launcher copies it into
+Game Settings > Mods). Install the `.sce` in the launcher (Import mod) and keep it enabled; at each launch the launcher copies it into
 `gamedata\plugins` (a folder placed there by hand is left alone). The game lists each one on Game Settings > Mods like the other mods: its
 own page with Enabled, its settings, Version and By.
 

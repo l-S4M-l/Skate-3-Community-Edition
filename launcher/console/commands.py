@@ -106,7 +106,7 @@ def run(argv: list[str] | None = None, services: Services | None = None) -> int:
         if result not in (None, ""): emit(result, parsed.json_mode)
         return 0
     except ConfirmationRequired as exc:
-        emit_error(str(exc), parsed.json_mode); return 3
+        emit_error(f"{exc} Add --yes to go ahead.", parsed.json_mode); return 3
     except (LauncherError, ValidationError, KeyError, OSError) as exc:
         emit_error(str(exc), parsed.json_mode); return 2
 

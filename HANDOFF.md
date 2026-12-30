@@ -22,6 +22,27 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+LAUNCHER: MOD UPDATES ARE ASKED ABOUT BY VERSION AND STAY IN, A NEW MOD ASKS TO BE TURNED ON (2026-12-30, branch `launcher-pack-updates` on CE main a2281e36,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi"; user: "packs dont update in the launcher sometimes and overall the popup that
+  shows up to replace looks weird with the text saying like - yes make it work better also make it so when installing a new pack it asks if you want it on")
+- The popup showed the command line's words ("bend-map is already installed; upgrade requires --yes."). Now: "Update Bend Map from 1.0.0 to 1.1.0?" with Update /
+  Cancel; a file of the same version and an older one say so, with buttons of their own. Asked from the package's info.json, before the rest of it is read (a pack
+  can be gigabytes and was read twice). The dependency and uninstall questions lost their "--yes" too; only the command line adds it.
+- A new mod: "Turn it on?" once the import is done, one question for all that were dropped together. Then the mod's details open, with its version.
+- Why an update could fail to take, each made to happen first: the window read mods.json while the installer wrote it (Windows refuses the write, the old version
+  went back in: storage.py tries again, for reads too); an old file that could not be deleted undid the finished update and left a half-deleted old version (it
+  now waits in a hidden folder for the next update); a hidden `.<id>.old-` / `.stage-` folder of a launch that was cut off stayed in the game's folder while the
+  mod was on, and the game reads it before the new version (Play removes it); Play during an import started the old version (Play now says to wait).
+- A file or folder held by another program: said in plain words, at an import and at Play; the version that was there stays whole. Failed imports are in the log.
+- A folder the player put into the game's pack folders by hand is still never touched; every kind is now named in Home's activity list, not only cosmetics.
+- The user's own launcher: every mod in the game is the version the list names. One of the six updates in its history was a file of the same version number
+  (Bend Map 1.0.0 over 1.0.0, 12-29), and the old popup named no versions.
+- Checked: launcher tests 430 passed (the 4 about window sizes need the normal Qt platform, not offscreen); the new tests fail on the old code; 300 updates while
+  something kept reading the list, none failed (71 of 450 before); 60 updates in the real window (not on screen); pictures of every popup.
+- NOT checked: a built launcher.exe; by hand with a mouse. In 180 plain updates with the user's own packs the old code did not fail either: the read / write clash
+  is real but rare, so it is not proven to be what the user saw.
+- State: on the branch, not merged.
+
 PB DEMOS GO ON A SECOND LONGER (2026-12-30, branch `pb-demo-tail` on CE main 381b03a4, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi";
   user: "if they land at the exact tick the run ends you dont see the final score ... if its got the 2s record 3s")
 - Auto Save PB Demos: 3 s after the run instead of 2 for 1-Ups, challenge packs and Skate 2 spots; 1 s instead of none for every other spot, whose run already
