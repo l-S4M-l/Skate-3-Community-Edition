@@ -386,3 +386,16 @@ def test_the_home_photo_can_be_changed_and_put_back(qtbot, services, tmp_path, m
     assert len(warned) == 1 and kept.read_bytes() == before  # a file that is no picture changes nothing
     window.reset_home_photo()
     assert not kept.exists()
+
+
+def test_a_folder_change_told_after_the_window_is_gone_does_no_harm(qtbot, services, monkeypatch) -> None:
+    """A mod folder put in by hand shows by itself; told just after the window was thrown away, the change crashed the launcher."""
+    import gc
+    told, refresh = [], MainWindow.refresh
+    monkeypatch.setattr(MainWindow, "refresh", lambda self: told.append(True) or refresh(self))
+    window = MainWindow(services); qtbot.addWidget(window); told.clear()
+    window._install_queue.append("a.sce"); (services.paths.mods / "one").mkdir(); qtbot.wait(300); assert not told  # a mod goes in
+    window._install_queue.clear(); (services.paths.mods / "two").mkdir(); qtbot.waitUntil(lambda: bool(told))
+    for n in range(3):
+        gone = MainWindow(services); QApplication.processEvents(); (services.paths.mods / f"late{n}").mkdir()
+        gone.deleteLater(); del gone; gc.collect(); QApplication.processEvents()
