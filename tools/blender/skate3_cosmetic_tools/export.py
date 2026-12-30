@@ -32,6 +32,13 @@ def item_objects(scene):
     return out
 
 
+ONLINE_TRIANGLES = 200000  # past this, other players see the game's own item
+
+
+def triangles(mesh):
+    return len(mesh.loops) - 2 * len(mesh.polygons)  # (a face of n corners is n - 2)
+
+
 def check(scene):
     """Problems that stop an export, and warnings, for the panel and the export."""
     errors, warnings = [], []
@@ -49,9 +56,9 @@ def check(scene):
         for p in parts:
             if p.type == "MESH" and not p.data.uv_layers:
                 warnings.append("\"%s\": %s has no UVs (its texture will be one colour)" % (name, p.name))
-        loops = sum(len(p.data.loops) for p in parts if p.type == "MESH")
-        if loops > 65535:
-            warnings.append("\"%s\" may have more than 65,535 points in the game (%d face corners): it may not load" % (name, loops))
+        count = sum(triangles(p.data) for p in parts if p.type == "MESH")
+        if count > ONLINE_TRIANGLES:
+            warnings.append("\"%s\" has %d triangles: past %d, other players online see the game's own item instead (you still see yours)" % (name, count, ONLINE_TRIANGLES))
     return errors, warnings
 
 

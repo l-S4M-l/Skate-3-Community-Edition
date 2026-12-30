@@ -325,6 +325,50 @@ void textures_off_tests() {
     check(exchange.take_requests().size() == 1, "switched on again: asked for now");
 }
 
+// ==== item limits ==== the most the player lets their game load: a bigger item is not asked for, one with more triangles not used.
+void item_limit_tests() {
+    namespace items = online::items;
+    const auto ref = [](std::uint64_t key, std::uint8_t hash, std::uint32_t size) { items::ItemRef r; r.key = key; r.hash.fill(hash); r.size = size; return r; };
+    const std::uint64_t skeleton = 0xCE61000000000001ull, part = 0xCE62000000000001ull;
+    check(online_items::is_character_item_key(skeleton) && online_items::is_character_item_key(part) && !online_items::is_character_item_key(0xCE5C000000000001ull), "a character's items");
+    {
+        online_items::Exchange game;
+        game.set_wanted({100, 1});
+        game.manifest(7, {ref(1, 1, 100), ref(2, 2, 101)});
+        check(game.take_requests().size() == 1, "an item past the player's size is not asked for");
+        game.manifest(8, {ref(skeleton, 3, 10), ref(part, 4, 60), ref(part + 1, 5, 60)});
+        check(game.take_requests().empty(), "nor any of a character past it");
+        game.set_wanted({130, 1});
+        game.manifest(8, {ref(skeleton, 3, 10), ref(part, 4, 60), ref(part + 1, 5, 60)});
+        check(game.take_requests().size() == 3, "all of one within it");
+    }
+    items::Item item;
+    item.pack = "their_pack"; item.key = item.name = "Tee"; item.model = 1;
+    items::Item::Texture t;
+    t.width = t.height = 4;
+    t.data.assign(items::texture_bytes(t.format, 4, 4), 0);
+    item.textures.push_back(t);
+    items::Item::Shape m;
+    m.joints = {"Hips"};
+    m.positions = {{0.f, 1.f, 0.f}, {0.1f, 1.f, 0.f}, {0.f, 1.1f, 0.f}};
+    m.normals.assign(3, {0.f, 0.f, 1.f}); m.uvs.resize(3); m.joint_index.resize(3); m.weights.assign(3, {1.f, 0.f, 0.f, 0.f});
+    m.indices = {0, 1, 2, 0, 1, 2};
+    item.slot = "OuterTorso";
+    item.meshes.push_back(m);
+    const auto bytes = items::encode_item(item);
+    for (const std::size_t triangles : {1u, 2u}) {
+        online_items::Exchange game;
+        game.set_wanted({items::MAX_ITEM, triangles});
+        items::ServerItemMessage chunk;
+        chunk.kind = items::ServerItemMessage::Kind::Chunk;
+        chunk.hash = online::sha256(bytes); chunk.total = static_cast<std::uint32_t>(bytes.size()); chunk.data = bytes;
+        game.manifest(7, {{5, chunk.hash, chunk.total}});
+        game.chunk(chunk);
+        for (int k = 0; k < 5000 && game.checking(); ++k) { game.tick(0); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        check(game.take_ready().size() == (triangles == 2 ? 1u : 0u), "an item of 2 triangles is used up to the player's limit");
+    }
+}
+
 // ==== live rename ==== when the second connection, under the new name, takes over from the player's old self (user 7).
 void rename_tests() {
     using Next = op::Rename::Next;
@@ -413,6 +457,7 @@ int main(int argc, char** argv) {
         steady_tests();
         round_pace_tests();
         textures_off_tests();
+    item_limit_tests();
         afk_tests();
         rename_tests();
         auto bank = std::make_shared<anim::abin::Bank>(anim::abin::Bank::load(argv[1]));

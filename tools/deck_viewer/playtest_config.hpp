@@ -202,6 +202,7 @@ struct Config {
     std::optional<bool> v10_bounce_pop;            // ==== v10 bounce pop ====
     std::optional<bool> online_custom_meshes;      // ==== full characters ==== other players' characters / mesh items drawn (Mods > Other)
     std::optional<bool> online_custom_textures;    // ==== custom textures ==== other players' custom things drawn (the online Player List's last row)
+    std::optional<int> online_custom_item_mb, online_custom_mesh_triangles; // ==== item limits ==== the most this game loads of another player's item (unset = the defaults below)
     std::optional<bool> online_physics;            // ==== online physics ==== TU3's network-game physics in an online game or Party Play (Mods > Other)
     std::optional<bool> mods_view_icons;           // ==== mods list ==== mods_view = list | icons (Game Settings > Mods, Y switches)
     std::optional<bool> clean_landings_retail;     // ==== score parity ==== clean_landings = retail (true) / strict (false)
@@ -259,6 +260,7 @@ inline constexpr float input_delay_ms_max = 500.f;
 inline constexpr int default_pad_poll_hz = 60, pad_poll_hz_max = 1000;
 // ==== gpu load ==== the frame cap while another program has the focus (HOST; 0 = none).
 inline constexpr float default_background_fps = 30.f;
+inline constexpr int default_online_custom_item_mb = 30, default_online_custom_mesh_triangles = 200'000; // ==== item limits ==== also the most the server passes on
 
 // ==== foreign cosmetics ==== the comment save_setting writes above cosmetics_sources in a file that lacks it.
 inline constexpr const char* cosmetics_sources_description =
@@ -563,6 +565,13 @@ inline const char* default_text =
     "# online challenge game or during a round. The others keep seeing your skater where it stood.\n"
     "online_replay_editor = on\n"
     "\n"
+    "# Largest custom item (1 to 30): in MB, the most your game loads of another player's custom item or full character online.\n"
+    "# You see the game's own item (or the default skater) in place of a bigger one. Your own items are not limited by this.\n"
+    "online_custom_item_mb = 30\n"
+    "# Most triangles in a custom item (1000 to 200000): the same for the mesh of another player's custom item or full\n"
+    "# character. Lower it if other players' skaters slow your game down.\n"
+    "online_custom_mesh_triangles = 200000\n"
+    "\n"
     "# Spectate notice (on / off): when you start watching another player online (Player List > Spectate, or LB + B), a line\n"
     "# says who you are watching and that B stops. Off: no line; B and LB + B still work. Only here, not in the game's menus.\n"
     "spectate_notice = off\n"
@@ -792,6 +801,17 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "online_custom_textures") { // ==== custom textures ====
             config.online_custom_textures = parse_bool(value);
             if (!config.online_custom_textures) std::cout << "CONFIG line " << number << ": online_custom_textures needs on or off, got \"" << value << "\"\n";
+        } else if (key == "online_custom_item_mb" || key == "online_custom_mesh_triangles") { // ==== item limits ====
+            const bool mb = key == "online_custom_item_mb";
+            const int least = mb ? 1 : 1000, most = mb ? default_online_custom_item_mb : default_online_custom_mesh_triangles;
+            try {
+                std::size_t used = 0;
+                const int n = std::stoi(value, &used);
+                if (used != value.size() || n < least || n > most) throw std::invalid_argument(value);
+                (mb ? config.online_custom_item_mb : config.online_custom_mesh_triangles) = n;
+            } catch (const std::exception&) {
+                std::cout << "CONFIG line " << number << ": " << key << " needs a whole number from " << least << " to " << most << ", got \"" << value << "\"\n";
+            }
         } else if (key == "online") { // ==== online ====
             config.online = parse_bool(value);
             if (!config.online) std::cout << "CONFIG line " << number << ": online needs on or off, got \"" << value << "\"\n";

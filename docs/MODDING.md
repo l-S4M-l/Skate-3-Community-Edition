@@ -620,9 +620,15 @@ wearing an item whose pack is gone wears that slot's default part instead.
 
 **Online.** Other Community Edition players see the pack items you wear even without your pack, on a server that carries custom
 items (the Skate 2 Rust port's server with the custom items extension; research/ONLINE.md "Custom items between players"): your game
-sends each item once through the server (its pictures at most 1024 pixels a side, its meshes as they are, at most 8 MiB an item), and
-theirs checks it and builds it onto your skater. They are not added to their Edit Skater. Skate 2 players and servers without the
-extension see you as before.
+sends each item once through the server (its pictures at most 1024 pixels a side, its meshes as they are up to 200,000 triangles and
+300,000 points, at most 30 MiB an item and 64 MiB a player; a server from before 2026-12-31 takes 65,536 triangles, 65,535 points, 8 MiB
+and 32 MiB), and theirs checks it and builds it onto your skater. They are not added to their Edit Skater. Skate 2 players and servers
+without the extension see you as before.
+
+Each player can lower what their own game loads, in the launcher alone (Settings > Game > Online; the game reads it when it starts):
+**Largest custom item** (`online_custom_item_mb`, 1 to 30, 30 by default; a full character counts whole) and **Most triangles in a custom
+item** (`online_custom_mesh_triangles`, 1,000 to 200,000, 200,000 by default). In place of a bigger item the game's own one shows, in
+place of a bigger full character the default skater.
 
 **Full characters.** A pack entry with `"character": true` is a whole skater in one `.glb`: its own body, clothes and hair, on a
 skeleton you may reshape. Pick one in Edit Skater under **Body Mods > Characters** (the first row once a pack brings one; **None** gives
@@ -642,8 +648,8 @@ game bone and follow it. `gender` is the game skeleton it was made on. The Blend
 (docs/COSMETIC_KIT.md) starts from the game's skater, checks the rules above and exports the pack.
 
 Online, other Community Edition players see your character on a server that carries custom items: it goes as items the server
-already takes (its skeleton, then each material). Over 50,000 points it is not sent and others see the default skater, and so does
-anyone who turns **Custom Meshes** off in Mods > Other or Custom Textures off in the online Player List.
+already takes (its skeleton, then each material). Over 200,000 triangles it is not sent and others see the default skater, and so does
+anyone whose limit above is lower, or who turns **Custom Meshes** off in Mods > Other or Custom Textures off in the online Player List.
 
 **Cosmetic Builder.** The launcher makes packs for you (the
 Cosmetic Builder button in the sidebar): name the pack, add items, pick each item's model from the alias list, drop its images

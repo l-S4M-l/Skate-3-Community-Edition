@@ -114,12 +114,12 @@ inline bool encode_texture(const std::filesystem::path& file, std::uint8_t role,
 }
 
 // A pack mesh as one shape of the container (as read_custom_cosmetic_mesh reads it).
-inline std::optional<items::Item::Shape> encode_shape(const std::filesystem::path& file, std::uint8_t role, std::string& why) {
+inline std::optional<items::Item::Shape> encode_shape(const std::filesystem::path& file, std::uint8_t role, const items::Limits& limits, std::string& why) {
     assets::CustomCosmeticMesh m;
     try { m = assets::read_custom_cosmetic_mesh(file); } catch (const std::exception& e) { why = "its mesh " + file.filename().string() + ": " + e.what(); return std::nullopt; }
-    if (m.positions.empty() || m.positions.size() > items::MAX_VERTICES || m.indices.size() > items::MAX_INDICES) {
+    if (m.positions.empty() || m.positions.size() > limits.vertices || m.indices.size() > limits.indices) {
         why = "its mesh " + file.filename().string() + " has " + std::to_string(m.positions.size()) + " points and " + std::to_string(m.indices.size() / 3) +
-              " triangles (65535 and 65536 at most go online)";
+              " triangles (this server takes " + std::to_string(limits.vertices) + " and " + std::to_string(limits.indices / 3) + " at most)";
         return std::nullopt;
     }
     if (m.joints.size() > 255) { why = "its mesh " + file.filename().string() + " is skinned to more than 255 joints"; return std::nullopt; }
@@ -154,7 +154,7 @@ inline std::optional<items::Item::Shape> encode_shape(const std::filesystem::pat
 }
 
 // The container of this game's pack item `key` names, or none (and `why`).
-inline std::optional<net::Bytes> make_item(std::uint64_t key, std::string& why) {
+inline std::optional<net::Bytes> make_item(std::uint64_t key, const items::Limits& limits, std::string& why) {
     std::string pack_id, entry_key;
     std::uint64_t model = 0, material = 0, under = 0;
     const bool wear = assets::is_custom_cosmetic_model(key);
@@ -175,8 +175,8 @@ inline std::optional<net::Bytes> make_item(std::uint64_t key, std::string& why) 
                 if (item.key == entry_key && item.wear_style == wear) raw = &item;
     if (!raw) { why = "its entry is not in this game's packs (" + pack_id + " \"" + entry_key + "\")"; return std::nullopt; }
     std::vector<items::Item::Shape> shapes;
-    if (!raw->mesh.empty()) { auto s = encode_shape(raw->mesh, items::Item::Mesh, why); if (!s) return std::nullopt; shapes.push_back(std::move(*s)); }
-    if (!raw->skin_mesh.empty()) { auto s = encode_shape(raw->skin_mesh, items::Item::SkinMesh, why); if (!s) return std::nullopt; shapes.push_back(std::move(*s)); }
+    if (!raw->mesh.empty()) { auto s = encode_shape(raw->mesh, items::Item::Mesh, limits, why); if (!s) return std::nullopt; shapes.push_back(std::move(*s)); }
+    if (!raw->skin_mesh.empty()) { auto s = encode_shape(raw->skin_mesh, items::Item::SkinMesh, limits, why); if (!s) return std::nullopt; shapes.push_back(std::move(*s)); }
     for (const std::uint32_t side : {1024u, 512u, 256u}) { // smaller pictures until the item fits one item's size
         items::Item it;
         it.pack = pack_id;
@@ -200,7 +200,7 @@ inline std::optional<net::Bytes> make_item(std::uint64_t key, std::string& why) 
         }
         it.meshes = shapes;
         try {
-            return items::encode_item(it);
+            return items::encode_item(it, limits);
         } catch (const std::invalid_argument& e) {
             why = e.what();
             if (std::string_view(e.what()).find("size one item") == std::string_view::npos) return std::nullopt; // a rule, not the size
@@ -341,16 +341,17 @@ inline std::size_t clear_open_cache(const std::filesystem::path& dir) {
 //   - its SKELETON: slot "CharacterSkeleton", model = the character's id (0xCE61...), material = how many parts follow, location
 //     "female" / "male"; a 4 x 4 picture (an item needs one) and one mesh whose points are the joints: joints = their names, positions =
 //     their rest positions, joint_index[0] = the parent (the joint itself for the root), one triangle (0, 0, 0).
-//   - each PART (a material's triangles, 65536 at most a part): slot "CharacterPart", model = the character's id, material = the part's
+//   - each PART (a material's triangles, a mesh's limits at most a part): slot "CharacterPart", model = the character's id, material = the part's
 //     key (0xCE62...), base_under_material = its index, location "opaque" / "mask" / "blend", cloth = the alpha cutoff (0 .. 0.5);
 //     pictures: image = base colour (the colour factor in it), normal (glTF's, OpenGL: flag NormalOpenGl), roughness = occlusion /
 //     roughness / metallic packed in R / G / B (the factors in it), emissive (the factor in it); one skinned mesh on every joint.
 // The manifest carries the skeleton under the character's id and the parts under their keys. A receiver builds the character only once
 // it holds every one of them, and only within the limits below (a modified sender gets the default skater too).
-inline constexpr std::size_t character_stream_vertices = 50000; // the most a character streams; past it, others see the default skater
+inline constexpr std::size_t character_stream_triangles = items::MAX_INDICES / 3; // the most a character streams; past it, others see the default skater
 inline constexpr std::size_t character_stream_parts = 20;       // (the manifest's 24 items: the skeleton, the parts and a few board items)
 inline constexpr std::uint64_t character_part_tag = 0xCE62ull << 48;
 inline bool is_character_part_key(std::uint64_t key) { return (key >> 48) == 0xCE62u; }
+inline bool is_character_item_key(std::uint64_t key) { return assets::is_full_character(key) || is_character_part_key(key); }
 inline std::uint64_t character_part_key(std::uint64_t character, std::size_t index) {
     std::uint64_t h = 0xcbf29ce484222325ull;
     for (const char c : hex16(character) + ':' + std::to_string(index)) { h ^= static_cast<unsigned char>(c); h *= 0x100000001b3ull; }
@@ -414,19 +415,21 @@ inline items::Item::Texture wire_texture(const assets::SkateTexture& t, std::uin
     return out;
 }
 // This game's character `id` as its containers (the skeleton first, then the parts) under their manifest keys, or none (and `why`).
-inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_character_items(std::uint64_t id, std::string& why) {
+inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_character_items(std::uint64_t id, const items::Limits& limits, std::string& why) {
     const auto c = assets::full_character(id);
     if (!c) { why = "no pack of this game has that character"; return std::nullopt; }
     assets::FullCharacterGlb glb;
     try { glb = assets::read_full_character_glb(c->mesh); } catch (const std::exception& e) { why = e.what(); return std::nullopt; }
-    if (glb.vertex_count() > character_stream_vertices) {
-        why = "it has " + std::to_string(glb.vertex_count()) + " vertices (" + std::to_string(character_stream_vertices) + " at most go online): others see the default skater";
+    std::size_t triangles = 0;
+    for (const auto& p : glb.primitives) triangles += p.indices.size() / 3;
+    if (triangles > character_stream_triangles) {
+        why = "it has " + std::to_string(triangles) + " triangles (" + std::to_string(character_stream_triangles) + " at most go online): others see the default skater";
         return std::nullopt;
     }
     const auto pack = wire_text(c->pack, "_.-", items::MAX_STRING_PACK), key = wire_text(c->key, "_.-() ", items::MAX_STRING_KEY - 8);
     const auto name = wire_text(c->name, "", items::MAX_STRING_NAME, true);
     std::vector<std::pair<std::uint64_t, net::Bytes>> out;
-    // its parts: each material's triangles, 65536 at most (and their points) a part
+    // its parts: each material's triangles, as many a part as a mesh may have
     std::vector<items::Item> parts;
     for (std::uint32_t m = 0; m < glb.materials.size(); ++m) {
         const auto& mat = glb.materials[m];
@@ -472,7 +475,7 @@ inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_cha
                 textures.push_back(wire_texture(e, items::Item::Emissive, 512));
             }
         }
-        for (std::size_t first = 0; first < tris.size(); first += items::MAX_INDICES / 3) {
+        for (std::size_t t = 0; t < tris.size();) {
             items::Item part;
             part.flags = items::Item::Pbr | (mat.normal ? items::Item::NormalOpenGl : 0);
             part.pack = pack;
@@ -486,14 +489,12 @@ inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_cha
             s.role = items::Item::Mesh;
             for (const auto& j : glb.joints) s.joints.push_back(j.name);
             std::map<std::pair<std::size_t, std::uint32_t>, std::uint32_t> point; // (primitive, vertex) -> this part's
-            const auto end = std::min(tris.size(), first + items::MAX_INDICES / 3);
-            for (std::size_t t = first; t < end; ++t)
+            for (; t < tris.size() && s.indices.size() < limits.indices && s.positions.size() + 3 <= limits.vertices; ++t)
                 for (std::uint32_t k = 0; k < 3; ++k) {
                     const auto& prim = glb.primitives[tris[t].first];
                     const auto v = prim.indices[tris[t].second + k];
                     auto [it, fresh] = point.emplace(std::pair{tris[t].first, v}, static_cast<std::uint32_t>(s.positions.size()));
                     if (fresh) {
-                        if (s.positions.size() >= items::MAX_VERTICES) { why = "a material has more than 65535 points in one part"; return std::nullopt; }
                         for (const float x : prim.positions[v]) if (!(std::abs(x) <= items::MAX_REACH)) { why = "it reaches past 2.5 m"; return std::nullopt; }
                         for (const float x : prim.uvs[v]) if (!(std::abs(x) <= 64.f)) { why = "it has UVs past 64"; return std::nullopt; }
                         s.positions.push_back(prim.positions[v]);
@@ -543,8 +544,7 @@ inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_cha
     }
     std::size_t total = 0;
     const auto add = [&](std::uint64_t k, const items::Item& item) {
-        auto bytes = items::encode_item(item);
-        if (bytes.size() > items::MAX_ITEM) throw std::runtime_error("a part is over 8 MiB (smaller pictures)");
+        auto bytes = items::encode_item(item, limits);
         total += bytes.size();
         out.emplace_back(k, std::move(bytes));
     };
@@ -557,7 +557,7 @@ inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_cha
             add(parts[i].material, parts[i]);
         }
     } catch (const std::exception& e) { why = e.what(); return std::nullopt; }
-    if (total > items::MAX_MANIFEST_BYTES) { why = "its items are over 32 MiB together"; return std::nullopt; }
+    if (total > limits.manifest) { why = "its items are over " + std::to_string(limits.manifest >> 20) + " MiB together"; return std::nullopt; }
     return out;
 }
 // A character from the items its player announced (every one checked by decode_item): the glb the builder takes. Throws naming what does
@@ -584,13 +584,14 @@ inline assets::FullCharacterGlb assemble_character(const items::Item& skeleton, 
         if (!names.insert(upper).second) throw std::runtime_error("two bones share a name");
         glb.joints.push_back({sk.joints[j], parent[j] < 0 ? -1 : order_of[static_cast<std::size_t>(parent[j])], sk.positions[j]});
     }
-    std::size_t vertices = 0;
+    std::size_t vertices = 0, triangles = 0;
     for (const auto* part : parts) {
         if (!part || part->slot != "CharacterPart" || part->model != skeleton.model || part->meshes.size() != 1) throw std::runtime_error("a part of another character");
         const auto& s = part->meshes[0];
         if (s.joints != sk.joints) throw std::runtime_error("a part on another skeleton");
         vertices += s.positions.size();
-        if (vertices > character_stream_vertices) throw std::runtime_error("more than " + std::to_string(character_stream_vertices) + " vertices");
+        triangles += s.indices.size() / 3;
+        if (vertices > items::MAX_VERTICES || triangles > character_stream_triangles) throw std::runtime_error("more points or triangles than a character has");
         auto& mat = glb.materials.emplace_back();
         mat.name = part->name;
         mat.metallic = mat.roughness = 1.f; // (baked into the packed map)
@@ -745,9 +746,7 @@ inline std::optional<net::Bytes> make_picture_item(const WornPicture& p, std::st
         }
     }
     try {
-        auto bytes = items::encode_item(it);
-        if (bytes.size() > items::MAX_ITEM) { why = "over 8 MiB"; return std::nullopt; }
-        return bytes;
+        return items::encode_item(it, items::SMALL_LIMITS); // (6 MiB at most: every server takes it)
     } catch (const std::exception& e) {
         why = e.what();
         return std::nullopt;
@@ -857,7 +856,16 @@ public:
     // (==== custom textures ==== switched off; once switched on, their manifest() again asks for what was not): set by the game.
     void set_known(std::function<bool(std::uint64_t user, std::uint64_t key)> known) { known_ = std::move(known); }
 
+    // The most this game loads of another player's item, or of a whole character (config.ini online_custom_item_mb and
+    // online_custom_mesh_triangles, in the launcher's Online settings): what is past it counts as missing, so the game's own version shows.
+    struct Wanted { std::uint64_t bytes = items::MAX_ITEM; std::size_t triangles = items::MAX_INDICES / 3; };
+    void set_wanted(const Wanted& wanted) { wanted_ = wanted; }
+    const Wanted& wanted() const { return wanted_; }
+
     // ---- this game's own
+    // What its items may be on this connection (the server's grant). Other limits than before: the items are made again for them (main.cpp).
+    void set_limits(const items::Limits& limits) { if (limits != limits_) local_.clear(); limits_ = limits; }
+    const items::Limits& limits() const { return limits_; }
     void set_local(std::vector<Local> local) { local_ = std::move(local); }
     std::vector<items::ItemRef> local_refs() const {
         std::vector<items::ItemRef> refs;
@@ -879,8 +887,14 @@ public:
     // ---- other players'
     void manifest(std::uint64_t user, const std::vector<items::ItemRef>& refs) {
         wearing_[user] = refs;
+        std::uint64_t character = 0; // (it counts whole)
+        for (const auto& ref : refs) if (is_character_item_key(ref.key)) character += ref.size;
         for (const auto& ref : refs) {
             if ((known_ && known_(user, ref.key)) || done_.contains(ref.hash) || failed_.contains(ref.hash) || incoming_.contains(ref.hash) || checking_.contains(ref.hash)) continue;
+            if (const auto size = is_character_item_key(ref.key) ? character : ref.size; size > wanted_.bytes) {
+                std::cout << "ONLINE custom item: " << hash_text(ref.hash).substr(0, 8) << " not asked for (" << size << " bytes, this game loads " << wanted_.bytes << " at most)\n";
+                continue;
+            }
             if (cached(ref)) { check(ref, {}, true); continue; }
             request(ref);
             std::cout << "ONLINE custom item: asking for " << hash_text(ref.hash).substr(0, 8) << " (" << ref.size << " bytes, worn as 0x" << hex16(ref.key) << ")\n";
@@ -899,12 +913,13 @@ public:
         check(ref, std::move(data), false);
     }
     // The server ended a request without the item: its owner left, it was busy (an owner uploads four at once), or the item was
-    // refused. Asked again after 5, 10 and 15 s while a player still wears it (a refused one is refused again at once).
+    // refused. Asked again after 5, 10 ... 25 s while a player still wears it (a refused one is refused again at once): longer than
+    // the 64 s an owner's 64 MiB take it.
     void unavailable(const items::Hash& hash) {
         if (!incoming_.erase(hash)) return;
         auto& retry = retries_[hash];
         ++retry.attempts;
-        if (retry.attempts > 3) {
+        if (retry.attempts > 5) {
             failed_.insert(hash);
             std::cout << "ONLINE custom item: " << hash_text(hash).substr(0, 8) << " is not available (its owner left, or the server refused it)\n";
             return;
@@ -1013,7 +1028,11 @@ private:
             for (auto& c : check_job_.get()) {
                 checking_.erase(c.ref.hash);
                 const auto name = hash_text(c.ref.hash).substr(0, 8);
-                if (c.item) {
+                std::size_t triangles = 0;
+                if (c.item) for (const auto& m : c.item->meshes) triangles = std::max(triangles, m.indices.size() / 3);
+                if (triangles > wanted_.triangles)
+                    fail(c.ref.hash, "has " + std::to_string(triangles) + " triangles, this game loads " + std::to_string(wanted_.triangles) + " at most");
+                else if (c.item) {
                     done_.insert(c.ref.hash);
                     ready_.push_back(Ready{c.ref.hash, c.ref.key, std::move(*c.item)});
                     std::cout << "ONLINE custom item: " << name << (c.from_cache ? " from this game's cache\n" : " received and checked\n");
@@ -1036,6 +1055,8 @@ private:
     std::filesystem::path dir_;
     std::optional<net::Key32> cache_key_;
     std::function<bool(std::uint64_t, std::uint64_t)> known_;
+    Wanted wanted_;
+    items::Limits limits_ = items::SMALL_LIMITS;
     std::vector<Local> local_;
     std::vector<items::ItemRef> sent_;
     std::map<std::uint64_t, std::vector<items::ItemRef>> wearing_;
