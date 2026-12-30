@@ -73,6 +73,7 @@ void ChallengeMapScreen::open() {
     search_.clear();unsearched_.reset(); // ==== menu search ==== every opening starts unfiltered (the host has just filled the model)
     enter_open_child();
     model_.teleport_request.clear();model_.signup_request=false;
+    model_.map_texture.clear(); // ==== place maps ==== the new movie shows the city map (OnEnter 8264567C)
     clock_ = 0.0;
     images_.clear();
     next_image_index_ = 0;
@@ -103,6 +104,7 @@ void ChallengeMapScreen::enter_open_child(){
 void ChallengeMapScreen::initialize_listing(){
     set_screen_state(model_.selected>=0&&static_cast<std::size_t>(model_.selected)<model_.items.size()&&!model_.items[static_cast<std::size_t>(model_.selected)].helper.empty()?show_helper_text:hide_info_component);
     for(int state:{refresh_stuff_menu,update_district_title,show_stuff_menu,load_default_map_texture,model_.sub_listing||!search_.empty()?show_stuff_title:hide_stuff_title,update_current_super_tab})set_screen_state(state);
+    refresh_map_picture();
     provider_ready_=true;
 }
 void ChallengeMapScreen::refresh_listing(){
@@ -114,6 +116,7 @@ void ChallengeMapScreen::refresh_listing(){
     set_screen_state(update_current_super_tab);
     set_screen_state(update_district_title);
     set_screen_state(model_.sub_listing||!search_.empty() ? show_stuff_title : hide_stuff_title); // ==== menu search ==== the words as the title
+    refresh_map_picture();
     refresh_map_cursor();
     set_screen_state(update_cursor);
 }
@@ -174,6 +177,7 @@ void ChallengeMapScreen::show_listing(const ChallengeMapModel::Listing& listing)
         ChallengeMapModel::Item none;
         none.text = u"No matches. Backspace clears the search";
         none.selectable = false; none.can_travel = false;
+        if (!listing.items.empty() && !listing.items.front().map.is_skatepark) none.map.texture = listing.items.front().map.texture; // (an old city's list keeps its map)
         model_.items.push_back(std::move(none));
     }
 }
@@ -258,7 +262,7 @@ bool ChallengeMapScreen::input(FeInput input) {
                 model_.signup_request=item.options.empty()&&item.can_sign_up&&option==1;model_.option_request=option;model_.teleport_request=item.mission_id;
                 events_.push_back(std::string(model_.signup_request?"mission signup ":"mission teleport ")+item.mission_id+(item.options.empty()?std::string():" option "+std::to_string(option)));
             }
-            else {details_=true;set_screen_state(show_cic);set_screen_state(refresh_button_help);}
+            else {details_=true;set_screen_state(show_cic);set_screen_state(refresh_button_help);refresh_map_picture();} // 826477C4
         }
         return false;
     case FeInput::back:
@@ -317,8 +321,7 @@ bool ChallengeMapScreen::input(FeInput input) {
                 return model_.selected != before;
             };
             const FeInput back = input == FeInput::up ? FeInput::down : FeInput::up;
-            const bool has_rows = std::any_of(model_.items.begin(), model_.items.end(), [](const auto& item) { return !item.continuation && !item.header; });
-            if (!has_rows) {
+            if (!has_rows()) {
                 if (model_.selected != selected_before) press(back); // one step undoes the one the movie took
             } else {
                 for (std::size_t guard = 0; guard < model_.items.size() && on_continuation(); ++guard)
@@ -369,28 +372,55 @@ void ChallengeMapScreen::render(std::vector<render::UiVertex>& vertices, std::ve
     if (screen_ && provider_ready_) screen_->render(vertices, batches);
 }
 
+bool ChallengeMapScreen::has_rows() const {
+    return std::any_of(model_.items.begin(), model_.items.end(), [](const auto& item) { return !item.continuation && !item.header; });
+}
+
+void ChallengeMapScreen::refresh_map_picture() {
+    const auto* row = model_.selected >= 0 && static_cast<std::size_t>(model_.selected) < model_.items.size()
+                          ? &model_.items[static_cast<std::size_t>(model_.selected)] : nullptr;
+    // An opened row is itself the top of the listing stack, and 8264A070..8264A0E0 asks only a challenge's or a location's for its world: a
+    // skate.Park row (class `world`) shows the city map while its details are open, its screenshot again after B (82647408).
+    std::string name = row && !(details_ && row->mission_id.starts_with("park:")) ? row->map.texture : std::string();
+    // HOST: a picture that is not there (a pack gone, a file that does not read) leaves the city map up, without its places' icons; the
+    // movie would hide the city map and show nothing.
+    map_missing_ = !name.empty() && !(textures_ && textures_("fe\\source\\images\\map\\" + name));
+    if (map_missing_) name.clear();
+    model_.map_is_skatepark = !name.empty() && row->map.is_skatepark;
+    if (name == model_.map_texture) return;
+    model_.map_texture = std::move(name);
+    set_screen_state(refresh_map_texture);
+}
+
 void ChallengeMapScreen::refresh_map_cursor() {
     const auto* row = model_.selected >= 0 && static_cast<std::size_t>(model_.selected) < model_.items.size()
                           ? &model_.items[static_cast<std::size_t>(model_.selected)] : nullptr;
-    model_.cursor_visible = row && row->map_offset && map_anchor_;
+    model_.cursor_visible = row && row->map.offset && map_anchor_ && !map_missing_;
     if (model_.cursor_visible)
-        for (int k = 0; k < 2; ++k) model_.cursor[k] = (*map_anchor_)[static_cast<std::size_t>(k)] + (*row->map_offset)[static_cast<std::size_t>(k)];
+        for (int k = 0; k < 2; ++k) model_.cursor[k] = (*map_anchor_)[static_cast<std::size_t>(k)] + (*row->map.offset)[static_cast<std::size_t>(k)];
 }
 
-// sub_8264A2A0 per row of the current listing (AddIcon 0x8268D408), the highlighted row's icon added last (on top).
+// sub_8264A2A0 per row of the current listing (AddIcon 0x8268D408), the highlighted row's icon added last (on top). ==== place maps ====
+// Only the rows on the picture that is up have one. HOST: TU3 (82649CD8) asks for the highlighted row's map_category, and for its world
+// where either has D0CCFFEE345565A4; Danny Way's, Art Gallery's and Maloof NYC's worlds do not, so there it strews the city's spots of
+// that category over the DLC's map, at places that mean nothing on it.
 std::vector<AptHost::MapIcon> ChallengeMapScreen::map_icons(float anchor_x, float anchor_y) const {
     if (!map_anchor_ || (*map_anchor_)[0] != anchor_x || (*map_anchor_)[1] != anchor_y) {
         map_anchor_ = std::array<float, 2>{anchor_x, anchor_y};
         anchor_moved_ = true;
     }
     std::vector<MapIcon> out;
+    if (map_missing_) return out;
+    const auto* shown = model_.selected >= 0 && static_cast<std::size_t>(model_.selected) < model_.items.size()
+                            ? &model_.items[static_cast<std::size_t>(model_.selected)] : nullptr;
     const auto add = [&](const ChallengeMapModel::Item& row) {
-        if (!row.map_offset || row.map_icon.empty() || !textures_) return;
-        out.push_back({textures_("map_icon:" + row.map_icon), anchor_x + (*row.map_offset)[0], anchor_y + (*row.map_offset)[1], 32.f});
+        if (!row.map.offset || row.map_icon.empty() || !textures_ || (shown && row.map.texture != shown->map.texture)) return;
+        out.push_back({textures_("map_icon:" + row.map_icon), anchor_x + (*row.map.offset)[0], anchor_y + (*row.map.offset)[1], 32.f});
     };
-    for (std::size_t i = 0; i < model_.items.size(); ++i)
-        if (static_cast<int>(i) != model_.selected) add(model_.items[i]);
-    if (model_.selected >= 0 && static_cast<std::size_t>(model_.selected) < model_.items.size()) add(model_.items[static_cast<std::size_t>(model_.selected)]);
+    // ==== old city maps ==== a category with a map (an old city's) has its places' icons there, as Skate 2's own map screen
+    for (const auto& row : shown && !shown->map.texture.empty() && !shown->children.empty() ? shown->children : model_.items)
+        if (&row != shown) add(row);
+    if (shown) add(*shown);
     return out;
 }
 
@@ -403,6 +433,13 @@ const AptTextureBinding* ChallengeMapScreen::image_texture(std::string_view name
     if (it != images_.end()) return it->second;
     // CustomButton glyphs ("button_A.Texture" ...) come from the shared buttons.rx2.
     return name.starts_with("button_") && textures_ ? textures_(name) : nullptr;
+}
+
+// HOST: the movie's dark panel behind a list or a row's details (character 17 in mFrame) ends in a hard line at x = 632. Skate 1's bright map
+// and Skate It's pictures begin just left of it and are drawn without the panel; the list stands on black there anyway.
+bool ChallengeMapScreen::shape_override(const AptInstance& inst, const CustomControlDraw&) const {
+    const auto* frame = inst.parent() ? inst.parent()->parent() : nullptr;
+    return frame && frame->name() == "mFrame" && inst.character_id() == 17 && (model_.map_texture.starts_with("skate1\\") || model_.map_texture.starts_with("skateit\\"));
 }
 
 AptValue ChallengeMapScreen::global(std::string_view name) {
@@ -563,7 +600,7 @@ AptValue ChallengeMapScreen::fe_challenge_map(std::string_view method, std::span
     if (method == "IsSelectAvailable") // sub_8262E778
         return AptValue::of(selected_item&&selected_item->selectable&&(!details_||selected_item->can_travel));
     // 8264BB10: the current node's row (vt+0x2C) -> HasHelper (node vt+0x34 82D0D5A8 -> handler 826485A0: true only for map_filter
-    // / map_listing rows) -> GetHelper (82D0D5D8 -> 82648608: helper field 5FBB2C3F59FC6F1A), else "#". Challenge and location
+    // / map_commands rows) -> GetHelper (82D0D5D8 -> 82648608: helper field 5FBB2C3F59FC6F1A), else "#". Challenge and location
     // rows have no helper (Item::helper empty).
     if (method == "GetMapHelperInfoString") {
         if (m.selected >= 0 && static_cast<std::size_t>(m.selected) < count && !m.items[static_cast<std::size_t>(m.selected)].helper.empty())
@@ -606,7 +643,9 @@ AptValue ChallengeMapScreen::game(std::string_view method, std::span<const AptVa
     if(method=="OnMenuHilight"){
         const auto index=static_cast<int>(arg(1).to_number());
         if(!details_&&index>=0&&static_cast<std::size_t>(index)<model_.items.size())model_.selected=index;
-        refresh_map_cursor();set_screen_state(update_cursor); // 826477D8 -> RefreshMapIcons 82649CD8 -> SetScreenState(110)
+        // ==== online ==== a later line of a wrapped row is passed at once (input): the picture of the row after it, not the city map in between
+        if(!(model_.selected>=0&&static_cast<std::size_t>(model_.selected)<model_.items.size()&&model_.items[static_cast<std::size_t>(model_.selected)].continuation&&has_rows()))refresh_map_picture();
+        refresh_map_cursor();set_screen_state(update_cursor); // 826477D8 -> 82649FF8 -> RefreshMapIcons 82649CD8 -> SetScreenState(110)
         return {};
     }
     if (method == "OnMenuGetItemEnabled") return AptValue::of(true);
@@ -884,7 +923,7 @@ void PauseFrontEnd::input(FeInput input) {
                 challenge_action_=item->name;crossbar_.close();state_=State::closed;
                 events.push_back("FE challenge action "+item->name);
             } else if(item->name=="LeaveChallenge"||item->name=="ChallengeOptions"||item->name=="EndChallenge"||
-                      item->name=="SignIn"||item->name=="OnlineTeam"||item->name=="QuitSession"||item->name=="SwitchTeam"){ // (OnlineTeam: Join By Code) ==== online 0.3.6 ==== a popup over the crossbar (==== EA Nation sign-in / sign-out ==== too)
+                      item->name=="SignIn"||item->name=="CloseGame"||item->name=="OnlineTeam"||item->name=="QuitSession"||item->name=="SwitchTeam"){ // (OnlineTeam: Join By Code) ==== online 0.3.6 ==== a popup over the crossbar (==== EA Nation sign-in / sign-out ==== too)
                 // ==== online ==== Leave Challenge asks first, as the Party Play rows do: the crossbar stays up and the host shows the
                 // No / Yes popup over it (confirm_crossbar_row). Quit Session too since it asks (2026-11-30): it used to close the
                 // crossbar first, so its popup opened as a screen of its own and No brought the crossbar back without its dark blur

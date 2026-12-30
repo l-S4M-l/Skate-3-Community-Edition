@@ -3,7 +3,8 @@
 //   skate3_online_places_tests [<game data folder>]
 // Skate School and Skate 1's San Van are in the list under keys of this port's own, the places shared with the Skate 2 port keep the
 // retail keys (but Skate 3's freeskate_downtown_west, a San Vanelona name too, has one of this port's own). With the game data: Skate School's free skate is in the retail catalogue with a start in its own world. With the
-// player's Skate 1 (env SKATE1_DATA): each of its free skate locations is offered, and has a title.
+// player's Skate 1 (env SKATE1_DATA): each of its free skate locations is offered, and has a title. With the game data also the map
+// each place shows on the Challenge Map, the Online Challenge Map and Party Play's.
 #include "online_boundary.hpp"
 #include "online_play.hpp"
 #include "skate1_party_play.hpp"
@@ -15,6 +16,7 @@
 #include "skate3/challenge/retail_catalog.hpp"
 #include "skate3/missions/challenge_data.hpp"
 
+#include <cmath>
 #include <iostream>
 #include <set>
 
@@ -281,6 +283,105 @@ int main(int argc, char** argv) try {
     }
     check(dominations >= 13 && contests >= 21, "Domination and contests of the disc: " + std::to_string(dominations) + ", " + std::to_string(contests));
     viewer::host::MissionHost host(std::move(catalog), {}, "", "DIST_University", true, true);
+    { // ==== place maps ==== each place's map: the picture, park flag and transform of its world's tMapInfo (82649FF8, 8268DB68)
+        const auto directory = viewer::host::WorldDirectory::from_game_data(data, {});
+        host.set_worlds(&directory);
+        const struct { const char* world; const char* texture; bool park, disc; } expected[]{
+            {"dist_university", "map_portcarverton", false, true}, {"dist_downtown", "map_portcarverton", false, true},
+            {"dist_industrial", "map_portcarverton", false, true}, {"dist_maloofmoneycup", "map_portcarverton", false, true},
+            {"dist_blackboxpark", "map_portcarverton", false, true}, {"dist_skateschool", "map_skateschool", false, true},
+            {"dist_startpark_progression", "map_skatepark_basic", true, true}, {"dist_startpark_full", "map_skatepark_starter_full", true, true},
+            {"dist_downtownpark_full", "map_skatepark_downtown_full", true, true}, {"dist_industrialpark_full", "map_skatepark_industrial_full", true, true},
+            {"dist_megapark_full", "map_skatepark_stadium_full", true, true}, {"dist_megapark_empty", "map_skatepark_stadium_empty", true, true},
+            {"dist_maloofmoneycupdlc", "DLC_Maloof_Map_512", false, false}, {"dlc_dw_megacompound", "map_danny", false, false},
+            {"dist_artgallerydlc", "map_partypack", false, false}, {"dist_sanitariumdlc", "map_afterdark", false, false},
+            {"dist_zenplazapark_full", "screen_zen_park", true, false}, {"dist_backlotpark_empty", "screen_backlot_park_empty", true, false},
+            {"dist_downtownparknight_empty", "screen_dtnight_park", true, false}}; // (the record names the full park's)
+        for (const auto& p : expected) {
+            const std::string name = p.world;
+            const auto* w = directory.find(name);
+            if (!w) { // a DLC world without its pack
+                check(!p.disc, name + ": in the world list");
+                std::cout << "SKIPPED no pack with " << name << ": its map, its rows and their icons\n";
+                continue;
+            }
+            check(w->map_texture == p.texture && w->skate_park == p.park, name + ": its map picture: " + w->map_texture);
+            const std::array<float, 16> anywhere{};
+            const auto view = host.map_view(name, &anywhere);
+            const bool city = std::string_view(p.texture) == "map_portcarverton";
+            check(view.texture == (city ? "" : p.texture) && view.is_skatepark == p.park && view.offset.has_value() == !p.park, name + ": what the map shows for it");
+        }
+        std::array<float, 16> far_off{};
+        far_off[12] = far_off[14] = 5000.f;
+        check(host.map_view("dist_skateschool", &far_off).texture == "map_skateschool" && !host.map_view("dist_skateschool", &far_off).offset, "a spot off its place's picture: the picture, no marker");
+        check(host.map_view("dist_university", &far_off).offset.has_value(), "the city map has no such edge");
+        // a pack challenge's world is a stream or a map stem: the listed layout, not the bare park's stand-in picture
+        for (const char* name : {"DIST_MegaPark", "megapark", "dist_megapark"})
+            check(host.map_view(name, nullptr).texture == "map_skatepark_stadium_full", std::string(name) + ": the park's listed layout");
+        check(host.map_view("no such world", nullptr).texture.empty() && !host.map_view("no such world", nullptr).offset, "an unknown world: the city map");
+        // the rows whose stream has another name than their world's record (they had no icon)
+        if (directory.find("dlc_dw_megacompound")) check(host.map_view("DLC_DW_MegaCompund", nullptr).texture == "map_danny", "Danny Way's stream finds its map");
+        std::array<float, 16> anywhere{}; // Skate 3's data has a leftover world of that name, on its own city map
+        check(!host.map_view("DLC_Rob_Fantasy_Plaza", &anywhere).offset, "Skate 2's Fantasy Plaza has no marker on Skate 3's city map");
+        if (directory.find("dist_artgallerydlc")) check(host.map_view("DIST_AGPark", nullptr).texture == "map_partypack", "Art Gallery's stream finds its map");
+
+        // the Challenge Map's Locations: icons where the retail screen has them (texels of the picture, measured on captures: the PS3
+        // game's Skate School, the Xbox 360 game's After Dark; MapView: 789.5 - 572, 359.04 - 120.5)
+        assets::ChallengeMapModel model;
+        host.populate_map(model);
+        const assets::ChallengeMapModel::Item *school = nullptr, *dark = nullptr, *mega = nullptr;
+        for (const auto& tab : model.listings) for (const auto& district : tab.items) {
+            check(district.children.empty() || (district.map.texture.empty() && !district.map.offset), "a category row has the city map");
+            for (const auto& row : district.children) {
+                if (row.mission_id == "fe:dist_skateschool") school = &row;
+                if (row.mission_id == "fe:dist_sanitariumdlc") dark = &row;
+                if (row.mission_id == "park:dist_megapark_full") mega = &row;
+            }
+        }
+        const auto on_picture = [](const assets::ChallengeMapModel::Item* row, float x, float y) {
+            return row && row->map.offset && std::abs((*row->map.offset)[0] + 217.5f - x) < 2.f && std::abs((*row->map.offset)[1] + 238.54f - y) < 2.f;
+        };
+        check(school && school->map.texture == "map_skateschool" && on_picture(school, 260.1f, 198.8f), "Skate School's icon on its map");
+        if (directory.find("dist_sanitariumdlc")) check(dark && dark->map.texture == "map_afterdark" && on_picture(dark, 217.3f, 326.8f), "After Dark's icon on its map");
+        check(mega && mega->map.texture == "map_skatepark_stadium_full" && mega->map.is_skatepark && !mega->map.offset, "a skate.Park row's screenshot, without an icon");
+
+        // the Online Challenge Map's free skates and challenges, and Party Play's
+        auto places_online = online;
+        places_online.types = {{"spot", "ID_MAP_FILTER_CHALLENGETYPES_SPOTBATTLE", "ID_MAP_HELPER_OL_COMP_SPOTBATTLE", {"ots_univ_01_ol", "ots_artg_01_ol"}, op::net::challenge::OWN_THE_SPOT}};
+        places_online.packs = {{"cc_park", "Park", "Pack", op::net::challenge::OWN_THE_SPOT, 3, false, "megapark"},
+                               {"cc_city", "City", "Pack", op::net::challenge::OWN_THE_SPOT, 3, false, "university", {300.f, 0.f, -400.f}}};
+        places_online.skate3_dlc_free = {{"freeskate_dlc_dwmc", "Danny Way", "DLC_DW_MegaCompund", "dlc_dw_megacompound"}};
+        // sessions: a team game's and Rock Blocks (Manual)'s are their game's, a pack's is its world's
+        places_online.sessions = {{"join:1", "One", "", "ots_univ_01_ol~team", "university"}, {"join:2", "Two", "", "ots_univ_01_ol~manual~team", "university"},
+                                  {"join:3", "Three", "", "cc_school", "skateschool"}, {"join:4", "Four", "", "freeskate_sksc_hub", "skateschool"}, {"join:5", "Five", "", "custom_x", "some_custom_map"},
+                                  {"join:6", "Six", "", "cc_city~team", "university"}};
+        host.populate_online_map(model, places_online);
+        std::map<std::string, const assets::ChallengeMapModel::Item*> rows;
+        for (const auto& tab : model.listings) for (const auto& item : tab.items) {
+            rows[item.mission_id] = &item;
+            for (const auto& row : item.children) rows[row.mission_id] = &row;
+        }
+        const auto texture = [&](const char* id) { const auto at = rows.find(id); return at == rows.end() ? std::string("(no row)") : at->second->map.texture; };
+        check(texture("online:free:freeskate_sksc_hub") == "map_skateschool", "Skate School's free skate: " + texture("online:free:freeskate_sksc_hub"));
+        check(texture("online:ots_univ_01_ol").empty() && rows["online:ots_univ_01_ol"]->map.offset, "a city challenge: " + texture("online:ots_univ_01_ol"));
+        check(texture("online:join:1").empty() && rows["online:join:1"]->map.offset && rows["online:join:2"]->map.offset, "a team game's session has its game's place");
+        check(texture("online:join:3") == "map_skateschool" && !rows["online:join:3"]->map.offset, "a pack's session: its world's map, no marker: " + texture("online:join:3"));
+        check(texture("online:join:4") == "map_skateschool" && rows["online:join:4"]->map.offset && texture("online:join:5").empty() && !rows["online:join:5"]->map.offset, "Skate School's session, and a custom map's");
+        check(texture("online:cc_park") == "map_skatepark_stadium_full" && !rows["online:cc_park"]->map.offset, "a pack's game in a park: " + texture("online:cc_park"));
+        const auto in_party = host.party_place("cc_city", "DIST_University", "300,0,-400").map.offset;
+        for (const char* id : {"online:cc_city", "online:join:6"})
+            check(texture(id).empty() && in_party && rows[id]->map.offset == in_party, std::string(id) + ": a pack's game and its session have the place of its Party Play row");
+        if (directory.find("dlc_dw_megacompound"))
+            check(texture("online:free:freeskate_dlc_dwmc") == "map_danny" && rows["online:free:freeskate_dlc_dwmc"]->map.offset, "a DLC free skate and its icon: " + texture("online:free:freeskate_dlc_dwmc"));
+        if (!dlc_catalogued) std::cout << "SKIPPED no San Van Party Pack in the catalogue: The Art Gallery's challenge on its map, online and in Party Play\n";
+        else {
+            check(texture("online:ots_artg_01_ol") == "map_partypack", "a DLC challenge: " + texture("online:ots_artg_01_ol"));
+            check(host.party_place("ots_artg_01_ol", "", "").map.texture == "map_partypack", "a DLC challenge in Party Play");
+        }
+        check(host.party_place("cc_park", "DIST_SkateSchool", "-31.3,0,-31.5").map.texture == "map_skateschool" &&
+                  host.party_place("cc_park", "DIST_SkateSchool", "-31.3,0,-31.5").map.offset, "a pack's spot in Party Play: its world's map and its start on it");
+        host.set_worlds(nullptr);
+    }
     // ==== custom challenges online ==== the packs' games in the Spot Battle list, a group a header (Session Spots under the group's own
     // header), sorted by title; the Game filter by their world
     online.types = {{"spot", "ID_MAP_FILTER_CHALLENGETYPES_SPOTBATTLE", "ID_MAP_HELPER_OL_COMP_SPOTBATTLE", {}, op::net::challenge::OWN_THE_SPOT}};

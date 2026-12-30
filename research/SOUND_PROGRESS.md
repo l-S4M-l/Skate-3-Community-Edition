@@ -101,6 +101,14 @@ the main checkout); build `skate 3 cpp\.TESTING BUILDS\builds\sounds` (VS 2022 g
 
 ## Log
 
+### 2026-12-29 - "got a user whos audio is bugged asf" / "It crackles"
+
+- The bites of 60 ms (next entry) leave the same gaps with the game in front, where the queue was still 43 ms. Not seen on that player's PC: no log from it.
+- Fix: the first time the main mix runs dry on the real device, the queue is 85 ms for the rest of the run (`AudioOut::long_queue`; the Replay Editor's
+  stream too). A PC that never runs dry keeps 43 ms. Three logs of ordinary play, 233,413 blocks in all, had 0.
+- A render's start and end hand every buffer back; that is not counted as a gap. Test: `audio_out_tests`.
+- Does not help: a PC too slow to mix in time, or a gap longer than 85 ms. The log's `ran dry K times` keeps rising then.
+
 ### 2026-12-23 - "when tabbed out of our game the audio can get jittery sounding"
 
 - Cause: the game kept 43 ms of sound queued on the device (8 blocks of 256 frames, `rwac/audio_engine.hpp`; also the Replay Editor's own

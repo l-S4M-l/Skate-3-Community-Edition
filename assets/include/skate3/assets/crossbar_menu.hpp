@@ -140,6 +140,7 @@ public:
     bool item_enabled(int option, int menu) const;
     std::u16string option_helper_description() const;
     std::u16string mode_title() const;
+    std::string close_game_question() const; // ==== close game ==== the Close Game row's Yes / No text ("#" literal), with what is left behind
     int current_menu_index() const { return menu_; }
     int current_option_index() const;
     const CrossbarItem* current_item() const;
@@ -183,6 +184,7 @@ private:
     CrossbarItem party_end_item_; // ==== Better Party Play ==== End Challenge of an Infinite Rounds battle ("PartyEndChallenge")
     CrossbarItem pbs_item_;       // ==== PB Leaderboard ==== "PBs" (its own icon: ce_pbs_icon.hpp)
     CrossbarItem tournament_item_; // ==== tournament ==== "Tournament" (its own icon: ce_tournament_icon.hpp)
+    CrossbarItem close_game_item_; // ==== close game ==== "CloseGame", the row under Check for Updates (SignIn)
     int menu_ = 0, level_ = 1, sub_option_ = 0;
     std::vector<int> option_;
 };

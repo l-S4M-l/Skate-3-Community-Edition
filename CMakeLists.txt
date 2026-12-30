@@ -371,6 +371,18 @@ if(BUILD_TESTING AND SKATE3_PYTHON)
   add_test(NAME no_new_private_reads COMMAND "${SKATE3_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/setup/check_private_reads.py")
 endif()
 
+# ==== tools by hand ==== No test, script or other target uses these (one in eight of the programs a full build made):
+# built only when asked for, cmake --build build/game --config Release --target skate3_<name>
+foreach(_tool aems_bank_probe aems_cloth_bank_probe aems_footstep_bank_probe attrib_class_layout attrib_field_probe big_grep cac_dump cas_inspect challenge_run
+        collision_audio_probe feature_preview foot_drag_audio_probe grind_audio_probe hud_colour_check hud_colour_dump kernel_tests living_world_data_check
+        magazine_check mission_dmo_check mission_hull_check neon_dump npc_line_replay pair_tests physics_debug_demo progression_run retail_catalog_check
+        rx2_inspect rx2_texture_dump save_dmo_probe shader_inspect skate_inspect skater_setup_tool skaterxl_inspect sky_dump spch_check squeaks_audio_probe
+        wheel_skid_audio_probe world_frames xenos_textures)
+  if(TARGET skate3_${_tool})
+    set_target_properties(skate3_${_tool} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  endif()
+endforeach()
+
 # ==== tests find the game files ==== The tests run from build/<preset>/..., so a checkout outside the folder that holds
 # 'skate 3 files' (skate3::game_files::search_up finds nothing there) left every test that looks the files up itself
 # (DLC packs, the front end's db.big) without them, and they aborted. Hand every test the configured SKATE3_FILES.

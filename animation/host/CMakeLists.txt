@@ -40,26 +40,28 @@ if(BUILD_TESTING)
 
   # Graph-level parity: replay the reference SkaterAnimation recordings (private,
   # research/private/anim-graph-parity, FORMAT.md) through the C++ actor in
-  # reference mode and compare every output word. Data-gated: the runner skips
-  # cleanly (exit 0) without the recordings, the stock data or db.big. One
+  # reference mode and compare every output word. Built where the recordings are;
+  # the runner skips cleanly (exit 0) without the stock data or db.big. One
   # scenario: skate3_anim_graph_parity_replay ROOT DATA DIR --only NAME --exact.
-  add_executable(skate3_anim_graph_parity_replay tests/graph_parity_replay.cpp)
-  target_link_libraries(skate3_anim_graph_parity_replay PRIVATE skate3_anim_host)
   get_filename_component(_graph_parity_default "${CMAKE_CURRENT_SOURCE_DIR}/../../research/private/anim-graph-parity" ABSOLUTE)
   set(SKATE3_ANIM_GRAPH_PARITY_DIR "${_graph_parity_default}" CACHE PATH
     "Reference graph-level parity recordings (recordings/ and actor/ subfolders)")
-  add_test(NAME anim_graph_parity_replay COMMAND skate3_anim_graph_parity_replay "${SKATE3_STOCK_ASSET_ROOT}"
-           "${SKATE3_GAME_DATA_DIR}" "${SKATE3_ANIM_GRAPH_PARITY_DIR}/recordings")
-  # Actor-level scripted recordings (grind / drop-in publications, long air):
-  # same format, the reference actor driven with edited production inputs.
-  add_test(NAME anim_graph_parity_replay_actor COMMAND skate3_anim_graph_parity_replay "${SKATE3_STOCK_ASSET_ROOT}"
-           "${SKATE3_GAME_DATA_DIR}" "${SKATE3_ANIM_GRAPH_PARITY_DIR}/actor")
-  # The game configuration (TU3 VBR sampling + Tu3Generated semantics) over the
-  # same recorded inputs: every tick must run without diagnostics.
-  foreach(corpus recordings actor)
-    add_test(NAME anim_graph_tu3_replay_${corpus} COMMAND skate3_anim_graph_parity_replay "${SKATE3_STOCK_ASSET_ROOT}"
-             "${SKATE3_GAME_DATA_DIR}" "${SKATE3_ANIM_GRAPH_PARITY_DIR}/${corpus}" --tu3)
-  endforeach()
+  if(EXISTS "${SKATE3_ANIM_GRAPH_PARITY_DIR}")
+    add_executable(skate3_anim_graph_parity_replay tests/graph_parity_replay.cpp)
+    target_link_libraries(skate3_anim_graph_parity_replay PRIVATE skate3_anim_host)
+    add_test(NAME anim_graph_parity_replay COMMAND skate3_anim_graph_parity_replay "${SKATE3_STOCK_ASSET_ROOT}"
+             "${SKATE3_GAME_DATA_DIR}" "${SKATE3_ANIM_GRAPH_PARITY_DIR}/recordings")
+    # Actor-level scripted recordings (grind / drop-in publications, long air):
+    # same format, the reference actor driven with edited production inputs.
+    add_test(NAME anim_graph_parity_replay_actor COMMAND skate3_anim_graph_parity_replay "${SKATE3_STOCK_ASSET_ROOT}"
+             "${SKATE3_GAME_DATA_DIR}" "${SKATE3_ANIM_GRAPH_PARITY_DIR}/actor")
+    # The game configuration (TU3 VBR sampling + Tu3Generated semantics) over the
+    # same recorded inputs: every tick must run without diagnostics.
+    foreach(corpus recordings actor)
+      add_test(NAME anim_graph_tu3_replay_${corpus} COMMAND skate3_anim_graph_parity_replay "${SKATE3_STOCK_ASSET_ROOT}"
+               "${SKATE3_GAME_DATA_DIR}" "${SKATE3_ANIM_GRAPH_PARITY_DIR}/${corpus}" --tu3)
+    endforeach()
+  endif()
 
   # Game vault vs the reference's converted JSON (listing from
   # tools/export_collections_listing.py; private, data-gated).

@@ -2542,6 +2542,7 @@ void main() {
     // HOST (Custom Cosmetics PBR): the surface's tangent frame (T = dP/du, B = dP/dv) and the uv gradients, from the uniform block
     // below; the PBR branch's normal and emissive lookups use them.
     vec3 pbr_t = vec3(0.0), pbr_b = vec3(0.0), pbr_normal = vec3(0.0), pbr_emissive = vec3(0.0);
+    float pbr_side = 1.0;
     vec2 pbr_uv_dx = vec2(0.0), pbr_uv_dy = vec2(0.0);
     const bool pbr_material = s3_slim == 0u && (m2.w & FLAG_HOST_PBR) != 0u && (m2.w & FLAG_DYNAMIC_LIT) != 0u && m3.z != 0u;
     vec3 n = normalize(world_normal);
@@ -2617,9 +2618,10 @@ void main() {
         vec2 du1 = dFdx(uv), du2 = dFdy(uv);
         vec3 tt = cross(dp2, n0) * du1.x + cross(n0, dp1) * du2.x;
         vec3 bb = cross(dp2, n0) * du1.y + cross(n0, dp1) * du2.y;
-        tt *= -inversesqrt(max(dot(tt, tt), 1e-12));
-        bb *= inversesqrt(max(dot(bb, bb), 1e-12));
+        tt *= -inversesqrt(max(dot(tt, tt), 1e-30)); // (close up a pixel is a fraction of a mm: 1e-12 shrank the frame, so the normal maps, away)
+        bb *= inversesqrt(max(dot(bb, bb), 1e-30));
         pbr_t = -tt; pbr_b = bb; pbr_uv_dx = du1; pbr_uv_dy = du2;
+        pbr_side = dot(cross(dp1, dp2), n0) > 0.0 ? 1.0 : -1.0; // (screen y points down: seen from in front, both point against the uv's)
         vec2 nm = normal_texel.xy * 2.0 - 1.0;
         char_n = normalize(nm.x * tt + nm.y * bb + n0 * sqrt(clamp(1.0 - dot(nm, nm), 0.0, 1.0)));
     }
@@ -3138,27 +3140,30 @@ void main() {
         // occlusion / roughness / metallic (m2.z: R / G / B) and emissive (the strip). Metal / roughness GGX (Smith-Schlick, Schlick
         // Fresnel) under the scene's sun (its cascade shadow) and a sky / ground ambient with a split-sum environment term, in the
         // squared space the game lights in, then the game's exposure and tone chain like the native programs. The tail of main()
-        // (sky tint, lamps, neon, fog) treats it as any skater pixel. Light levels are HOST display choices, not retail data.
+        // (sky tint, lamps, neon, fog) treats it as any skater pixel. Light levels are HOST display choices, not retail data, set so
+        // that plain grey trousers come out as bright as the game's own program draws them.
         const uint pbr_flags = s3_pbr_word(m3.z, 1);
         // ==== hex colours ==== (HOST) the item's whole-item tint: strip word 5 (assets pbr_strip_tint_word: RGBA8, A 255 = on)
         const vec4 pbr_tint = unpackUnorm4x8(s3_pbr_word(m3.z, 5));
         const vec3 pbr_base = pbr_tint.a > 0.5 ? base * pbr_tint.rgb : base;
         vec3 nn = n;
+        float spread = 0.0; // how far the map's normals part within the pixel: the smaller mips hold their mean, which is shorter
         if ((pbr_flags & 1u) != 0u && m2.y != 0u && dot(pbr_t, pbr_t) > 0.5 && dot(pbr_b, pbr_b) > 0.5) {
             vec3 tn = normal_texel * 2.0 - 1.0;
             if ((pbr_flags & 2u) != 0u) tn.y = -tn.y; // an OpenGL map: green points up the image (-v here)
-            const vec3 mapped = pbr_t * tn.x + pbr_b * tn.y + n * tn.z;
+            const vec3 mapped = (pbr_t * tn.x + pbr_b * tn.y) * pbr_side + n * tn.z;
             if (dot(mapped, mapped) > 1e-8) nn = normalize(mapped);
+            spread = max(1.0 / max(length(tn), 0.1) - 1.005, 0.0); // (0.005: what 8 bits round)
         }
         if (!gl_FrontFacing) nn = -nn;
         pbr_normal = nn;
         vec3 sun_dir = s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz;
         sun_dir = dot(sun_dir, sun_dir) > 1e-6 ? normalize(sun_dir) : normalize(vec3(0.35, 0.85, 0.40));
         dynamic_sun = sun_dir;
-        const vec3 sun_colour = host_source_colour(vec3(1.0, 0.95, 0.86), s3_lit_view ? s3_frame.host_sun_temperature : vec4(0.0)) * 0.55;
-        const vec3 sky_light = vec3(0.22, 0.24, 0.28), ground_light = vec3(0.10, 0.09, 0.08);
+        const vec3 sun_colour = host_source_colour(vec3(1.0, 0.95, 0.86), s3_lit_view ? s3_frame.host_sun_temperature : vec4(0.0)) * 0.47;
+        const vec3 sky_light = vec3(0.147, 0.16, 0.187), ground_light = vec3(0.067, 0.06, 0.053);
         const vec3 orm = (pbr_flags & 4u) != 0u && m2.z != 0u ? masks : vec3(1.0, 0.8, 0.0);
-        const float occlusion = orm.r, roughness = clamp(orm.g, 0.045, 1.0), metallic = clamp(orm.b, 0.0, 1.0);
+        const float occlusion = orm.r, roughness = sqrt(sqrt(min(pow(clamp(orm.g, 0.045, 1.0), 4.0) + 2.0 * spread, 1.0))), metallic = clamp(orm.b, 0.0, 1.0);
         const vec3 albedo_linear = pbr_base * pbr_base;
         const vec3 f0 = mix(vec3(0.04), albedo_linear, metallic);
         const vec3 v = to_camera;
@@ -3175,16 +3180,22 @@ void main() {
         const vec3 specular = distribution * geometry * fresnel / max(4.0 * ndv * ndl, 1e-4);
         // the sun's cascade shadow (the static world and the actors in its atlas), offset along the normal against self-shadowing
         const float shadow = s3_frame.flags.x != 0u ? s3_environment_csm(world_position + n * 0.03) : 1.0;
-        const vec3 direct = ((1.0 - fresnel) * (1.0 - metallic) * albedo_linear + specular * 3.14159265) * sun_colour * (ndl * shadow);
-        // ambient: the sky / ground hemisphere for the diffuse, along the reflection for the specular (Karis' analytic split sum)
+        // no sun on a bump of a side turned from it (Chiang et al. 2019, "Taming the Shadow Terminator")
+        const vec3 shape = gl_FrontFacing ? n : -n;
+        const float turned = min(max(dot(shape, sun_dir), 0.0) / max(ndl * max(dot(shape, nn), 1e-3), 1e-4), 1.0);
+        const vec3 direct = ((1.0 - fresnel) * (1.0 - metallic) * albedo_linear + specular * 3.14159265) * sun_colour
+                          * (ndl * shadow * turned * (1.0 + turned - turned * turned));
+        // ambient: the sky / ground hemisphere for the diffuse, along the reflection for the specular (Karis' analytic split sum), none of it
+        // from behind the surface
         const vec3 reflected_dir = reflect(-v, nn);
+        const float horizon = min(1.0 + dot(reflected_dir, shape), 1.0);
         const vec3 ambient_diffuse = mix(ground_light, sky_light, nn.y * 0.5 + 0.5);
-        const vec3 ambient_specular = mix(ground_light, sky_light, reflected_dir.y * 0.5 + 0.5);
+        const vec3 ambient_specular = mix(ground_light, sky_light, reflected_dir.y * 0.5 + 0.5) * (horizon * horizon);
         const vec4 r = roughness * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
         const float a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
         const vec2 env = vec2(-1.04, 1.04) * a004 + r.zw;
         const vec3 ambient = ((1.0 - metallic) * albedo_linear * ambient_diffuse + (f0 * env.x + env.y) * ambient_specular) * occlusion;
-        lit = tone_out((direct + ambient) * exposure * s3_frame.host_exposure.x);
+        lit = tone_out((direct + ambient) * exposure * uintBitsToFloat(pc.extra.z)); // the native programs' frame exposure
         // emissive: added after the scene's light (end of main()), so a sky or night does not dim it
         const uint emissive_local = s3_pbr_word(m3.z, 2);
         if ((pbr_flags & 8u) != 0u && emissive_local != 0u) {

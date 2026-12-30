@@ -33,6 +33,7 @@ struct WorldEntry {
     bool skate_park{}, parks_tab{};
     std::optional<std::array<float, 16>> start; // row major; translation at 12..14
     std::optional<std::array<float, 8>> map_info; // ==== retail direct ==== the Challenge Map's world -> map transform (assets::WorldRow)
+    std::string map_texture; // ==== place maps ==== the world's map picture (assets::WorldRow)
 };
 
 class WorldDirectory {
@@ -92,7 +93,7 @@ public:
         if (rows.empty() || loaded_from != data_dir) {
             rows.clear();
             for (auto& r : assets::load_world_rows(data_dir, assets::find_dlc_bigs()))
-                rows.push_back(WorldEntry{r.world, r.package, r.stream, r.render_location, r.start_locator, r.title, r.park, r.skate_park, r.parks_tab, r.start, r.map_info});
+                rows.push_back(WorldEntry{r.world, r.package, r.stream, r.render_location, r.start_locator, r.title, r.park, r.skate_park, r.parks_tab, r.start, r.map_info, r.map_texture});
             add_skate2(rows);
             loaded_from = data_dir;
         }

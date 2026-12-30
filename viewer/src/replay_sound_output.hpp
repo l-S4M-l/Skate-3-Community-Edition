@@ -20,7 +20,7 @@ public:
     ReplaySoundOutput& operator=(const ReplaySoundOutput&) = delete;
 
 private:
-    // In front the queue is kOutAhead; tabbed out twice that (rwac/audio_engine.hpp kBuffers says why): 43 ms late then, inside what follow() leaves alone.
+    // In front the queue is kOutAhead; AudioOut::long_queue() twice that (rwac/audio_engine.hpp kBuffers says why): 43 ms late then, inside what follow() leaves alone.
     static constexpr std::size_t kFrames = 512, kBuffersInFront = ReplaySound::kOutAhead / kFrames, kBuffers = kBuffersInFront * 2;
     std::atomic_bool running_{true};
     std::thread thread_;
@@ -41,7 +41,7 @@ private:
         }
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // (as the audio engine's output thread)
         while (running_) {
-            for (auto& b : std::span(buffers).first(AudioOut::get().tabbed_out() ? kBuffers : kBuffersInFront)) {
+            for (auto& b : std::span(buffers).first(AudioOut::get().long_queue() ? kBuffers : kBuffersInFront)) {
                 if (!(b.header.dwFlags & WHDR_DONE)) continue;
                 ReplaySound::get().pull(b.pcm.data(), kFrames);
                 if (s3_waveOutWrite(out, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR) { running_ = false; break; }

@@ -225,6 +225,9 @@ public:
         if (!paced_) tabbed_out_ = !virtual_output() && api_.process_in_front() != GetCurrentProcessId();
         return tabbed_out_;
     }
+    // The short queue is not enough: tabbed out, or it ran dry on this PC once (a player's sound crackled, 2026-12-29). An action's sound is 43 ms later then.
+    bool long_queue() { return tabbed_out() || short_queue_ran_dry; }
+    std::atomic<bool> short_queue_ran_dry{false}; // set by the audio engine's output thread, for the rest of the run
 
     // ==== demo render ==== paced mixing (the header comment). From begin_paced on, nothing is mixed by the clock: each
     // advance(frames) mixes that many frames of the video's sound and appends the track frames that are final to `lr`

@@ -4,6 +4,12 @@
 //
 //   skate3_online_probe [--server host:port] [--name nickname] [--secret <64 hex>] [--version <game version>]
 //                       [--seconds n] [--freeskate <challenge key hex>] [--join <game id>] [--code <lobby code>] [--frames] [--chat "line"] [--load]
+//                       [--look-pro <name>[,<name>...]] [--look-text <profile text file>] [--look-file <recipe file>] [--look-every <seconds>]
+//                       [--save-looks <folder>]
+//
+// --look-pro / --look-text: the look it sends on joining (a pro's marquee.big recipe name; a created skater's profile text). With several, the
+// next one every --look-every seconds, round and round: what a player joining costs the others' frames, without a second game loading beside them.
+// --save-looks: the other players' looks as they come, a file each; --look-file sends one of those (a Skate 2 game's, say) as it is.
 //
 // --load: answer a challenge's load (GameReset LoadChallenge) with ChallengeLoaded, so a challenge that takes this member in
 // starts with it (a stand-in for a player joining a Spot Battle or 1-Up in play: it sends no facts, so the server takes it out
@@ -12,16 +18,20 @@
 // Without --secret / --server the build's own release secret and default server are used (online/CMakeLists.txt).
 #include "skate3/online/client.hpp"
 #include "skate3/online/release.hpp"
+#include "skate3/online/remote_look.hpp"
 
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -72,6 +82,10 @@ int main(int argc, char** argv) {
     std::optional<std::uint32_t> join, code;
     bool send_frames = false, answer_loads = false;
     std::string chat;
+    std::vector<Bytes> looks; // Recipe bytes
+    std::string save_looks;
+    std::size_t looks_sent = 0;
+    double look_every = 0.0;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         const auto value = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
@@ -85,6 +99,36 @@ int main(int argc, char** argv) {
         else if (arg == "--frames") send_frames = true;
         else if (arg == "--load") answer_loads = true;
         else if (arg == "--chat") chat = value();
+        else if (arg == "--look-every") look_every = std::atof(value().c_str());
+        else if (arg == "--look-pro") {
+            const std::string names = value();
+            for (std::size_t at = 0; at < names.size();) {
+                const std::size_t end = std::min(names.find(',', at), names.size());
+                const std::string pro = names.substr(at, end - at);
+                if (!valid_look_name(pro)) {
+                    std::cerr << "not a pro's name: " << pro << "\n";
+                    return 2;
+                }
+                looks.push_back(encode_skate3_look({Skate3Look::Kind::Marquee, pro}));
+                at = end + 1;
+            }
+        } else if (arg == "--look-text") {
+            std::ifstream in(value(), std::ios::binary);
+            std::string problem;
+            const std::string text = checked_profile_text(std::string(std::istreambuf_iterator<char>(in), {}), &problem);
+            if (text.empty()) {
+                std::cerr << "no profile text to send: " << problem << "\n";
+                return 2;
+            }
+            looks.push_back(encode_skate3_look({Skate3Look::Kind::Created, text}));
+        } else if (arg == "--look-file") {
+            std::ifstream in(value(), std::ios::binary);
+            looks.emplace_back(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            if (looks.back().empty()) {
+                std::cerr << "no recipe in that file\n";
+                return 2;
+            }
+        } else if (arg == "--save-looks") save_looks = value();
         else if (arg == "--secret") {
             const auto parsed = Build::from_hex(value());
             if (!parsed) {
@@ -104,7 +148,11 @@ int main(int argc, char** argv) {
     std::printf("server %s, build %s%s, version %s, as %s\n", server.c_str(), build.id().c_str(), build.is_development() ? " (development: no release key)" : "", version.c_str(), name.c_str());
     Client client(server, name, version, build);
     const auto start = std::chrono::steady_clock::now();
-    auto last_busy = start;
+    auto last_busy = start, last_look = start;
+    const auto send_look = [&] {
+        client.send(client_message::recipe(looks.empty() ? Bytes{} : looks[looks_sent++ % looks.size()]));
+        last_look = std::chrono::steady_clock::now();
+    };
     bool signed_in = false, in_game = false, done = false, chat_sent = false;
     std::uint64_t self = 0;
     std::uint32_t tick = 0;
@@ -164,11 +212,18 @@ int main(int argc, char** argv) {
                     std::printf(": game %u slot %u type %u key %016llx version %s host %016llx phase %u", m.game, m.slot, m.attributes.challenge_type, static_cast<unsigned long long>(m.attributes.challenge_key),
                                 m.attributes.game_version.c_str(), static_cast<unsigned long long>(m.host), unsigned(m.phase));
                     for (const PlayerInfo& player : m.players) std::printf("\n  slot %u %016llx %s", player.slot, static_cast<unsigned long long>(player.user_id), player.name.c_str());
-                    client.send(client_message::recipe({}));
+                    send_look();
                     break;
                 case ServerMessage::Kind::PlayerJoin: std::printf(": slot %u %s", m.players[0].slot, m.players[0].name.c_str()); break;
                 case ServerMessage::Kind::PlayerLeave: std::printf(": %016llx reason %u", static_cast<unsigned long long>(m.user_id), m.code); break;
-                case ServerMessage::Kind::Recipe: std::printf(": %016llx %zu bytes", static_cast<unsigned long long>(m.user_id), m.data.size()); break;
+                case ServerMessage::Kind::Recipe:
+                    std::printf(": %016llx %zu bytes", static_cast<unsigned long long>(m.user_id), m.data.size());
+                    if (!save_looks.empty() && !m.data.empty()) {
+                        char file[32];
+                        std::snprintf(file, sizeof file, "/%016llx.recipe", static_cast<unsigned long long>(m.user_id));
+                        std::ofstream(save_looks + file, std::ios::binary).write(reinterpret_cast<const char*>(m.data.data()), static_cast<std::streamsize>(m.data.size()));
+                    }
+                    break;
                 case ServerMessage::Kind::Chat: std::printf(": %016llx \"%s\"", static_cast<unsigned long long>(m.user_id), m.text.c_str()); break;
                 case ServerMessage::Kind::Kicked: std::printf(": reason %u", m.code); break;
                 case ServerMessage::Kind::GameReset:
@@ -192,6 +247,10 @@ int main(int argc, char** argv) {
             }
         }
         const auto now = std::chrono::steady_clock::now();
+        if (in_game && looks.size() > 1 && look_every > 0.0 && std::chrono::duration<double>(now - last_look).count() >= look_every) {
+            send_look();
+            std::printf("sent look %zu\n", looks_sent);
+        }
         if (in_game && send_frames) {
             // 60 ticks a second in runs of three, the last a sample.
             const std::uint32_t due = std::uint32_t(std::chrono::duration<double>(now - start).count() * 60.0);

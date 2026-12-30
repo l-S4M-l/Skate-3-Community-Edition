@@ -62,7 +62,9 @@ downloads. `MAKE_PACK.cmd` removed.
 **Tests that need research data or converted files** (not in a clean clone; 28 of build-main's 195):
 - research aids under `research/private` (Rust / IDA references): anim_action_rust_parity, anim_data_rust_parity,
   anim_graph_stock_rust_parity, anim_graph_tu3_expressions, anim_input_rust_parity, anim_playback_rust_parity_decoded,
-  anim_playback_rust_parity_vbr, anim_stock_collections, state_selector_stock_settings, vbr_decode_tu3_vs_rust;
+  anim_playback_rust_parity_vbr, anim_stock_collections, state_selector_stock_settings, vbr_decode_tu3_vs_rust, and since
+  2026-12-29 the 22 that only skipped without their recording (`*_vs_rust`, speed_wobble_tu3, anim_graph_*_replay*,
+  anim_pose_tu3_interpreter; grind, offboard_contacts, _controller and _possession_vs_rust stay: part of each needs none);
 - hand-made profiles with no generator (`board-jump.s3deck`, `board.s3deck`, `skater.s3skel`, `skater-joints.s3skel`):
   animation_pose_stock, board_flick_ollie, board_ollie_smoke, seven_body_board_flat_smoke, skater_body_stock,
   skater_profile_stock, skater_spawn_stock, skater_joint_stock;
@@ -247,7 +249,7 @@ follow-up session (section 5).
 | vgmstream (`private\tools`, 14.5 MB) | c, external | Only for the decoded-audio folders | Not needed by setup (section 5) |
 | Vulkan SDK, VS 2022, CMake, Python | e | Machine installs | Setup checks them and prints links |
 | `SKATE3_RESEARCH_GESTURE_TESTS` (an exe in `build-vulkan-debug`) | e | 8 tests appear only on build-main | Built in-tree or the tests are dropped (phase 2 decides which) |
-| `research\private` (48 GB: IDA databases, listings, Rust reference stages, captures) | b | About 28 Rust-differential tests register and skip | Unchanged: a research aid, never needed to build. The tests keep skipping. |
+| `research\private` (48 GB: IDA databases, listings, Rust reference stages, captures) | b | About 28 Rust-differential tests register and skip | Unchanged: a research aid, never needed to build. Since 2026-12-29 they are left out without it. |
 | `ffmpeg.exe` on PATH (VP6 movies) | external | Run time only | Setup checks it; a native decoder is Tier 3 |
 
 ### Run-time inputs

@@ -327,6 +327,7 @@ private:
     // The queue between the engine and the device: 43 ms with the game in front (an action's sound is that much late), 85 ms while it is
     // tabbed out (user 2026-12-23: "when tabbed out of our game the audio can get jittery sounding"). For minutes at a time Windows takes
     // sound from such a stream in bites of 60 ms: with 43 ms queued, 17 of every 60 ms were silence. From 48 ms up it did not happen.
+    // Once the queue has run dry it stays 85 ms in front too (AudioOut::long_queue).
     static constexpr std::size_t kBuffersInFront = 8, kBuffers = 16;
     struct Buffer { WAVEHDR header{}; std::array<std::int16_t, FRAME_SAMPLES * 2> pcm{}; };
     std::mutex mutex_;
@@ -343,10 +344,17 @@ private:
     void run() {
         std::array<float, FRAME_SAMPLES * 2> block{};
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // a program busy in front kept this thread waiting past even the long queue
+        auto& out = AudioOut::get();
+        bool was_paced = false;
         while (running_.load(std::memory_order_acquire)) {
             const auto done = [](const Buffer& b) { return (b.header.dwFlags & WHDR_DONE) != 0; };
-            if (std::all_of(buffers_.begin(), buffers_.end(), done)) ++ran_dry_;
-            const std::size_t queue = AudioOut::get().tabbed_out() ? kBuffers : kBuffersInFront;
+            const bool dry = std::all_of(buffers_.begin(), buffers_.end(), done), paced = out.paced();
+            if (dry && !paced && !was_paced) { // (a render's start and end hand every buffer back: no gap)
+                ++ran_dry_;
+                if (!out.virtual_output()) out.short_queue_ran_dry = true;
+            }
+            was_paced = paced;
+            const std::size_t queue = out.long_queue() ? kBuffers : kBuffersInFront;
             for (auto& b : std::span(buffers_).first(queue)) {
                 if (!done(b)) continue;
                 {

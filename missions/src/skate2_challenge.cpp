@@ -396,6 +396,8 @@ ChallengeValue s2_scalar(const Db& db, const std::string& type, const std::optio
         o.set("Param2", ChallengeValue::string(text(8).value_or("")));
     } else if (t == "tRequiredChallengeHull") {
         o.set("Name", ChallengeValue::string(text(0).value_or("")));
+    } else if (t == "tMapInfo") { // ==== old city maps ==== {char* picture, i32 A..F}
+        o.set("Texture", ChallengeValue::string(text(0).value_or("")));
     } else if (t == "tWorldLocationID") { // {u64, u64 fe_locations key (its world), ..., char* locator +24}
         o.set("Locator", ChallengeValue::string(text(24).value_or("")));
     }
@@ -498,6 +500,14 @@ std::optional<std::pair<std::uint64_t, std::uint64_t>> resolve_ref(const Db& db,
     const auto v = resolve(db, r, key);
     if (!v || v->value.kind != ChallengeValue::Kind::Opaque || v->value.raw.size() < 16) return std::nullopt;
     return std::pair{be64(v->value.raw, 0), be64(v->value.raw, 8)};
+}
+
+// ==== old city maps ==== a record's map marker: the reference `field` -> fe_map_icons, whose text names the texture ("mini_landmark")
+std::string map_icon_of(const Db& db, const Record& r, std::uint64_t field) {
+    const auto ref = resolve_ref(db, r, field);
+    if (!ref || !db.collection(ref->first, ref->second)) return {};
+    const auto name = resolve(db, plain_record(db, ref->first, ref->second), 0xFCFE787CCF2F775Eull);
+    return name && name->value.kind == ChallengeValue::Kind::String ? name->value.s : std::string();
 }
 
 // Field names for listings (Attrib::StringHash64 of the names the three graphs and the graft use).
@@ -1710,6 +1720,7 @@ std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database& sk
         if (!db.collection(kGroupClass, gkey)) continue;
         Skate2TeleportGroup g;
         g.title_id = title;
+        g.icon = map_icon_of(db, plain_record(db, kGroupClass, gkey), 0x786255B8FF426A3Dull); // Icon
         if (const auto refs = resolve(db, plain_record(db, kGroupClass, gkey), kLocation); refs && refs->value.kind == ChallengeValue::Kind::Table)
             for (const auto& item : refs->value.items) {
                 if (item.kind != ChallengeValue::Kind::Opaque || item.raw.size() < 16) continue;
@@ -1723,6 +1734,62 @@ std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database& sk
         if (!g.places.empty()) out.push_back(std::move(g));
     }
     return out;
+}
+
+// MEASURED (HOST): by Skate 2's own numbers the markers stand beside what its own pictures draw (its marker code 8251A148 too): 16 to 19 px in San
+// Vanelona, 5 to 15 px on average in the packs' worlds. Skate 3's record has a field to put that right (a world offset, B88A4034D63E905E),
+// Skate 2's has none. These lay each picture's drawn streets and buildings on the world's own, seen from above: 0.59 px beside the streets on
+// average in San Vanelona (over the four fifths of the roads that have one clear drawn street), 0.6 to 4.7 px at the packs' landmarks, some of
+// which are drawn in the wrong place. Another world: its record's numbers.
+constexpr struct {
+    std::string_view world;
+    std::array<float, 4> place;
+} kMeasuredMaps[]{
+    {"bam", {.15f, 155.32f, .15f, 269.37f}},
+    {"dlc_school", {1.0435f, 1488.94f, 1.0688f, -914.98f}},
+    {"dlc_parkade", {.9902f, 597.19f, .9902f, -2310.73f}},
+    {"dlc_community_center", {.8812f, -1678.84f, .8812f, -1285.19f}},
+    {"dlc_maloofmoneycup", {1.6532f, 4509.42f, 1.6532f, -3486.63f}},
+    {"dlc_rob_fantasy_plaza", {.8195f, 1646.62f, .8195f, 1591.82f}},
+};
+
+std::optional<Skate2Map> skate2_map(std::span<const Skate2MapRecord> records, std::string_view world) {
+    const auto lower = [](std::string_view s) { std::string out(s); for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return out; };
+    const bool city = lower(world) == "bam";
+    for (const auto& r : records) {
+        const auto [a, b, c, d, e, f] = r.info; // tMapInfo's, as Skate 3's (MissionHost::map_offset)
+        if (lower(r.world) != lower(world) || r.picture.empty() || a == b || c == d) continue; // (dlc_default's numbers are all 1: no map)
+        if (!city && lower(r.picture) == lower(records.front().picture)) continue; // a pack's location made from `default`: San Vanelona's map, not its world's
+        for (const auto& m : kMeasuredMaps) if (m.world == lower(world)) return Skate2Map{r.picture, m.place};
+        const auto axis = [](std::int32_t size, std::int32_t p, std::int32_t q) { // from the picture's centre: (256, 256)
+            const float scale = static_cast<float>(size) / (static_cast<float>(p) - static_cast<float>(q));
+            return std::array{scale, 256.f - scale * (static_cast<float>(p) + static_cast<float>(q)) * .5f};
+        };
+        const auto x = axis(e, a, b), z = axis(f, c, d);
+        return Skate2Map{r.picture, {x[0], x[1], z[0], z[1]}};
+    }
+    return std::nullopt;
+}
+
+std::optional<Skate2Map> skate2_map(const Skate2Database& skate2, std::string_view world) {
+    const Db& db = skate2.impl();
+    constexpr std::uint64_t kFeLocations = 0xDDCD6BC23255E508ull, kWorld = 0x116CA24449C4CE44ull, kMapInfo = 0x20BBC594CD2FAEF8ull;
+    // A map has no record of its own (Skate 3 has it in `world`): the locations of the world hold it, San Vanelona's by inheriting `default`.
+    std::vector<std::uint64_t> keys{sa::attrib_hash64("default")};
+    for (const auto& [ck, c] : db.collections) if (ck.first == kFeLocations) keys.push_back(ck.second);
+    std::sort(keys.begin() + 1, keys.end());
+    std::vector<Skate2MapRecord> records;
+    for (const auto key : keys) {
+        const Record r = plain_record(db, kFeLocations, key);
+        auto& out = records.emplace_back();
+        if (const auto where = resolve(db, r, kWorld); where && where->value.kind == ChallengeValue::Kind::String) out.world = where->value.s;
+        const auto info = resolve(db, r, kMapInfo);
+        const auto* picture = info && info->value.raw.size() >= 28 ? info->value.get("Texture") : nullptr;
+        if (!picture) continue;
+        out.picture = picture->s;
+        for (std::size_t k = 0; k < 6; ++k) out.info[k] = static_cast<std::int32_t>(be32(info->value.raw, 4 + 4 * k));
+    }
+    return skate2_map(records, world);
 }
 
 std::vector<sa::WalkInDoor> skate2_doors(const Skate2Database& skate2) {
@@ -2222,6 +2289,7 @@ std::vector<Skate2OwnGame> skate2_own_online_games(const Skate2Database& skate2,
         if (game.title_id.empty())
             if (const auto title = resolve(db, g, kTitle); title && title->value.kind == ChallengeValue::Kind::String) game.title_id = title->value.s;
         if (const auto image = resolve(db, g, kFELargeImage); image && image->value.kind == ChallengeValue::Kind::String) game.image = image->value.s;
+        game.icon = map_icon_of(db, g, 0xE616ACDF5A36BFACull); // ==== old city maps ==== ChallengeIcon
         for (const Record* source : {&challenge, &g}) { // the CHALLENGES record's (inherited), then the global data's
             if (!game.hulls.empty()) break;
             if (const auto hulls = resolve(db, *source, kRequiredHull); hulls && hulls->value.kind == ChallengeValue::Kind::Table)

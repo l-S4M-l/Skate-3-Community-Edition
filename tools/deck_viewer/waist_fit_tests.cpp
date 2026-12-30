@@ -329,7 +329,8 @@ int main(int argc, char** argv) try {
         }
         return out;
     };
-    const auto pairs = items(cac::pants, opt.contains("pants") ? opt["pants"] : "");
+    auto pairs = items(cac::pants, opt.contains("pants") ? opt["pants"] : "");
+    if (opt.empty()) std::erase_if(pairs, [](const Item& p) { return p.source == CosmeticSource::marquee; }); // (Skate 3's marquee ones are neither the measure nor judged)
     auto tops = items(cac::outer_torso, opt.contains("tops") ? opt["tops"] : "");
     if (!opt.contains("tops") || opt["tops"].find("bare") != std::string::npos) for (const bool female : {false, true}) tops.insert(tops.begin(), Item{-1, "bare torso", "S3", "bare", "bare", CosmeticSource::skate3, female});
     if (!opt.contains("all-tops") && !opt.contains("tops")) { // one of each kind of top, of Skate 3's or (--kinds) of each game
@@ -459,7 +460,7 @@ int main(int argc, char** argv) try {
     const auto began = std::chrono::steady_clock::now();
     std::atomic<std::size_t> next = 0;
     std::vector<std::thread> workers;
-    for (unsigned w = 0; w < std::max(1u, std::thread::hardware_concurrency()); ++w)
+    for (unsigned w = 0; w < std::max(1u, std::thread::hardware_concurrency() / 2); ++w) // (half the cores: the other tests run beside it)
         workers.emplace_back([&] {
             for (std::size_t j; (j = next++) < jobs.size();) try {
                 const auto m = live.build_for_puppet(jobs[j].request).model;

@@ -65,12 +65,15 @@ int main(int argc, char** argv) {
             if (!name.ends_with(".spv") && !name.ends_with(".spv.inc")) continue;
             const auto code = read_shader(entry.path());
             ++shaders;
+            std::vector<std::uint32_t> before;
             for (const bool demote : {true, false}) {
                 std::vector<std::uint32_t> made;
                 try { made = spirv_for_vulkan12(code, demote); } catch (const std::exception& e) { expect(false, name + ": " + e.what()); continue; }
                 expect(made[1] <= 0x00010500u, name + ": SPIR-V 1.5");
                 expect(count_op(made, 5380) == (demote ? count_op(code, 5380) : 0) && count_op(made, 252) >= (demote ? 0 : count_op(code, 5380)), name + ": its discards");
                 if (demote) discards += count_op(code, 5380);
+                if (made == before) continue; // (no discard in it: the same code again)
+                before = made;
                 const auto file = out / (name + (demote ? ".demote.spv" : ".kill.spv"));
                 std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(made.data()), static_cast<std::streamsize>(made.size() * 4));
                 if (*argv[2]) expect(std::system(("\"\"" + std::string(argv[2]) + "\" --target-env vulkan1.2 \"" + file.string() + "\"\"").c_str()) == 0, file.filename().string() + ": spirv-val");

@@ -8,6 +8,7 @@
 #include <array>
 #include <functional>
 #include <cstdlib>
+#include "skate3/assets/retail_frontend_files.hpp"
 #include "skate3/assets/rx2_ui_textures.hpp"
 #include "skate3/assets/rx2_world.hpp"
 #include <algorithm>
@@ -130,6 +131,152 @@ void test_help_mods() {
     require(party.sub_option_kind() == 4 && party.help_mod(2) && party.sub_option_name(2) == u"Example Help Off", "and the mod's switch in it");
     model.facts.help_mods.resize(1);
     require(model.num_options(0) == 1, "a column that has On Screen Help keeps one");
+}
+
+// ==== close game ==== Options > Close Game: right under Check for Updates (TU3's SignIn row) in every mode that has it, and what it asks
+void test_close_game_row() {
+    CrossbarTables tables;
+    tables.categories = {{"Multiplayer", "##Online", "multiplayer"}, {"Options", "##Options", "options"}, {"SinglePlayer", "##Main", "singleplayer"}};
+    for (const char* name : {"GameSettings", "MusicPlayer", "Extras", "SignIn", "RestartChallenge", "PlayerList", "QuitSession"})
+        tables.items.push_back({name, std::string("##") + name, "settings", "##", -1});
+    tables.items.push_back({"ExitPartyPlay", "##Exit Party Play", "quit", "##", -1});
+    const CrossbarTab options{"Options", {"GameSettings", "MusicPlayer", "Extras", "SignIn"}};
+    tables.modes.push_back({"Career", "##Career", 8, {options}});
+    tables.modes.push_back({"#Party Play", "##Party Play", 3, {{"SinglePlayer", {"RestartChallenge", "ExitPartyPlay"}}, {"Options", {"GameSettings", "SignIn"}}}});
+    tables.modes.push_back({"ONLINE_FREESKATE", "##Online Freeskate", 8, {{"Multiplayer", {"PlayerList", "QuitSession"}}, options}, 0, {{"PlayerList", "QuitSession"}}});
+    tables.modes.push_back({"SKATE_CHALLENGE", "##Skate Challenge", 3, {{"Options", {"GameSettings", "MusicPlayer"}}}});
+    for (const bool mods : {false, true})
+        for (const auto& mode : tables.modes) {
+            CrossbarMenuModel model(tables, nullptr, mode.key);
+            model.facts.mods_available = mods;
+            int found = 0;
+            for (int tab = 0; tab < model.num_menus(); ++tab)
+                for (int row = 0; row < model.num_options(tab); ++row) {
+                    if (model.option_item(row, tab)->name != "CloseGame") continue;
+                    ++found;
+                    require(row > 0 && model.option_item(row - 1, tab)->name == "SignIn" && model.option_name(row - 1, tab) == u"Check for Updates",
+                            "Close Game is right under Check for Updates");
+                    require(row == model.num_options(tab) - 1 && row < 8, "Close Game is the column's last row, within the eight the movie draws");
+                    require(model.option_name(row, tab) == u"Close Game" && model.option_item(row, tab)->icon == "quit" && model.item_enabled(row, tab),
+                            "the row reads Close Game, has the quit icon and can be picked");
+                }
+            require(found == (mode.key == "SKATE_CHALLENGE" ? 0 : 1), "one Close Game row where there is a Check for Updates row, none elsewhere");
+        }
+    CrossbarMenuModel model(tables, nullptr, "Career");
+    model.move_option(-1);
+    require(model.current_item()->name == "CloseGame" && model.sub_option_kind() < 0 && model.option_helper_description() == u"Save your progress and close the game",
+            "up from the first row is Close Game, and its line says that it saves");
+    require(model.close_game_question() == "#Are you sure you want to close the game?", "in free skate the question is the question alone");
+    require(CrossbarMenuModel(tables, nullptr, "#Party Play").close_game_question().ends_with(" The Party Play game ends."), "in Party Play too");
+    require(CrossbarMenuModel(tables, nullptr, "ONLINE_FREESKATE").close_game_question().ends_with(" You will leave the online session."), "and online");
+}
+
+// ==== plain words ==== a string table as the game's files hold one (chunks 0x39000 / 0x39001; plain ASCII needs no histogram)
+AptLocalization string_table(const std::vector<std::pair<std::string, std::string>>& strings) {
+    std::vector<std::uint8_t> records, texts, category;
+    const auto word = [](std::vector<std::uint8_t>& to, std::uint32_t v) { for (int i = 0; i < 4; ++i) to.push_back(static_cast<std::uint8_t>(v >> (8 * i))); };
+    for (const auto& [id, text] : strings) {
+        std::uint32_t hash = 0xffffffffu;
+        for (const char c : id) hash = hash * 33u + static_cast<unsigned char>(c);
+        word(records, hash);
+        word(records, static_cast<std::uint32_t>(texts.size()));
+        for (const char c : text) texts.push_back(static_cast<std::uint8_t>(c));
+        texts.push_back(0);
+    }
+    word(category, 0x39000u);
+    word(category, static_cast<std::uint32_t>(12 + records.size() + texts.size()));
+    word(category, static_cast<std::uint32_t>(strings.size()));
+    word(category, 12);
+    word(category, static_cast<std::uint32_t>(12 + records.size()));
+    category.insert(category.end(), records.begin(), records.end());
+    category.insert(category.end(), texts.begin(), texts.end());
+    return AptLocalization::parse(category, std::vector<std::uint8_t>{0x01, 0x90, 0x03, 0x00, 4, 0, 0, 0, 0, 0, 0, 0});
+}
+
+// The port's words win over the tables', in the language's own text where the game has one; every other text stays the game's
+void test_plain_words() {
+    const std::vector<std::pair<std::string, std::string>> strings{
+        {"ID_CROSSBAR_MULTIPLAYER", "Xbox LIVE"}, {"ID_COMMON_ONLINE", "En ligne"}, {"ID_CROSSBAR_XBOX_PARTY_INVITE", "Xbox LIVE Party"},
+        {"ID_LEADERBOARD_HEADER_SKATER", "Gamertag"}, {"ID_LEADERBOARD_NAME_HEADER", "Nom"}, {"ID_CROSSBAR_SINGLE_PLAYER", "Principal"},
+        {"MC_AUTOSAVE_WARNING2_PS3", "La console Xbox 360 salva da sola."}};
+    const auto text = [](const AptLocalization& t, std::string_view id) { return t.find(id).value_or(u"?"); };
+    auto table = string_table(strings);
+    require(text(table, "ID_CROSSBAR_MULTIPLAYER") == u"Xbox LIVE" && text(table, "ID_CROSSBAR_SINGLE_PLAYER") == u"Principal", "the made-up table reads as the game's do");
+    table.use_plain_words("english");
+    require(text(table, "ID_CROSSBAR_MULTIPLAYER") == u"Online" && text(table, "ID_CROSSBAR_XBOX_PARTY_INVITE") == u"Online Party" && text(table, "ID_LEADERBOARD_HEADER_SKATER") == u"Name",
+            "English: the port's words");
+    require(text(table, "ID_CROSSBAR_SINGLE_PLAYER") == u"Principal" && !table.find("ID_NOT_THERE"), "every other text is the game's, an unknown id still unknown");
+    table = string_table(strings);
+    table.use_plain_words("french");
+    require(text(table, "ID_CROSSBAR_MULTIPLAYER") == u"En ligne" && text(table, "ID_LEADERBOARD_HEADER_SKATER") == u"Nom", "another language: the game's own text that says it");
+    require(text(table, "ID_ONLINE_HUB_VIEW_GAMERCARD") == u"View Profile", "else the port's words");
+    require(text(table, "ID_CROSSBAR_XBOX_PARTY_INVITE") == u"Groupe d\u2019amis", "French: the party row keeps its own name");
+    require(text(table, "MC_AUTOSAVE_WARNING2_PS3") == u"La console salva da sola.", "a console named in passing goes, the sentence stays");
+
+    // The user's own game files: no string of any language the game offers names the console or its service once the words are in
+    const std::filesystem::path big = std::filesystem::path(SKATE3_GAME_DATA_DIR) / "big";
+    if (std::string(SKATE3_GAME_DATA_DIR).empty() || !std::filesystem::exists(big / "miscboot.big")) {
+        std::cout << "SKIP the retail string tables' wording (SKATE3_GAME_DATA_DIR not set or no miscboot.big)\n";
+        return;
+    }
+    const RetailFrontendFiles files(big);
+    std::vector<std::string> ids; // the "labels" language: every string's text is its own id, plain ASCII
+    {
+        const auto labels = files.language("labels").first;
+        const auto word = [&](std::size_t at) { return std::uint32_t{labels.at(at)} | std::uint32_t{labels.at(at + 1)} << 8 | std::uint32_t{labels.at(at + 2)} << 16 | std::uint32_t{labels.at(at + 3)} << 24; };
+        const std::size_t count = word(8), records = 8 + word(12), texts = 8 + word(16);
+        for (std::size_t i = 0; i < count; ++i) {
+            std::string id;
+            for (std::size_t at = texts + word(records + i * 8 + 4); labels.at(at); ++at) id.push_back(static_cast<char>(labels[at]));
+            ids.push_back(std::move(id));
+        }
+    }
+    require(ids.size() > 13000, "the game's string ids are read");
+    for (const char* language : {"english", "french", "italian", "german", "spanish", "dutch"}) { // the boot's language screen
+        const auto [category, histogram] = files.language(language);
+        auto retail = AptLocalization::parse(category, histogram);
+        const auto named = [&] {
+            std::vector<std::string> out;
+            for (const auto& id : ids) {
+                if (id == "ID_CAC_PART_SHORTSLEEVE_POLO_SHIRT_MALE_SHORTSLEEVE_POLO_SHIRT_HMAT_39") continue; // "Gamer", a polo shirt
+                const auto shown = text(retail, id);
+                std::u16string lower = shown;
+                for (auto& c : lower) if (c >= u'A' && c <= u'Z') c = static_cast<char16_t>(c - u'A' + u'a');
+                const auto letter = [&](std::size_t at) { return at < shown.size() && ((shown[at] >= u'A' && shown[at] <= u'Z') || (shown[at] >= u'a' && shown[at] <= u'z')); };
+                const auto live = shown.find(u"LIVE"); // the service, not a word it is part of
+                if (lower.find(u"xbox") != std::u16string::npos || lower.find(u"gamer") != std::u16string::npos || lower.find(u"microsoft") != std::u16string::npos ||
+                    (live != std::u16string::npos && !(live && letter(live - 1)) && !letter(live + 4)))
+                    out.push_back(id);
+            }
+            return out;
+        };
+        const auto before = named().size();
+        retail.use_plain_words(language);
+        const auto left = named();
+        for (const auto& id : left) std::cout << "  " << language << ' ' << id << " still names it\n";
+        std::cout << "plain words " << language << ": " << before << " of " << ids.size() << " strings named the console or its service, " << left.size() << " do now\n";
+        require(before > 60 && left.empty(), "no string names the Xbox or its online service");
+        require(text(retail, "ID_CROSSBAR_PARTY_INVITE_HELPER_TEXT") == (std::string_view(language) == "english" ? u"Not available yet" : text(retail, "ID_ONLINE_HUB_UNAVAILABLE_TITLE")),
+                "the greyed party row says in the player's language that there is nothing behind it");
+        require(text(retail, "ID_CROSSBAR_MULTIPLAYER") == text(retail, "ID_COMMON_ONLINE") && text(retail, "ID_CROSSBAR_MULTIPLAYER") != u"?", "the tab next to Main reads Online, in the game's own translation");
+    }
+}
+
+// ==== party row ==== the Online tab's Online Party row: listed and greyed, never opened
+void test_party_row() {
+    CrossbarTables tables;
+    tables.categories.push_back({"Multiplayer", "ID_CROSSBAR_MULTIPLAYER", "multiplayer"});
+    tables.items.push_back({"Contacts", "ID_CROSSBAR_CONTACTS", "contacts", "##", 1});
+    tables.items.push_back({"XBLPartyInvite", "ID_CROSSBAR_XBOX_PARTY_INVITE", "partyinvite", "ID_CROSSBAR_PARTY_INVITE_HELPER_TEXT", 6});
+    tables.modes.push_back({"Career", "##Career", 8, {{"Multiplayer", {"Contacts", "XBLPartyInvite"}}}});
+    auto words = string_table({{"ID_CROSSBAR_MULTIPLAYER", "Xbox LIVE"}, {"ID_CROSSBAR_CONTACTS", "Contacts"}, {"ID_CROSSBAR_XBOX_PARTY_INVITE", "Xbox LIVE Party"},
+                               {"ID_CROSSBAR_PARTY_INVITE_HELPER_TEXT", "Access Xbox LIVE Party Options"}});
+    words.use_plain_words("english");
+    CrossbarMenuModel model(tables, &words, "Career");
+    require(model.menu_name(0) == u"Online" && model.num_options(0) == 2 && model.option_name(1, 0) == u"Online Party", "the tab reads Online, its party row Online Party");
+    require(!model.item_enabled(1, 0) && model.item_enabled(0, 0), "the party row is greyed, the row above it is not");
+    model.move_option(1);
+    require(model.option_helper_description() == u"Not available yet", "the greyed row's help line says so");
 }
 
 void test_retail_flow() {
@@ -334,12 +481,31 @@ void test_retail_flow() {
             require(rows.size()<=8,"offline: the PBs column fits the movie's eight rows");
             std::cout<<"crossbar "<<key<<": PBs in column "<<t<<" of "<<rows.size()<<" rows\n";
         }
+        // ==== close game ==== every pause menu the port opens: Check for Updates, then Close Game as the last of at most eight rows
+        for(const char* key:{"Career","CareerPark","FreePlay","FreePlayPark","#Party Play","ONLINE_FREESKATE","ONLINE_CHALLENGE"})if(tables.mode(key)){
+            CrossbarMenuModel m(tables,loc.get(),key);m.facts.mods_available=true;
+            const int t=tab_with(m,"CloseGame");
+            require(t>=0,"every pause menu has a Close Game row");
+            const auto rows=rows_of(m,t);
+            require(rows.size()>=2&&rows.size()<=8&&rows.back()=="CloseGame"&&rows[rows.size()-2]=="SignIn","Close Game is the last row, right under Check for Updates");
+        }
     }
     CrossbarScreen park_screen({core,nullptr},park_model);PauseFrontEnd park_fe(park_screen,nullptr);
     park_fe.toggle();park_fe.update(2.0);require(park_screen.ready()&&!park_screen.selected_item_enabled(),"disabled park selection stays disabled after authored initialization");
     (void)park_screen.take_sounds();const auto events_before=park_fe.events;
     park_fe.input(FeInput::select);
     require(park_fe.events==events_before&&park_screen.take_sounds().empty(),"disabled selection does not dispatch or emit successful select cue");
+    { // ==== party row ==== the same for Career > Online > Online Party
+        CrossbarMenuModel party(tables,loc.get(),"Career");party.move_menu(1);
+        for(int i=0;i<8&&party.current_item()&&party.current_item()->name!="XBLPartyInvite";++i)party.move_option(1);
+        require(party.current_item()&&party.current_item()->name=="XBLPartyInvite","Career's Online tab has the party row");
+        CrossbarScreen party_screen({core,nullptr},party);PauseFrontEnd party_fe(party_screen,nullptr);
+        party_fe.toggle();party_fe.update(2.0);
+        require(party_screen.ready()&&!party_screen.selected_item_enabled(),"the party row is greyed");
+        (void)party_screen.take_sounds();const auto before=party_fe.events;
+        party_fe.input(FeInput::select);
+        require(party_fe.events==before&&party_screen.take_sounds().empty()&&party.menu_level()==1,"A on the party row does nothing: no list, no sound");
+    }
     CrossbarMenuModel model(tables, loc.get(), "Career");
     model.progression.values = {6, 7, 0, 0, -5220};
     CrossbarScreen screen({core, dimmer}, model);
@@ -602,6 +768,16 @@ void test_challenge_map_flow() {
     fe.toggle();
     require(!map_model.sub_listing&&map_model.items.size()==1&&map_model.items[0].text==u"District"&&map_model.selected==0&&map_model.stuff_title.empty(),
             "Start inside a list leaves the model on its top list");
+    // ==== close game ==== left from Main is Options, up from its first row Close Game: A asks first, so the crossbar stays up under the host's popup
+    run(2.0);
+    fe.toggle();
+    run(2.0);
+    fe.input(FeInput::left);
+    fe.input(FeInput::up);
+    run(1.0);
+    require(crossbar.selected_item() && crossbar.selected_item()->name == "CloseGame", "Options > Close Game");
+    fe.input(FeInput::select);
+    require(fe.online_action() == "CloseGame" && fe.in_crossbar() && !crossbar.closing(), "A on Close Game leaves the crossbar up and gives the host the action");
 }
 } // namespace
 
@@ -619,6 +795,9 @@ unsigned run_crossbar_tests() {
     test_colour_and_format();
     test_fe_blur();
     test_help_mods();
+    test_close_game_row();
+    test_plain_words();
+    test_party_row();
     test_retail_flow();
     test_save_icon();
     test_challenge_map_flow();

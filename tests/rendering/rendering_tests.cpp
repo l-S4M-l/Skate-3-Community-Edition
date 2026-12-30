@@ -1555,6 +1555,28 @@ void test_tu3_cull_state() {
     require(culls(1) && !culls(2) && culls(3), "Map materials take TU3's cull state");
     require(culls(4) && !culls(5) && !culls(6) && culls(7), "CAS and board materials cull; hair and living-world bundles do not");
     require(!culls(8) && !culls(9) && culls(10) && culls(11), "What a skater wears is drawn from both sides; bare skin and glasses are not");
+    assets::SkaterModel lined; // round a joint at 0: a shirt with a lining 1 cm behind it, which faces the joint, and trousers that are a closed shell
+    for (const char* name : {"Retail_OuterTorso", "Retail_Pants"}) lined.materials.push_back({name, 0, 0, .5f});
+    lined.skin.emplace();
+    lined.skin->joint_names = {"Spine"};
+    lined.skin->inverse_bind = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+    for (const auto& [material, z] : {std::pair{1u, .1f}, std::pair{1u, .09f}, std::pair{2u, .1f}})
+        for (const auto& [x, y] : {std::pair{0.f, 0.f}, std::pair{.02f, 0.f}, std::pair{0.f, .02f}}) {
+            assets::SkateVertex vertex{};
+            vertex.position[0] = x; vertex.position[1] = y; vertex.position[2] = z;
+            vertex.material = material;
+            lined.vertices.push_back(vertex);
+            lined.skin->joints.push_back({});
+            lined.skin->weights.push_back({1.f});
+        }
+    lined.indices = {0, 1, 2, 3, 5, 4, 6, 7, 8, 6, 8, 7};
+    assets::attach_material_maps(lined, {});
+    const auto layers = build_visual_map(map, &lined);
+    const auto one_sided = [&](std::size_t m) { return (layers.materials[m].flags & visual_material_flags::culls_back) != 0; };
+    require(lined.materials.size() == 3 && lined.materials[2].name == "Retail_OuterTorso" && !one_sided(4) && one_sided(5) && one_sided(6),
+            "A lining is drawn from its front alone, by a copy of its garment's material; so is a cloth with an inside of its own");
+    require(lined.vertices[0].material == 1 && lined.vertices[3].material == 3 && lined.vertices[6].material == 2 &&
+            lined.indices == std::vector<std::uint32_t>{3, 5, 4, 6, 7, 8, 6, 8, 7, 0, 1, 2}, "Insides are drawn first, together");
     require(std::vector<std::uint32_t>(data.opaque_indices.begin(), data.opaque_indices.begin() + data.map_opaque_count) ==
                 std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 6, 7, 8},
             "Map opaque triangles: culled first, then two-sided, each in source order");

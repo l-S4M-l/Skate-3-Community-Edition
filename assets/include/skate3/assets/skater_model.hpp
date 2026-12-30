@@ -3,6 +3,7 @@
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -28,6 +29,7 @@ struct SkaterMaterial {
     // PBR strip (its emissive map, relative to its own id). Set by attach_material_maps from map kinds 11..15.
     bool host_pbr = false;
     bool mirrored_frame = false; // ==== mirrored world ==== mirror_model turned the part over: its N is -cross(T, B)
+    bool one_sided = false; // HOST: worn cloth that is an inside, or has one of its own (attach_material_maps): its back is not drawn
 };
 
 // Local renderer bundle produced from owned assets/GLB. It preserves geometry,
@@ -123,8 +125,13 @@ struct MaterialMapPatch {
 };
 bool patch_material_map_words(SkateTexture&, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& words); // false: a word outside
 std::vector<MaterialMap> load_material_maps(const std::filesystem::path&);
+// HOST (user 2026-12-29: "make clothing not do backface culling"): whether this material ("Retail_<slot>", or an extra one's, "Retail_Belt_1") is
+// something the skater wears. That is drawn from both sides, so a hem, a cuff or a skirt shows its inside; the game culls it (research/CULLING.md).
+// Not the body, the skin a shaped top leaves bare ("Retail_OuterTorsoSkin"), the board, nor the glasses: blended unsorted, their lenses would be
+// laid over themselves.
+bool worn_material(std::string_view name);
 // Appends matching maps to the model's textures, marks every material
-// dynamically lit. Legacy bundles receive UV-derived int8 tangents; V5/V7 keep
+// dynamically lit. Worn cloth that is an inside gets a one_sided copy of its material. Legacy bundles receive UV-derived int8 tangents; V5/V7 keep
 // their original full-float tangent/binormal streams.
 void attach_material_maps(SkaterModel&, const std::vector<MaterialMap>&);
 // ==== Edit Skater swaps ==== (HOST) the same, the matching maps' textures MOVED into the model (left empty in `maps`; maps of other

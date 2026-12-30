@@ -467,6 +467,14 @@ std::optional<SkateTexture> read_skate1_photo(const std::filesystem::path& data_
     return decode_skate1_photo(rx2, read_skate1_fe_file(data_dir, base + ".geo"), std::string(photo));
 }
 
+std::optional<SkateTexture> read_skate1_map(const std::filesystem::path& data_dir) {
+    const auto rx2 = read_skate1_fe_file(data_dir, "source/screens/mapping/maps/mainmap.rx2");
+    if (rx2.empty()) return std::nullopt;
+    for (auto& texture : decode_rx2_ui_textures(rx2, "mainmap")) // (two small pieces of the screen are in the file too)
+        if (texture.width == 1024 && texture.height == 1024) return std::move(texture);
+    return std::nullopt;
+}
+
 std::vector<std::uint8_t> read_skate1_fe_file(const std::filesystem::path& data_dir, std::string_view path) {
     std::error_code ec;
     const auto archive_path = data_dir / "fe" / "screens.big";

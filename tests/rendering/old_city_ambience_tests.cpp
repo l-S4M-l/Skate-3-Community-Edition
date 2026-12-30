@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== old city ambience ==== The sound of Skate 1's and Skate 2's San Vanelona (viewer/src/world_ambience_assets.hpp): a bed without a
 // centre channel; then, with the player's Skate 1 / Skate 2 (SKATE1_DATA / SKATE2_DATA; each skipped without it), the painter's ambience layer
-// of the city, the zone and bed at places of the game's own location table, and every bed decoded. No sound is played.
+// of the city, the zone and bed at places of the game's own location table, and the start of every bed decoded. No sound is played.
 //   skate3_old_city_ambience_tests [places]     `places`: the bed at every location, for a look
 #include "../../viewer/src/ambience_pcm.hpp"
 #include "../../viewer/src/world_ambience_assets.hpp"
@@ -40,15 +40,17 @@ void check_city(const std::string& game, const assets::Skate1ColourLayer& painte
         if (!head || !body) continue;
         std::string why;
         AmbiencePcm pcm;
-        std::size_t channels = 0;
+        std::size_t channels = 0, done = 0;
+        const std::size_t wanted = beds.size() == 1 ? SIZE_MAX : 48000 * 20; // (the first bed in full, 20 s of the others: one decoder plays them all)
         decode_eaac_runs(heads.read(*head), std::make_shared<const std::vector<std::uint8_t>>(bodies.read(*body)),
                          [&](const EaacPcm& format) { channels = format.channels; pcm = AmbiencePcm::open(format); },
-                         [&](const auto& run, std::size_t n) { pcm.append(run, n); return true; }, &why);
-        check(channels == (skate1 ? 4u : 5u) && pcm.has(pcm.frames()), game + ": " + zone.stem + " decodes in full " + why);
+                         [&](const auto& run, std::size_t n) { pcm.append(run, n); return (done += n) < wanted; }, &why);
+        check(channels == (skate1 ? 4u : 5u) && pcm.has(wanted), game + ": " + zone.stem + " decodes " + why);
         if (!channels) continue;
+        done = std::min(done, pcm.frames());
         std::array<double, 5> level{};
-        for (std::size_t i = 0; i < pcm.data.size(); ++i) level[i % 5] += std::abs(static_cast<double>(pcm.data[i]));
-        for (auto& v : level) v /= static_cast<double>(pcm.frames());
+        for (std::size_t i = 0; i < done * 5; ++i) level[i % 5] += std::abs(static_cast<double>(pcm.data[i]));
+        for (auto& v : level) v /= static_cast<double>(done);
         std::printf("  %-28s %6.1f s  L %.0f C %.0f R %.0f Ls %.0f Rs %.0f\n", zone.stem.c_str(), static_cast<double>(pcm.frames()) / 48000., level[0], level[1], level[2], level[3], level[4]);
         check(pcm.looped && pcm.frames() > 48000 * 10 && level[0] > 1. && level[2] > 1. && level[3] > 1. && level[4] > 1. && (level[1] > 1.) == !skate1,
               game + ": " + zone.stem + " loops and is heard on every channel it has");

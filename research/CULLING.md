@@ -114,11 +114,19 @@ is TU3's sort-key draw order, which is not reproduced (open).
   (every character.* effect culls). Living-world bundles (`<slot>:<type>`, `vehicle_*`) stay unculled: their recipe type ->
   collection mapping is not recovered (pedestrians' `livingworld_stamp` is unculled in TU3, vehicles cull).
 - HOST exception (user 2026-12-29: "make clothing not do backface culling"): what a skater wears is drawn from both sides
-  (`both_sides`, renderer/src/visual_map.cpp): tops, trousers, underwear, shoes, socks, hats, belts, wrist items, props, rings, and
+  (`worn_material`, assets/src/skater_model.cpp): tops, trousers, underwear, shoes, socks, hats, belts, wrist items, props, rings, and
   their extra slots (`Belt_1`). TU3 culls them all, so this is on purpose, not a retail rule. Still culled: the body, the skin a shaped
   top leaves bare (`OuterTorsoSkin`), the board, beard and piercings, glasses (blended unsorted: their lenses would be laid over
   themselves) and full custom characters. An inside face is lit with its normal, tangent and bitangent turned round (map.frag, the
   native programs' inputs); the other character paths turned theirs already. The shadow maps are as before.
+  Insides stay one-sided (`find_insides`, the same file). Many of the game's garments have some: a strip behind the hem, a jacket's
+  lining, modelled facing the body and never meant to be seen from behind; drawn so, their backs came out under the hem (Mark Appleyard's
+  tee, a white line over his jeans) or, where a closed shell is simulated and its layers cross, through the outside (a pack's skirt).
+  Told sheet by sheet (triangles that share corners) by the mean over its area of (middle - its joints' rest place) . normal:
+  outer cloth is a limb's radius off, 2 cm and more, an inside below 0, a closed shell a few mm; the line is 1 cm. Such a sheet moves
+  to a copy of its material with `one_sided` set, and a model's insides are drawn first, together (two draws, not one per sheet).
+  Not covered: the strip under Ryan Gallant's hoodie that stands in for a tee, joined to nothing, the only one of its kind in the game.
+  From below and behind its inside shows as a white band with the jeans above it (TU3 shows its two ends at the hips and a gap between).
   An inside closer than 35 cm to the camera is left out (map.frag): there the camera is in the cap or the shirt itself (the Advanced
   Editor's Head Cam sits in the head, and nothing hides the skater near a camera) and has to look out of it. The characters' depth
   pre-pass has outsides only for that.

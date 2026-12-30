@@ -156,6 +156,13 @@ std::vector<std::uint8_t> read_skate1_fe_file(const std::filesystem::path& data_
 std::optional<SkateTexture> decode_skate1_photo(std::span<const std::uint8_t> rx2, std::span<const std::uint8_t> geo, std::string name = {});
 // A location photo by name (skate1_place_photo): source/images/locations/<photo>.rx2 + .geo of the data folder's fe/screens.big.
 std::optional<SkateTexture> read_skate1_photo(const std::filesystem::path& data_dir, std::string_view photo);
+// ==== old city maps ==== Skate 1's painted map of San Vanelona, whole: source/screens/mapping/maps/mainmap.rx2 of fe/screens.big, 1024 x
+// 1024. nullopt when it is not there; throws when it does not decode.
+std::optional<SkateTexture> read_skate1_map(const std::filesystem::path& data_dir);
+// A place's point on it as drawn 512 x 512: (x * [0] + [1], z * [2] + [3]). RECOVERED from the retail program, no data file has it:
+// 82320738 gives (0.27 x - 73.84, 0.27 z + 136.16) (0.27 at 821479C4, the offsets at 821916DC / 821916D8, set at 82FFAC48) from the
+// centre of the picture (mainmap.geo: texels 1 : 1 over -512 .. 512); halved here.
+inline constexpr std::array<float, 4> kSkate1MapPlace{.135f, 219.08f, .135f, 324.08f};
 
 // What Skate 1's attribute database (data/db/skater.vlt + .bin, read in place; class `material_model`, the collection named by a
 // world mesh's shader without its "model_" prefix: diffuseanimmap, decalmap, ...) says about a world material beyond its textures.

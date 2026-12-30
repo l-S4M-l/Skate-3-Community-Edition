@@ -6,6 +6,8 @@ Date: 2026-10-31. Goal (user): implement all of Edit Skater 1:1. Labels: **V** v
 struct/enum types are from another build and misname fields, so `this` is retyped to `char *` (`cas_dump2.py`) and offsets are
 mapped by hand (below). Working notes / generated tables: `research/private/cas/` (ctor stores, option table, decompile
 extracts). Data export: `tools/cas/cas_export.py` -> `private/menu/cas/`.
+The measurements quoted below as foreign_cosmetics_tests / data test "INFO ..." (and SKATE3_MARQUEE_BOARD_DUMP) checked nothing and were taken out on
+2026-12-29; to measure again: `git show 29d1c70f:assets/tests/foreign_cosmetics_tests.cpp`.
 
 ## Front-end state (V)
 

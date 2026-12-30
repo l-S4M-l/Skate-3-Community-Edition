@@ -29,7 +29,8 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - **Gameplay options**: 1.0 Bounce Pop, retail or strict clean landings, score multiplier on/off, skating out of bounds,
   the Skate 2 S.K.A.T.E. barrier break, speed wobble and speed camera shake sliders.
 - **Input Delay** setting (0–500 ms) and the controller read once per game tick like the original.
-- **Free camera** (F2, or D-pad Left + right stick click) to fly anywhere and drop back in.
+- **Free camera** (F2, or D-pad Left + right stick click) to fly anywhere and drop back in, also while you watch another
+  player online.
 - **Cloth and hair** simulated like the original game.
 - **Career**: no story mode; all progression rewards are unlocked and board sales are maxed, so everything is available
   from the start.

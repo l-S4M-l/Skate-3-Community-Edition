@@ -20,6 +20,17 @@ namespace skate3::assets {
 // and the career save. The host can supply source-backed local mission rows;
 // native filtering/save gating is still absent. An empty model means no provider.
 struct ChallengeMapModel {
+    // ==== place maps ==== what the map shows while a row is highlighted: its world's tMapInfo picture and transform (RECOVERED
+    // 82649FF8, 82649CD8). A row without a world (a category, a map command) has the
+    // default one: the city map, no icon.
+    struct MapView {
+        std::string texture;       // fe\source\images\map\<texture>, "" = the city map (default_map)
+        bool is_skatepark = false; // a park's screenshot in the movie's frame over the city map: no icon and no cursor
+        std::optional<std::array<float, 2>> offset; // the icon's and the cursor's stage offset from the MapRenderComponent clip (sub_8268DB68)
+        // ==== old city maps ==== Skate 1's and Skate 2's: "skate1\<name>" / "skate2\<name>", which the host's texture lookup reads from
+        // that game (PauseMenuHost::map_photo). The movie draws every such picture 512 x 512 from (572, 120.5), the clip is at
+        // (789.5, 359.04): the point (x, y) of it is the offset (x - 217.5, y - 238.54).
+    };
     struct Item {
         std::u16string text;     // GetStuffMenuItems()[2][i]: localized "%s (%d)" (sub_8262DE10)
         bool header = false;     // [3][i]
@@ -47,9 +58,10 @@ struct ChallengeMapModel {
         bool killable=false,owned=false,killed=false;
         bool rewards_shown=false;std::uint32_t owned_reward=0,killed_reward=0; // Mission.AreRewardsShownForChallenge / GetBoardSalesReward
         int teammate_slots=0; // ==== career story ==== a team challenge: the teammates it needs (1 or 2; 0 = not a team challenge)
-        // The row's map icon (sub_8264A2A0 AddIcon): its locator through the row world's tMapInfo / Vector2 (sub_8268DB68),
-        // as a stage offset from the MapRenderComponent clip; map_icon: fe_map_icons name ("teleport"), empty = cursor only.
-        std::optional<std::array<float, 2>> map_offset;
+        // The row's map, its icon's place in it (sub_8264A2A0 AddIcon: the locator through the row world's tMapInfo / Vector2) and
+        // map_icon: fe_map_icons name ("teleport"; an old city's "skate2:mini_landmark"), empty = cursor only. A category row with a map
+        // of its own shows its children's icons.
+        MapView map;
         std::string map_icon;
         // CIC.GetImage (RefreshData 82640380 -> listing node vt+0xC 82D0D4D8 -> item handler 82648108): an fe_locations row's
         // image field 786A2D24F475342B, e.g. "fe\source\images\locations\campus_entrance"; empty = none (IsImageEnabled false,
@@ -140,6 +152,7 @@ public:
     AptValue invoke(const AptValue& object, std::string_view method, std::span<const AptValue> args) override;
     const AptTextureBinding* image_texture(std::string_view name) const override;
     std::vector<MapIcon> map_icons(float anchor_x, float anchor_y) const override;
+    bool shape_override(const AptInstance&, const CustomControlDraw&) const override; // ==== old city maps ==== the panel's edge
     void trace(std::string_view) override;
 
 private:
@@ -147,6 +160,11 @@ private:
     // RefreshMapIcons 0x82649CD8: the cursor at the highlighted row's icon (state +242 / +256 / +260), from the map
     // component's stage origin (known once it has rendered; anchor_moved_ re-fires UpdateCursor then).
     void refresh_map_cursor();
+    // ==== place maps ==== RefreshMapTexture 0x82649FF8: the highlighted row's picture (state +236 / +241), SetScreenState(34) when it
+    // changed. TU3 calls it right before each RefreshMapIcons.
+    bool has_rows() const; // the listing has more than headers and later lines of wrapped rows
+    void refresh_map_picture();
+    bool map_missing_ = false; // HOST: the row names a picture that is not there
     mutable std::optional<std::array<float, 2>> map_anchor_;
     mutable bool anchor_moved_ = false;
     AptValue fe_challenge_map(std::string_view method, std::span<const AptValue> args);

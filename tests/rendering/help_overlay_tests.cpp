@@ -46,6 +46,26 @@ int main() try {
             host->frame(viewer, 0, 1.0 / 60.0);
         }
     };
+    { // ==== plain words, close game ==== the host's strings are the port's, and Close Game asks over the crossbar: No leaves the menu up, Yes closes it
+        check(host->localize_utf8("ID_CROSSBAR_MULTIPLAYER") == "Online", "the tab beside Main reads Online");
+        int yes = 0;
+        host->toggle();
+        run(90);
+        host->confirm_close_game([&] { ++yes; });
+        run(30);
+        check(host->pause_frontend().crossbar_popup_open(), "Close Game asks over the crossbar");
+        host->input(assets::FeInput::select);
+        run(30);
+        check(!yes && host->in_crossbar() && !host->pause_frontend().crossbar_popup_open(), "it opens on No, which leaves the menu up");
+        host->confirm_close_game([&] { ++yes; });
+        run(30);
+        host->input(assets::FeInput::down);
+        run(30);
+        host->input(assets::FeInput::select);
+        run(30);
+        check(yes == 1 && !host->in_crossbar(), "Yes closes the menu and tells the game, once");
+        run(120);
+    }
     const auto on = [](HudElement e) { const auto d = assets::hud_drawn(e); return d && d->now; };
     for (const auto help : {HudElement::trick_analyser, HudElement::manual_meter}) {
         const std::string name(assets::hud_element_info(help).name);

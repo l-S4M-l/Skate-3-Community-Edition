@@ -945,4 +945,191 @@ std::vector<std::uint8_t> skate_it_clustered_mesh(std::span<const std::uint8_t> 
     return mesh;
 }
 
+// ================================================================ the map menu
+
+namespace {
+// RECOVERED: the movie's clips of the two views (character 142 the city, 227 the world), at rest from their label "main"; the postcard is
+// clip 36. A level's control is the clip mcControlView<N> with its name ($MAP_LIBRARY ...) in it.
+constexpr std::uint32_t kMapViews[]{142, 227}, kMapPostcard = 36;
+constexpr std::string_view kMapControl = "mcControlView";
+
+AptMatrix concatenate(const AptMatrix& p, const AptMatrix& q) { // q, then p
+    return {p.a * q.a + p.c * q.b, p.b * q.a + p.d * q.b, p.a * q.c + p.c * q.d, p.b * q.c + p.d * q.d, p.a * q.tx + p.c * q.ty + p.tx, p.b * q.tx + p.d * q.ty + p.ty};
+}
+AptPoint transform(const AptMatrix& m, float x, float y) { return {m.a * x + m.c * y + m.tx, m.b * x + m.d * y + m.ty}; }
+std::optional<AptMatrix> inverse(const AptMatrix& m) {
+    const float det = m.a * m.d - m.b * m.c;
+    if (!std::isfinite(det) || std::abs(det) < 1e-6f) return std::nullopt;
+    return AptMatrix{m.d / det, -m.b / det, -m.c / det, m.a / det, (m.c * m.ty - m.d * m.tx) / det, (m.b * m.tx - m.a * m.ty) / det};
+}
+
+// What a clip shows at a frame, by depth.
+std::map<std::int32_t, AptPlacement> shown_at(const AptCharacter& clip, std::size_t frame) {
+    std::map<std::int32_t, AptPlacement> out;
+    for (std::size_t f = 0; f <= frame && f < clip.frames.size(); ++f)
+        for (const auto& c : clip.frames[f].controls) {
+            if (c.kind == AptControl::Kind::remove) out.erase(c.depth);
+            if (c.kind != AptControl::Kind::place) continue;
+            auto& at = out[c.placement.depth];
+            if (c.placement.flags & 2) at.character_id = c.placement.character_id;
+            if (c.placement.flags & 4) at.matrix = c.placement.matrix;
+            if (c.placement.name) at.name = c.placement.name;
+        }
+    return out;
+}
+
+struct MapPart {
+    const SkateTexture* texture;
+    AptRect box;                // in the shape
+    AptMatrix texel, to_shape, at; // shape -> texel, texel -> shape, shape -> view
+    int control;                // mcControlView<N>, -1 the postcard
+};
+struct MapBounds {
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    void add(const AptPoint& p) { x0 = std::min(x0, p.x), y0 = std::min(y0, p.y), x1 = std::max(x1, p.x), y1 = std::max(y1, p.y); }
+    bool empty() const { return !(x1 > x0 && y1 > y0); }
+};
+
+void add_map_parts(const AptAsset& movie, const AptGeometry& shapes, const std::function<const SkateTexture*(std::int32_t)>& texture, std::uint32_t id,
+                   const AptMatrix& at, int control, int depth, std::vector<MapPart>& out) {
+    if (depth > 8 || id >= movie.characters.size() || !movie.characters[id]) return;
+    const auto& c = *movie.characters[id];
+    if (c.kind == AptCharacter::Kind::sprite)
+        for (const auto& [_, p] : shown_at(c, 0)) add_map_parts(movie, shapes, texture, p.character_id, concatenate(at, p.matrix), control, depth + 1, out);
+    const auto* shape = c.kind == AptCharacter::Kind::shape ? shapes.shape(static_cast<std::int32_t>(id)) : nullptr;
+    if (!shape) return;
+    for (const auto& e : shape->elements) {
+        if (e.kind != AptGeometryElement::Kind::texture_clamped && e.kind != AptGeometryElement::Kind::texture_wrapped) continue;
+        const auto* t = texture(e.texture_id);
+        const auto back = inverse(e.texture_matrix);
+        if (!t || !t->width || !t->height || t->rgba.size() < std::size_t{t->width} * t->height * 4 || !back || !inverse(at)) continue;
+        MapBounds box; // (each a rectangle of two triangles)
+        for (const auto& p : e.positions) box.add(p);
+        if (!box.empty()) out.push_back({t, {box.x0, box.y0, box.x1, box.y1}, e.texture_matrix, *back, at, control});
+    }
+}
+bool inside(const AptRect& r, const AptPoint& p) { return p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom; }
+
+// A CMPR texture's texels, opaque; the menu keeps a picture's alpha in a texture of its own.
+SkateTexture map_texels(const GpuTexture& t) {
+    if (t.format != GpuTextureFormat::bc1 || t.levels.empty()) fail("the map menu's texture format");
+    SkateTexture out;
+    out.width = t.width, out.height = t.height;
+    out.rgba.resize(std::size_t{t.width} * t.height * 4);
+    for (std::uint32_t y = 0; y < t.height; ++y)
+        for (std::uint32_t x = 0; x < t.width; ++x) {
+            const std::uint8_t* b = t.data.data() + t.levels[0].offset + (std::size_t{y / 4} * ((t.width + 3) / 4) + x / 4) * 8;
+            const std::uint32_t c0 = b[0] | b[1] << 8, c1 = b[2] | b[3] << 8, k = b[4 + y % 4] >> (2 * (x % 4)) & 3;
+            const auto part = [&](std::uint32_t c, int channel) { return channel == 0 ? (c >> 11) * 255 / 31 : channel == 1 ? (c >> 5 & 63) * 255 / 63 : (c & 31) * 255 / 31; };
+            std::uint8_t* d = out.rgba.data() + (std::size_t{y} * t.width + x) * 4;
+            for (int channel = 0; channel < 3; ++channel) {
+                const auto p = part(c0, channel), q = part(c1, channel);
+                d[channel] = static_cast<std::uint8_t>(k == 0 ? p : k == 1 ? q : c0 > c1 ? (k == 2 ? 2 * p + q : p + 2 * q) / 3 : k == 2 ? (p + q) / 2 : 0);
+            }
+            d[3] = 255;
+        }
+    return out;
+}
+} // namespace
+
+std::optional<SkateItMap> compose_skate_it_map(const AptAsset& movie, const AptGeometry& shapes, const std::function<const SkateTexture*(std::int32_t)>& texture, bool world) {
+    const auto view = kMapViews[world];
+    if (view >= movie.characters.size() || !movie.characters[view]) return std::nullopt;
+    const auto& clip = *movie.characters[view];
+    const auto rest = std::find_if(clip.frames.begin(), clip.frames.end(), [](const AptFrame& f) {
+        return std::any_of(f.controls.begin(), f.controls.end(), [](const AptControl& c) { return c.kind == AptControl::Kind::label && c.label == "main"; });
+    });
+    if (rest == clip.frames.end()) return std::nullopt;
+    std::vector<MapPart> parts;
+    for (const auto& [_, p] : shown_at(clip, static_cast<std::size_t>(rest - clip.frames.begin()))) {
+        if (p.character_id == kMapPostcard) add_map_parts(movie, shapes, texture, p.character_id, p.matrix, -1, 0, parts);
+        if (!p.name || p.name->size() != kMapControl.size() + 1 || !p.name->starts_with(kMapControl) || p.character_id >= movie.characters.size() || !movie.characters[p.character_id]) continue;
+        const auto control = shown_at(*movie.characters[p.character_id], 0); // its picture is the lowest, then the name strip, the name and the button
+        if (!control.empty())
+            add_map_parts(movie, shapes, texture, control.begin()->second.character_id, concatenate(p.matrix, control.begin()->second.matrix), p.name->back() - '0', 0, parts);
+    }
+    // what is seen of each picture (alpha from a half on), and of all
+    MapBounds all;
+    std::map<int, MapBounds> seen;
+    for (const auto& part : parts)
+        for (std::uint32_t y = 0; y < part.texture->height; ++y)
+            for (std::uint32_t x = 0; x < part.texture->width; ++x) {
+                if (part.texture->rgba[(std::size_t{y} * part.texture->width + x) * 4 + 3] < 128) continue;
+                const auto p = transform(part.to_shape, static_cast<float>(x) + .5f, static_cast<float>(y) + .5f);
+                if (!inside(part.box, p)) continue;
+                all.add(transform(part.at, p.x, p.y));
+                seen[part.control].add(transform(part.at, p.x, p.y));
+            }
+    if (all.empty()) return std::nullopt;
+    constexpr int kSize = 512, kFine = 2 * kSize; // drawn at twice the size, then halved
+    const float scale = kSize / std::max(all.x1 - all.x0, all.y1 - all.y0);
+    const AptMatrix fit{scale, 0.f, 0.f, scale, kSize * .5f - scale * (all.x0 + all.x1) * .5f, kSize * .5f - scale * (all.y0 + all.y1) * .5f};
+    SkateItMap out;
+    for (const auto& [control, b] : seen)
+        if (control >= 0) {
+            const auto p = transform(fit, (b.x0 + b.x1) * .5f, (b.y0 + b.y1) * .5f);
+            out.middles[control] = {p.x, p.y};
+        }
+    std::vector<std::uint8_t> fine(std::size_t{kFine} * kFine * 3, 0);
+    for (const auto& part : parts) {
+        const auto to = concatenate({2.f, 0.f, 0.f, 2.f, 0.f, 0.f}, concatenate(fit, part.at));
+        const auto from = inverse(to);
+        if (!from) continue;
+        MapBounds b;
+        for (const float x : {part.box.left, part.box.right}) for (const float y : {part.box.top, part.box.bottom}) b.add(transform(to, x, y));
+        const auto pixel = [](float v) { return static_cast<int>(std::clamp(v, 0.f, static_cast<float>(kFine))); };
+        const auto& t = *part.texture;
+        for (int y = pixel(b.y0); y < pixel(b.y1 + 1.f); ++y)
+            for (int x = pixel(b.x0); x < pixel(b.x1 + 1.f); ++x) {
+                const auto p = transform(*from, static_cast<float>(x) + .5f, static_cast<float>(y) + .5f);
+                if (!inside(part.box, p)) continue;
+                const auto q = transform(part.texel, p.x, p.y);
+                const float u = std::clamp(q.x - .5f, 0.f, static_cast<float>(t.width - 1)), v = std::clamp(q.y - .5f, 0.f, static_cast<float>(t.height - 1));
+                const auto u0 = static_cast<std::uint32_t>(u), v0 = static_cast<std::uint32_t>(v), u1 = std::min(u0 + 1, t.width - 1), v1 = std::min(v0 + 1, t.height - 1);
+                const float fu = u - static_cast<float>(u0), fv = v - static_cast<float>(v0);
+                const auto sample = [&](std::size_t channel) {
+                    const auto at = [&](std::uint32_t cx, std::uint32_t cy) { return static_cast<float>(t.rgba[(std::size_t{cy} * t.width + cx) * 4 + channel]); };
+                    return (at(u0, v0) * (1.f - fu) + at(u1, v0) * fu) * (1.f - fv) + (at(u0, v1) * (1.f - fu) + at(u1, v1) * fu) * fv;
+                };
+                const float alpha = sample(3) / 255.f;
+                auto* d = fine.data() + (std::size_t(y) * kFine + std::size_t(x)) * 3;
+                for (std::size_t channel = 0; alpha > 0.f && channel < 3; ++channel) d[channel] = static_cast<std::uint8_t>(d[channel] * (1.f - alpha) + sample(channel) * alpha + .5f);
+            }
+    }
+    out.picture.width = out.picture.height = kSize;
+    out.picture.name = world ? "skateit_world" : "skateit_city";
+    out.picture.rgba.assign(std::size_t{kSize} * kSize * 4, 255);
+    for (std::size_t y = 0; y < kSize; ++y)
+        for (std::size_t x = 0; x < kSize; ++x)
+            for (std::size_t channel = 0; channel < 3; ++channel) {
+                const auto* f = fine.data() + (2 * y * kFine + 2 * x) * 3 + channel;
+                out.picture.rgba[(y * kSize + x) * 4 + channel] = static_cast<std::uint8_t>((f[0] + f[3] + f[kFine * 3] + f[kFine * 3 + 3] + 2) / 4);
+            }
+    return out;
+}
+
+std::optional<SkateItMap> read_skate_it_map(const std::filesystem::path& data_dir, bool world) {
+    const auto dir = data_dir / "fe" / "wii_source" / "sk8" / "fe" / "quickplay";
+    std::error_code ec;
+    if (!skate3::io::is_regular_file(dir / "G07_QuickplayMap.apt", ec)) return std::nullopt;
+    const auto movie = parse_apt(read_file(dir / "G07_QuickplayMap.apt"), read_file(dir / "G07_QuickplayMap.const"), "G07_QuickplayMap");
+    const auto shapes = parse_apt_geo(read_file(dir / "G07_QuickplayMap.geo"));
+    const auto arena = read_file(dir / "G07_QuickplayMap.rg2");
+    std::map<std::int32_t, std::optional<SkateTexture>> read;
+    return compose_skate_it_map(movie, shapes, [&](std::int32_t number) -> const SkateTexture* {
+        auto [at, fresh] = read.try_emplace(number);
+        if (fresh) {
+            const auto name = "G07_QuickplayMap_textures\\" + std::to_string(number);
+            const auto colour = read_skate_it_texture_named(arena, name + "_color.Texture"), alpha = read_skate_it_texture_named(arena, name + "_alpha.Texture");
+            if (colour) at->second = map_texels(*colour);
+            if (colour && alpha) {
+                const auto a = map_texels(*alpha);
+                if (a.width != at->second->width || a.height != at->second->height) fail("a map picture's alpha of another size");
+                for (std::size_t k = 0; k < a.rgba.size(); k += 4) at->second->rgba[k + 3] = a.rgba[k + 1]; // (a grey picture)
+            }
+        }
+        return at->second ? &*at->second : nullptr;
+    }, world);
+}
+
 } // namespace skate3::assets

@@ -1168,6 +1168,10 @@ public:
             if(pause_fe->active()&&!pause_fe->closed())pause_fe->toggle();
             if(yes)yes();},"ID_COMMON_WARNING_TITLE",assets::PopupWait{!yes_first});
     }
+    void confirm_close_game(std::function<void()> yes){ // ==== close game ==== (an edited park is kept in memory only until Save Park, also while in another place)
+        auto question=crossbar_model->close_game_question();
+        if(park_session::park.dirty)question+=" Changes to your park that you have not saved will be lost.";
+        confirm_crossbar_row(std::move(question),std::move(yes));}
     // 0x8270A398 event 0: the duplicate-name check, then sub_82511FC0 (new file or overwrite) with TU3's popups.
     void save_park_checked(){
         const auto write=[this](std::optional<std::uint32_t> overwrite,std::vector<std::uint8_t> screenshot,std::vector<std::uint8_t> thumbnail){
@@ -1615,8 +1619,8 @@ public:
     // The party's locations per event, from the game data (the deck viewer's challenge database and missions.big locators).
     std::function<std::array<std::vector<assets::PartyPlaySetupScreen::Location>,4>()> party_play_locations;
     // ==== Party Play setup ==== a Party Play row's details on the map (main.cpp, from MissionHost::party_place): the challenge's
-    // description and the map cursor's offset (San Van's districts only: another world's spot is not on that map). Unset: none.
-    struct PartyMapPlace{std::string description;std::optional<std::array<float,2>> map_offset;};
+    // description and its world's map with the cursor on it (`icon`: an old city's marker there). Unset: none.
+    struct PartyMapPlace{std::string description;assets::ChallengeMapModel::MapView map;std::string icon;};
     std::function<PartyMapPlace(const assets::PartyPlaySetupScreen::Location&)> party_map_place;
     // The Challenge Map's model with Party Play's listings (PauseFrontEnd::party_map_opening), laid out as the Online Challenge
     // Map's Versus tab (MissionHost::populate_online_map; user 2026-12-05: "just have it as a versus tab and its organised like retail
@@ -1659,7 +1663,7 @@ public:
             const auto place=party_map_place?party_map_place(at):default_party_place(at);
             const std::string title=at.title.empty()?"#"+at.challenge:at.title;
             Item row;row.mission_id="party:"+std::to_string(e)+":"+std::to_string(i);row.text=u16(title);row.description=u16(place.description);
-            row.map_offset=place.map_offset;row.can_sign_up=false;row.options={"#Set Up Party"};
+            row.map=place.map;row.map_icon=place.icon;row.can_sign_up=false;row.options={"#Set Up Party"};
             return Row{sort_key(title),std::move(row)};};
         const auto part=[&](Item& category,const std::string& title,std::vector<Row> rows){ // a heading and its rows, by title
             if(rows.empty())return;
@@ -1749,6 +1753,11 @@ public:
                 for(auto& [map,boxes]:custom_rows){part(category,"#"+map,std::move(boxes.first));part(category,"#"+map+" Session Spots",std::move(boxes.second));}
                 for(auto& [group,group_rows]:pack_rows)part(category,"#"+group,std::move(group_rows)); // ==== custom challenges ====
                 if(list.empty())continue; // (a type with no place in any game; one the filter leaves empty stays at its row)
+                if(filter!=0){ // ==== old city maps ==== the options over one old game's places are on its city's map as well
+                    const auto place=std::find_if(category.children.begin()+static_cast<std::ptrdiff_t>(places_from),category.children.end(),[](const Item& row){return !row.header;});
+                    if(place!=category.children.end()&&place->map.texture.starts_with("skate"))
+                        for(std::size_t k=0;k<places_from;++k)category.children[k].map.texture=place->map.texture;
+                }
                 if(category.children.size()==places_from){Item none;none.text=u16("No "+game_name(filter)+" games of this type");none.selectable=false;none.can_travel=false;category.children.push_back(std::move(none));}
                 listing.items.push_back(std::move(category));
             }
@@ -3625,6 +3634,7 @@ private:
         }catch(const std::exception& e){std::cerr<<"Skate 1 strings unavailable: "<<e.what()<<'\n';}
         for(std::size_t k=dlc_strings.size();k-->1;)dlc_strings[k-1]->set_fallback(dlc_strings[k]);
         if(!dlc_strings.empty())localization->set_fallback(dlc_strings.front());
+        localization->use_plain_words(language); // ==== plain words ==== no Xbox in what the player reads
         return localization;
     }
 public:
@@ -3885,7 +3895,11 @@ private:
             // from the retail archives at run time into the photo pool (map_photo); the rest from the preloaded FE images.
             challenge_map=std::make_unique<assets::ChallengeMapScreen>(map_context,challenge_map_model,crossbar_tables.get(),
                 [this](std::string_view path)->const assets::AptTextureBinding* {
-                    const auto it=fe_images.find(path); return it==fe_images.end()?map_photo(path):&it->second; });
+                    const auto it=fe_images.find(path);if(it!=fe_images.end())return &it->second;
+                    if(!path.starts_with("map_icon:"))return map_photo(path);
+                    // ==== old city maps ==== a marker of Skate 2's or Skate 1's own; one that does not read: Skate 3's
+                    if(const auto* icon=map_photo(std::string(kOldIconPrefix)+std::string(path.substr(9))))return icon;
+                    const auto teleport=fe_images.find("map_icon:teleport");return teleport==fe_images.end()?nullptr:&teleport->second; });
             map_game_big_dir_=o.game_big_dir;
             challenge_map->location_image=[this](std::string_view id)->std::string{ // fe:<record> rows: the record's image field
                 if(!id.starts_with("fe:"))return {};
@@ -6526,20 +6540,49 @@ private:
     static constexpr std::uint32_t kOwnPhotoWidth=512,kOwnPhotoHeight=256;
     static std::string own_photo_resource(std::string_view key){return "LP_"+std::string(key.substr(kOwnPhotoPrefix.size()));}
     std::optional<std::vector<std::shared_ptr<const assets::BigArchive>>> map_skate2_bigs_; // opened on first Skate 2 lookup
-    bool skate2_photo_bytes(std::string_view key,std::vector<std::uint8_t>& bytes){
+    // a file of Skate 2's front end, `path` under data/fe/source/images/ without ".rx2"
+    bool skate2_fe_bytes(const std::string& path,std::vector<std::uint8_t>& bytes){
         if(!map_skate2_bigs_){
             map_skate2_bigs_.emplace();
             std::vector<std::filesystem::path> bigs;
-            try{if(const auto data=assets::find_skate2_data())bigs.push_back(*data/"fe"/"locations.big");for(const auto& pack:assets::skate2_dlc_packs())bigs.push_back(pack);}catch(const std::exception&){}
+            try{if(const auto data=assets::find_skate2_data())bigs={*data/"fe"/"locations.big",*data/"fe"/"screens.big"};for(const auto& pack:assets::skate2_dlc_packs())bigs.push_back(pack);}catch(const std::exception&){}
             for(const auto& big:bigs)try{map_skate2_bigs_->push_back(std::make_shared<const assets::BigArchive>(big));}catch(const std::exception& e){std::cout<<"MAP_PHOTO Skate 2 archive unreadable "<<big.string()<<": "<<e.what()<<'\n';}
         }
-        const std::string image(key.substr(kSkate2PhotoPrefix.size()));
-        for(const char* suffix:{"","_sm"})for(const auto& big:*map_skate2_bigs_)
-            try{if(const auto* e=big->find("data/fe/source/images/locations/"+image+suffix+".rx2")){bytes=big->read(*e);return true;}}catch(const std::exception&){}
+        for(const auto& big:*map_skate2_bigs_)
+            try{if(const auto* e=big->find("data/fe/source/images/"+path+".rx2")){bytes=big->read(*e);return true;}}catch(const std::exception&){}
         return false;
+    }
+    bool skate2_photo_bytes(std::string_view key,std::vector<std::uint8_t>& bytes){
+        const std::string image="locations/"+std::string(key.substr(kSkate2PhotoPrefix.size()));
+        return skate2_fe_bytes(image,bytes)||skate2_fe_bytes(image+"_sm",bytes);
+    }
+    // ==== old city maps ==== MapView::texture "skate2\<name>": Skate 2's map picture (its screens.big, a DLC pack's), "skate1\mainmap":
+    // Skate 1's. "fe/icons/skate2:<name>" / "fe/icons/skate1:<name>": a marker of that game's sheet (32 x 32, <name>.Texture), each read once.
+    static constexpr std::string_view kSkate2MapPrefix="fe/source/images/map/skate2/",kSkate1Map="fe/source/images/map/skate1/mainmap",kOldIconPrefix="fe/icons/";
+    // ==== skate it maps ==== "skateit\city" / "skateit\world": put together from Skate It's own menu (assets::read_skate_it_map)
+    static constexpr std::string_view kSkateItMapPrefix="fe/source/images/map/skateit/";
+    std::array<std::optional<std::map<std::string,assets::SkateTexture,std::less<>>>,2> old_icons_; // Skate 2's, Skate 1's; empty: unreadable
+    const assets::SkateTexture* old_map_icon(std::string_view key){
+        const auto name=key.substr(kOldIconPrefix.size());
+        const bool skate1=name.starts_with("skate1:");
+        if(name.size()<7||(!skate1&&!name.starts_with("skate2:")))return nullptr;
+        auto& sheet=old_icons_[skate1];
+        if(!sheet){
+            sheet.emplace();
+            try{
+                std::vector<std::uint8_t> bytes;
+                if(!skate1)skate2_fe_bytes("icons/minimap",bytes);
+                else if(const auto data=assets::find_skate1_data()){const assets::BigArchive big(*data/"big"/"miscboot.big");if(const auto* e=big.find("data/maps/minimap.rx2"))bytes=big.read(*e);}
+                if(!bytes.empty())for(auto& t:assets::decode_rx2_ui_textures(bytes,"minimap"))if(t.width==32&&t.height==32){
+                    auto id=map_photo_key(t.name);id=id.substr(id.find_last_of('/')+1);id=id.substr(0,id.find('.'));sheet->emplace(std::move(id),std::move(t));}
+            }catch(const std::exception& e){std::cout<<"MAP_ICONS Skate "<<(skate1?1:2)<<"'s markers unreadable: "<<e.what()<<'\n';}
+            std::cout<<"MAP_ICONS "<<sheet->size()<<" of Skate "<<(skate1?1:2)<<"'s\n";
+        }
+        const auto it=sheet->find(name.substr(7));return it==sheet->end()?nullptr:&it->second;
     }
     bool map_photo_bytes(std::string_view name,std::vector<std::uint8_t>& bytes){
         if(const auto key=map_photo_key(name);key.starts_with(kSkate2PhotoPrefix))return skate2_photo_bytes(key,bytes);
+        else if(key.starts_with(kSkate2MapPrefix))return skate2_fe_bytes("map/"+key.substr(kSkate2MapPrefix.size()),bytes);
         const auto path="data/"+map_photo_key(name)+".rx2";
         try{
             if(!map_fe_big_)map_fe_big_=open_cas_fe_big(map_game_big_dir_);
@@ -6557,8 +6600,8 @@ private:
     // disc image (assets::read_skate1_photo: source/images/locations/<photo>.rx2 + .geo of fe/screens.big). nullopt when missing.
     static constexpr std::string_view kSkate1PhotoPrefix="fe/skate1/";
     static std::optional<assets::SkateTexture> skate1_map_photo(std::string_view key){
-        if(!key.starts_with(kSkate1PhotoPrefix))return std::nullopt;
-        try{if(const auto data=assets::find_skate1_data())return assets::read_skate1_photo(*data,key.substr(kSkate1PhotoPrefix.size()));}
+        if(!key.starts_with(kSkate1PhotoPrefix)&&key!=kSkate1Map)return std::nullopt;
+        try{if(const auto data=assets::find_skate1_data())return key==kSkate1Map?assets::read_skate1_map(*data):assets::read_skate1_photo(*data,key.substr(kSkate1PhotoPrefix.size()));}
         catch(const std::exception& e){std::cout<<"MAP_PHOTO Skate 1 photo unreadable "<<key<<": "<<e.what()<<'\n';}
         return std::nullopt;
     }
@@ -6567,10 +6610,16 @@ private:
         const auto key=map_photo_key(name);
         for(auto& s:map_photo_slots_)if(s.name==key){s.used=++cas_thumb_clock_;return &s.binding;}
         std::vector<assets::SkateTexture> decoded;
-        if(key.starts_with(kSkate1PhotoPrefix)){ // ==== skate 1 world ==== a Skate 1 location photo (its pieces joined)
+        if(key.starts_with(kOldIconPrefix)){ // ==== old city maps ==== (asked for every frame: a missing one is not told each time)
+            const auto* icon=old_map_icon(key);if(!icon)return nullptr;
+            decoded.push_back(*icon);
+        }else if(key.starts_with(kSkate1PhotoPrefix)||key==kSkate1Map){ // ==== skate 1 world ==== a Skate 1 location photo (its pieces joined)
             auto photo=skate1_map_photo(key);
             if(!photo){std::cout<<"MAP_PHOTO not found in Skate 1's fe/screens.big: "<<key<<'\n';return nullptr;}
             decoded.push_back(std::move(*photo));
+        }else if(key.starts_with(kSkateItMapPrefix)){ // ==== skate it maps ====
+            try{if(const auto data=assets::find_skate_it_data())if(auto map=assets::read_skate_it_map(*data,key.ends_with("world")))decoded.push_back(std::move(map->picture));}
+            catch(const std::exception& e){std::cout<<"MAP_PHOTO Skate It's map unreadable "<<key<<": "<<e.what()<<'\n';}
         }else if(key.starts_with(kOwnPhotoPrefix)){ // ==== location photos ==== a generated one in the exe
             auto photo=assets::decode_image_resource(own_photo_resource(key),kOwnPhotoWidth,kOwnPhotoHeight);
             if(!photo){std::cout<<"MAP_PHOTO not built into the game: "<<key<<'\n';return nullptr;}
@@ -6657,7 +6706,14 @@ public:
             for(const auto& [size,count]:icon_sizes)sizes[size]=std::max(sizes[size],std::min(count,2));
             std::cout<<"REWARD_ICONS "<<icons<<" of "<<icon_names.size()<<" reward icons in the retail archives, "<<icon_sizes.size()<<" size(s)\n";
         }
-        for(const auto& [size,count]:sizes)for(int k=0;k<std::min(count,2);++k){
+        // ==== place maps ==== the maps of the places (MapView::texture, data/fe/source/images/map: map_photo reads them as the photos):
+        // the retail ones are 512 x 512, the parks' 512 x 256. Always reserved: the rows of the online and Party Play maps come later.
+        sizes[{512,512}]=sizes[{512,256}]=2;
+        // ==== old city maps ==== Skate 1's own (1024 x 1024: 4 MB) and the markers of both games (one map shows ten kinds at the most)
+        const bool skate1=assets::find_skate1_data().has_value();
+        if(skate1)sizes[{1024,1024}]=1;
+        if(skate1||assets::skate2_world_available())sizes[{32,32}]=16;
+        for(const auto& [size,count]:sizes)for(int k=0;k<std::min(count,size==std::pair{32u,32u}?16:2);++k){
             assets::SkateTexture blank;blank.width=size.first;blank.height=size.second;blank.name="map_photo_"+std::to_string(map_photo_slots_.size());
             blank.rgba.assign(std::size_t(size.first)*size.second*4,0);
             map_photo_slots_.push_back({{static_cast<std::uint32_t>(pause_textures.size()),size.first,size.second},{},0});

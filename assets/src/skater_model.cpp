@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <numeric>
 #include <type_traits>
 
 namespace skate3::assets {
@@ -278,6 +279,68 @@ bool patch_material_map_words(SkateTexture& t, const std::vector<std::pair<std::
 template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps);
 void attach_material_maps(SkaterModel& model, const std::vector<MaterialMap>& maps) { attach_maps(model, maps); }
 void take_material_maps(SkaterModel& model, std::vector<MaterialMap>& maps) { attach_maps(model, maps); }
+bool worn_material(std::string_view name) {
+    static constexpr std::string_view worn[] = {"OuterTorso", "InnerTorso", "Pants", "Underwear", "Feet", "Sock", "Hat", "Belt", "WristItem",
+                                                "Equipment", "Accessory", "Jewellery"};
+    return name.starts_with("Retail_") && !name.ends_with("Skin") &&
+           std::any_of(std::begin(worn), std::end(worn), [&](std::string_view w) { return name.substr(7).starts_with(w); });
+}
+// SkaterMaterial::one_sided. A sheet (triangles that share corners) of worn cloth that is an inside itself, a jacket's lining or the strip behind a
+// hem, or has one of its own, a closed shell, was not made to be seen from behind: its back came through the outside where the cloth moves (a pack's
+// skirt) or out under the hem (a white line, Mark Appleyard's tee). Such a sheet moves to a copy of its material. Told by how far it faces away from the
+// joints it hangs on, over its area: outer cloth by a limb's radius, 2 cm and more; these not even 1 cm.
+static void find_insides(SkaterModel& model) {
+    if (!model.skin || model.skin->inverse_bind.size() != model.skin->joint_names.size() || model.skin->joints.size() != model.vertices.size()) return;
+    const auto& skin = *model.skin;
+    using V3 = std::array<float, 3>;
+    std::vector<V3> joint(skin.inverse_bind.size()); // where each stands in the bind pose
+    for (std::size_t j = 0; j < joint.size(); ++j)
+        for (std::size_t k = 0; k < 3; ++k) {
+            const auto& m = skin.inverse_bind[j];
+            joint[j][k] = -(m[4 * k] * m[12] + m[4 * k + 1] * m[13] + m[4 * k + 2] * m[14]);
+        }
+    std::vector<std::uint32_t> sheet(model.vertices.size());
+    std::iota(sheet.begin(), sheet.end(), 0u);
+    const auto root = [&](std::uint32_t v) { while (sheet[v] != v) v = sheet[v] = sheet[sheet[v]]; return v; };
+    for (std::size_t i = 0; i < model.indices.size(); ++i) sheet[root(model.indices[i])] = root(model.indices[i - i % 3]);
+    std::vector<double> area(model.vertices.size()), away(model.vertices.size()); // of each sheet, at its root
+    for (std::size_t t = 0; t + 2 < model.indices.size(); t += 3) {
+        const std::uint32_t* corner = &model.indices[t];
+        V3 out{}, e, f; // from the joints to the triangle's middle, times three
+        for (std::size_t k = 0; k < 3; ++k) {
+            for (std::size_t c = 0; c < 3; ++c) {
+                out[k] += model.vertices[corner[c]].position[k];
+                for (std::size_t w = 0; w < 4; ++w) out[k] -= skin.weights[corner[c]][w] * joint[skin.joints[corner[c]][w]][k];
+            }
+            e[k] = model.vertices[corner[1]].position[k] - model.vertices[corner[0]].position[k];
+            f[k] = model.vertices[corner[2]].position[k] - model.vertices[corner[0]].position[k];
+        }
+        const V3 n{e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]};
+        area[root(corner[0])] += std::hypot(n[0], n[1], n[2]);
+        away[root(corner[0])] += (out[0] * n[0] + out[1] * n[1] + out[2] * n[2]) / 3.f;
+    }
+    const auto inside = [&](std::uint32_t v) { const auto r = root(v); return away[r] < .01 * area[r]; };
+    std::vector<bool> outer(model.materials.size() + 1); // the material has other cloth too
+    for (std::uint32_t v = 0; v < model.vertices.size(); ++v) if (!inside(v)) outer.at(model.vertices[v].material) = true;
+    std::vector<std::uint32_t> copy(model.materials.size() + 1);
+    for (std::uint32_t v = 0; v < model.vertices.size(); ++v) {
+        auto& m = model.vertices[v].material;
+        if (!m || !worn_material(model.materials[m - 1].name) || !inside(v)) continue;
+        if (!copy[m]) {
+            if (outer[m]) model.materials.push_back(model.materials[m - 1]);
+            copy[m] = outer[m] ? static_cast<std::uint32_t>(model.materials.size()) : m;
+            model.materials[copy[m] - 1].one_sided = true;
+        }
+        m = copy[m];
+    }
+    std::vector<std::uint32_t> order; // the insides first, in one draw: a pack's belt goes in and out a thousand times
+    order.reserve(model.indices.size());
+    for (const bool first : {true, false})
+        for (std::size_t t = 0; t + 2 < model.indices.size(); t += 3)
+            if (const auto m = model.vertices[model.indices[t]].material; (m && model.materials[m - 1].one_sided) == first)
+                order.insert(order.end(), {model.indices[t], model.indices[t + 1], model.indices[t + 2]});
+    model.indices = std::move(order);
+}
 template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps) { // Maps: const (copies) or not (moves) std::vector<MaterialMap>
     for (auto& material : model.materials) {
         material.dynamic_lit = true;
@@ -332,6 +395,7 @@ template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps) { 
             put(26,skin_ink);put(27,skin_ink_colour); // ==== face / hand tattoos ==== native_bank_ink_word / _colour_word, 0 = none (the window, 28 .. 31, is the bank's own)
         }
     }
+    find_insides(model); // (after the maps: a copy names the same textures)
     if(model.native_frames) return; // original T/B streams must not be overwritten by UV reconstruction
     // Per-vertex tangents from triangle UV derivatives, Gram-Schmidt against the
     // normal; w = handedness. Stored as signed bytes (the vertex tangent frame).

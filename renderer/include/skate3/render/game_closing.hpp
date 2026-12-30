@@ -30,8 +30,8 @@ namespace skate3::render {
 //    (end_process_if_compiles_left: TerminateProcess, so no DLL unload or static destructor runs under the compile's threads).
 //  - a close during a load: the loading screen's tick threw "Window closed while loading" and the run ended as an error (the
 //    playtest's "The game closed with an error" box); main.cpp now ends that run as a normal quit.
-//  - anything else that never returns: a watchdog ends the process kCloseGrace after the close (held while the game shows a
-//    message box of its own after the run, close_watchdog_hold).
+//  - anything else that never returns: a watchdog ends the process kCloseGrace after the close (held while the game packs the
+//    player's clips and while it shows a message box of its own after the run, close_watchdog_hold).
 inline constexpr std::chrono::seconds kCloseGrace{30};
 
 namespace closing_detail {
@@ -73,8 +73,8 @@ inline void game_closing_requested(bool by_player) {
 #endif
 }
 
-// While the game shows its own message box after the run (the player reads it), the watchdog waits; released, it gives the rest
-// of the exit a fresh grace.
+// While the game packs the player's clips as the run ends (main.cpp finish_saves: 5.3 s for a clip of 31 s, and one can be five minutes long),
+// or shows its own message box after the run (the player reads it), the watchdog waits; released, it gives the rest of the exit a fresh grace.
 inline void close_watchdog_hold(bool hold) {
     auto& s = closing_detail::state();
     if (!hold && s.deadline_ms.load() != 0) // armed: a fresh grace from here

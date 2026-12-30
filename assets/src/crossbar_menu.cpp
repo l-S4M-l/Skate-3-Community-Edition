@@ -554,6 +554,12 @@ CrossbarMenuModel::CrossbarMenuModel(const CrossbarTables& tables, const AptLoca
     quit_challenge_item_.name = "QuitChallenge";
     quit_challenge_item_.label = "##Quit Challenge";
     quit_challenge_item_.help = "##Quit the current challenge";
+    // ==== close game ==== HOST, under Check for Updates: TU3 has no such row (a console game is left
+    // through the console's own menu). Quit Challenge's row (icon) with its own name and label.
+    close_game_item_ = quit_challenge_item_;
+    close_game_item_.name = "CloseGame";
+    close_game_item_.label = "##Close Game";
+    close_game_item_.help = "##Save your progress and close the game";
     // ==== online ==== Leave Challenge: a PC addition of the Skate 2 Rust port (its pause menu's row above Quit Game), which TU3
     // does not have. HOST (the user: "its not in skate 3 so just add it above the quit section and just reuse the icon for
     // it"): Quit Session's row with its own name and label, listed above Quit Session while facts.online_leave.
@@ -655,6 +661,7 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
         if (!leave_listed && name == "QuitSession") { out.push_back(&leave_challenge_item_); leave_listed = true; } // above Quit Session
         if (const auto* item = tables_->item(name)) out.push_back(item);
         if (facts.mods_available && name == "GameSettings") out.push_back(&mods_item_);
+        if (name == "SignIn") out.push_back(&close_game_item_); // ==== close game ==== right under Check for Updates, in every mode that has it
     }
     if (!leave_listed) out.push_back(&leave_challenge_item_);
     // ==== plugins ==== On Screen Help under the Trick Guide where TU3's Learn column has only that ("#Party Play"), so a mod's line can
@@ -820,6 +827,11 @@ const CrossbarItem* CrossbarMenuModel::option_item(int option, int menu) const {
     return option >= 0 && static_cast<std::size_t>(option) < r.size() ? r[static_cast<std::size_t>(option)] : nullptr;
 }
 
+// ==== party row ==== HOST: the Online tab's Online Party row (TU3's Xbox LIVE Party, XBLPartyInvite) opens a list of three lines with
+// nothing behind them, so it is shown greyed out until there is. This is its one switch: true opens the list again (and its help line,
+// ID_CROSSBAR_PARTY_INVITE_HELPER_TEXT in apt_localization.cpp, needs other words then).
+constexpr bool party_row_works = false;
+
 bool CrossbarMenuModel::item_enabled(int option, int menu) const {
     const auto r = rows(menu);
     if (option < 0 || static_cast<std::size_t>(option) >= r.size()) return false;
@@ -829,6 +841,7 @@ bool CrossbarMenuModel::item_enabled(int option, int menu) const {
     const auto& name = r[static_cast<std::size_t>(option)]->name;
     if (park && (name == "SkateReel" || name == "SkateWith")) return false;
     if (!mode_->variants.empty()) return online_row_enabled(name); // ==== online ====
+    if (name == "XBLPartyInvite") return party_row_works; // ==== party row ====
     return !r[static_cast<std::size_t>(option)]->disabled;
 }
 int CrossbarMenuModel::current_option_index() const { return option_.empty() ? 0 : option_[static_cast<std::size_t>(menu_)]; }
@@ -920,6 +933,13 @@ std::u16string CrossbarMenuModel::mode_title() const {
     constexpr std::string_view online = "ID_CROSSBAR_ONLINE_"; // ==== team mode ==== TU3's title functions name both: ..._ONLINE_TEAM_CHALLENGE_..., ..._ONLINE_TEAM_FREESKATE_...
     if (facts.online_team && title.starts_with(online)) title.insert(online.size(), "TEAM_");
     return localize(title);
+}
+
+std::string CrossbarMenuModel::close_game_question() const { // ==== close game ====
+    std::string text = "#Are you sure you want to close the game?";
+    if (!mode_->variants.empty()) text += " You will leave the online session.";
+    else if (mode_->key == "#Party Play") text += " The Party Play game ends.";
+    return text;
 }
 
 bool CrossbarMenuModel::move_menu(int delta) {

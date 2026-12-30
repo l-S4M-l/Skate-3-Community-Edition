@@ -416,6 +416,14 @@ public:
     // (==== PB Leaderboard ==== the see-through ghost wearing its demo's skater; the online puppets' swaps keep none).
     struct ActorSwap { std::size_t instance = 0; assets::SkaterModel model; std::vector<assets::MaterialMap> maps; bool keep_look = false; };
     bool replace_extra_actors(std::vector<ActorSwap> swaps);
+    // ==== live looks ==== The same while the game goes on (no frame waits for it): begin_extra_actor_swap starts it, extra_actor_swap says each
+    // frame how far it is and puts the skaters in when all is ready; `swapped` / `failed` come once. Until then the instances keep the bundles
+    // they show. begin_extra_actor_swap is false, with `swaps` untouched, when one is running or this scene cannot (swaps_in_background; a swap
+    // that is not a skinned skater): replace_extra_actors then.
+    enum class ActorSwapState { none, working, swapped, failed };
+    bool swaps_in_background() const;
+    bool begin_extra_actor_swap(std::vector<ActorSwap>&& swaps);
+    ActorSwapState extra_actor_swap();
     // The same character with new bind-space positions (morph weights changed): one per vertex, in the loaded order.
     bool set_character_positions(std::span<const std::array<float, 3>> positions);
     // ==== hex colours ==== (HOST) the character (and board) shown by replace_character recoloured without a rebuild: each patch's
@@ -720,7 +728,7 @@ public:
     float render_aspect() const; // internal image width / height (the projection's aspect)
     // Replace the pixels of an uploaded UI texture slot (zero-based, same dimensions).
     void update_ui_texture(std::uint32_t slot, const assets::SkateTexture&);
-    void request_close();
+    void request_close(bool by_player = false); // by_player: as the window's X (Win32Window::close)
 
     std::uint64_t presented_frames() const;
     // The world position of a body of the published snapshot (the board: options.board_body_id), nullopt when it has none.

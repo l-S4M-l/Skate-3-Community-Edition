@@ -508,6 +508,21 @@ public:
     // the update is not for this upload, or the new model does not fit the room or the texture slots; the caller then uploads the
     // whole map again.
     bool update_visual_model(VisualModelUpdate, std::span<const assets::SkateTexture* const> textures, std::span<const std::uint64_t> serials = {});
+    // The same update in pieces, for a game that goes on meanwhile: no call waits for the GPU (flush_model_swap apart). `swap` is what
+    // begin_model_swap returned; the map upload it was begun on must stay as it is until it is finished or dropped (a new map frees it).
+    // begin_model_swap (any thread): GPU images for the textures the uploaded model does not hold by their serials (never 0 here), their pixels
+    // staged; the next frames copy them, a few megabytes each, and model_swap_ready says when all are. Throws when the card refuses.
+    // model_swap_lists (any thread): update_visual_model's checks and the new lists, staged. `textures`: how many the model has. False: not for this
+    // upload, or it does not fit. Again with other lists: those replace the first ones.
+    // finish_model_swap (the host's thread, no draw in flight): the model is the new one from the next frame on, whose
+    // FrameParams::board_vertices is the new model's and whose board_vertex_changes name every vertex that is not where it was. The
+    // replaced textures are freed once no frame can use them. False, with nothing changed: not ready, or a serial neither side has.
+    std::shared_ptr<void> begin_model_swap(std::span<const assets::SkateTexture* const> textures, std::span<const std::uint64_t> serials);
+    bool model_swap_lists(const std::shared_ptr<void>& swap, VisualModelUpdate, std::size_t textures);
+    bool model_swap_ready(const std::shared_ptr<void>& swap) const;
+    void flush_model_swap(const std::shared_ptr<void>& swap); // copies the rest now and waits (no frame is drawn). The host's thread, no draw in flight
+    bool finish_model_swap(const std::shared_ptr<void>& swap, std::span<const assets::SkateTexture* const> textures, std::span<const std::uint64_t> serials);
+    void drop_model_swap(const std::shared_ptr<void>& swap); // the next frame frees it (any thread)
     void set_automatic_glow_paint(GlowPaintLayers, std::vector<SignGlowLight>);
     // ---- world texture streaming (research/WORLD_STREAMING_TEXTURES.md)
     // Shows `texture` (the original stored format and mips) for map texture `id` (one-based, as the materials use it) instead of

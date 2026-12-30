@@ -8,6 +8,7 @@
 // Each world is its own stream: data/level/DIST_Sk8it_<World>/ with the Pres / Sim tables (.wst ATOC, .wsm CMAP) and loose cell files
 // (.wsf SFIL), and its locators (_Sim.loc). The arenas are RW4 "rev" (Wii) with Skate 1's object set; the GPU-facing objects are GX
 // formats (vertex declarations, index lists, CMPR / RGB5A3 textures), decoded here. Read only; nothing converted or written.
+#include "skate3/assets/apt.hpp"            // the map menu's movie
 #include "skate3/assets/rx2_world.hpp"      // AtocRecord
 #include "skate3/assets/skate2_world.hpp"   // Skate2Location: _Sim.loc is the same <LocationTable> XML
 #include "skate3/assets/skate_map.hpp"      // SkateVertex
@@ -161,6 +162,30 @@ SkateItDmo skate_it_dmo_objects(std::span<const std::uint8_t> arena);
 // dmo_region (the invisible placement area), flash (not a class main.dol knows: the X Games mission arrows, drawn as `dif` by the
 // fallback; challenge markers), invalid.
 bool skate_it_class_drawn(std::string_view material_class);
+
+// ---------------------------------------------------------------- the map menu
+
+// ==== skate it maps ==== Skate It has no map with places on it: its Quickplay menu's movie (fe/wii_source/sk8/fe/quickplay/G07_QuickplayMap)
+// lays pictures out, a postcard of San Vanelona with a cut-out a level and a sticker a city. One of the two views as it is at rest, without
+// the menu's paper, name strips and buttons, fitted into 512 x 512 on black.
+struct SkateItMap {
+    SkateTexture picture;
+    std::map<int, std::array<float, 2>> middles; // of what is seen of each cut-out / sticker, by its clip's number (the tests hold the lists below against it)
+};
+// The levels by their clip's number (mcControlView<N>) and those middles, so that the lists know their places without the pictures. RECOVERED:
+// the menu script's kLevelIndexes in data/startup.ini's numbered levels.
+struct SkateItMapPlace { std::string_view stream; float x, y; };
+inline constexpr SkateItMapPlace kSkateItCity[]{
+    {"DIST_Sk8it_Commcenter", 375.8f, 216.2f}, {"DIST_Sk8it_DIY", 141.3f, 298.5f}, {"DIST_Sk8it_Library", 116.4f, 365.5f}, {"DIST_Sk8it_Matrix", 275.f, 261.2f},
+    {"DIST_Sk8it_Megapark", 284.4f, 347.3f}, {"DIST_Sk8it_PlanB", 83.4f, 241.8f}, {"DIST_Sk8it_Schoolyard", 172.9f, 206.5f}, {"DIST_Sk8it_Spillway", 412.4f, 300.8f}};
+inline constexpr SkateItMapPlace kSkateItWorld[]{
+    {"DIST_Sk8it_Barcelona", 433.f, 351.6f}, {"DIST_sk8it_London", 452.f, 141.1f}, {"DIST_Sk8it_Paris", 59.5f, 163.6f}, {"DIST_Sk8it_Rio", 63.8f, 325.6f},
+    {"DIST_Sk8it_Xgames", 256.2f, 341.7f}, {"DIST_Sk8it_Shanghai", 428.8f, 229.9f}};
+// `texture`: a character's picture by its number (rows top-down, with its alpha), empty when there is none; it must stay valid. nullopt when
+// the movie does not have the view or nothing of it is seen.
+std::optional<SkateItMap> compose_skate_it_map(const AptAsset& movie, const AptGeometry& shapes, const std::function<const SkateTexture*(std::int32_t)>& texture, bool world);
+// The same from the player's data. nullopt when the movie is not there; throws when it does not read.
+std::optional<SkateItMap> read_skate_it_map(const std::filesystem::path& data_dir, bool world);
 
 // ---------------------------------------------------------------- score attacks (RECOVERED, CE notes skate-it/challenges.md)
 

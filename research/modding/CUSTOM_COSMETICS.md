@@ -341,11 +341,19 @@ An item is a retail model with the pack's image as its `diffuse` texture, added 
 - **Shader.** `renderer/shaders/map.frag`, the `pbr_material` branch (before the legacy strip path; the native bank word `m3.w`
   is 0, so it is never a translated program): the tangent frame from screen-space derivatives (T = dP/du, B = dP/dv, taken in the
   uniform block with the other derivatives; B is +v = down the image, so a DirectX map's green maps on it as it is), GGX /
-  Smith-Schlick / Schlick Fresnel under the scene sun (`s3_frame.host_sun`, 0.55 x its temperature colour) and its cascade shadow
-  (`s3_environment_csm`, normal offset 0.03), a sky / ground hemisphere ambient (0.22 / 0.10) with Karis' analytic split-sum for
+  Smith-Schlick / Schlick Fresnel under the scene sun (`s3_frame.host_sun`, 0.47 x its temperature colour) and its cascade shadow
+  (`s3_environment_csm`, normal offset 0.03), a sky / ground hemisphere ambient (0.147 / 0.067) with Karis' analytic split-sum for
   the ambient specular, times occlusion; `tone_out(light x exposure x host exposure)` as the native programs. The emissive map is
   added after the sky tint and lamps (its own light), before the fog. Street Lamps' highlight uses the item's normal and
   1 - roughness as its gloss. The light levels are display choices, not retail data.
+  Fixed 2026-12-29 (user: "if you get too close it smooths and its normal map strenth is way too high and the lighting shading is off"):
+  the frame's length is (metres x uv) per pixel, about 1e-7 at 4K up close, so its divide-by-zero guard is 1e-30 (1e-12 faded every
+  normal map out close up); T and B point against the uv's in Vulkan (y down), so `pbr_side` turns them (bumps were lit as dents);
+  no sun on a bump of a side turned from it, no sky reflection from behind the surface, and the map's shortened mean in its smaller
+  mips widens the roughness; the frame exposure is the native programs' (with the world's), the light levels scaled to it.
+  How to check it: panels tilted 30 degrees by the map beside panels whose vertex normals are tilted the same (now within 2 / 255,
+  before each pair was swapped); the same grey image on one pair of trousers without maps (native program) and with a roughness map
+  (PBR): light within 1 % over eight sides, before 16 % darker. Not checked: other games' worlds, night, custom skies.
 - **Checks.** ctest `custom_cosmetics`: the maps found by name, `shading` / `normal_format`, the five maps and the strip's words,
   the packed map's channels, `attach_material_maps` (ids, strip patch, the other part untouched), a `.s3matx` save / load of
   kinds 11..15. The shader compiles in every map variant (`-Werror`). Not checked: how it looks in a game (a user test).

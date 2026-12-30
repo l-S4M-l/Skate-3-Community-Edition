@@ -43,6 +43,11 @@ MMRESULT reset(HWAVEOUT) {
 }
 MMRESULT close(HWAVEOUT) { ++closes; return MMSYSERR_NOERROR; }
 MMRESULT position(HWAVEOUT, LPMMTIME t, UINT) { t->wType = TIME_SAMPLES; t->u.sample = 0; return MMSYSERR_NOERROR; }
+void play_all() { // a bite as long as the queue: every buffer is finished at once
+    std::lock_guard lock(m);
+    for (auto* h : queue) h->dwFlags = (h->dwFlags & ~DWORD(WHDR_INQUEUE)) | WHDR_DONE;
+    queue.clear();
+}
 void play_one() { // the device finishes its oldest buffer
     std::lock_guard lock(m);
     if (queue.empty()) return;
@@ -55,7 +60,7 @@ std::size_t queued() { std::lock_guard lock(m); return queue.size(); }
 } // namespace fake
 
 // The audio engine's own output: in front it keeps 8 blocks (43 ms) queued, as ever; tabbed out enough for a device that takes sound in
-// bites of 60 ms (Windows does, at times: 8 blocks left 17 ms of silence in each), and 8 again back in front.
+// bites of 60 ms (Windows does, at times: 8 blocks left 17 ms of silence in each), and 8 again back in front. Run dry in front once: 16 from then on.
 static void engine_queue() {
     constexpr std::size_t kBite = 12; // 60 ms of 256-frame blocks, rounded up
     const auto settles_at = [](std::size_t blocks) {
@@ -87,8 +92,11 @@ static void engine_queue() {
         expect(settles_at(16), "after the render the engine is back on the device");
     }
     fake::in_front = true;
-    for (int i = 0; i < 16; ++i) fake::play_one(); // (what was queued tabbed out plays on: no gap)
+    for (int i = 0; i < 16; ++i) { fake::play_one(); Sleep(2); } // (what was queued tabbed out plays on: no gap)
     expect(settles_at(8), "back in front the queue is 8 blocks again (" + std::to_string(fake::queued()) + ")");
+    expect(!audio::AudioOut::get().short_queue_ran_dry, "a render's start and end are no gap");
+    fake::play_all();
+    expect(settles_at(16), "run dry in front, the engine queues 16 blocks from then on (" + std::to_string(fake::queued()) + ")");
     engine.stop();
     expect(fake::queued() == 0, "the engine's output stops");
 }

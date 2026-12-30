@@ -63,7 +63,7 @@ public:
     void set_client_size(int width, int height);
     void minimize();
     void restore();
-    void close();
+    void close(bool by_player = false); // by_player: ==== close game ==== the player asked for it, so exactly what the title bar's X does
     // Alt+Enter: a borderless window covering its monitor, and back to the saved window (not for embedded child windows).
     void toggle_borderless();
     bool borderless() const { return borderless_; }

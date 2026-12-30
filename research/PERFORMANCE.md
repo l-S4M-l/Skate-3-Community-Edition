@@ -460,6 +460,7 @@ swapped in (`DebugViewer::replace_extra_actors`) rebuilt and uploaded the whole 
 Now the skater model's part alone is replaced in place (`render::build_visual_model`, `VulkanRenderer::update_visual_model`): see
 research/ONLINE.md "The join freeze" for the design, the measurements and what is left. Diagnostics: `LIVE_UPLOAD` log lines (each
 swap's cost by step), `SKATE3_LIVE_UPLOAD=full` (the old whole upload), `--frame-timing` (`FRAME_SLOW` lines).
+Since 2026-12-30 the online swap runs beside the frames and costs the game thread about 1 ms (research/ONLINE.md "The skater swap in the background").
 
 ## 12. Memory: the 10 GB (2026-12-08, branch `ram-usage`)
 

@@ -115,6 +115,7 @@ struct ChallengeInfo {
     bool pack = false;
     std::string group;
     int game = 3;
+    std::array<float, 3> start{}; // ==== place maps ==== where it starts, for the Online Challenge Map's cursor
 };
 
 // ==== team mode ==== The team games: each game of `own` (the retail ones on Skate 3's own graphs) and of `all`'s custom map, Skate 1 and

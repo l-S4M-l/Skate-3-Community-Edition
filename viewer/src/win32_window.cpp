@@ -225,7 +225,7 @@ void Win32Window::set_client_size(int width, int height) {
 }
 void Win32Window::minimize() { ShowWindow(static_cast<HWND>(hwnd_), SW_MINIMIZE); }
 void Win32Window::restore() { ShowWindow(static_cast<HWND>(hwnd_), SW_RESTORE); }
-void Win32Window::close() { closed_by_program_ = true; PostMessageW(static_cast<HWND>(hwnd_), WM_CLOSE, 0, 0); }
+void Win32Window::close(bool by_player) { closed_by_program_ = !by_player; PostMessageW(static_cast<HWND>(hwnd_), WM_CLOSE, 0, 0); }
 void Win32Window::toggle_borderless() {
     static_assert(sizeof(WINDOWPLACEMENT) <= sizeof(saved_placement_));
     if (parent_window_) return; // an embedded child follows its host window

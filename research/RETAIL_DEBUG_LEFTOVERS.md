@@ -88,7 +88,9 @@ Port (`tools/deck_viewer/manual_cam.hpp`, wired into the F2 debug camera in `mai
   the B message waits until the game resumes, and the camera stays on until it is switched off. F2 again leaves without moving.
   HOST since 2026-12-23: he comes out in his own stance. TU3's footForward 0 is goofy whoever he is (user: "spawning from debug
   cam puts you in goofy most times btw").
-- State 1 ("On (Game Unpaused)", the game keeps running and still reads the pad) is not offered.
+- State 1 ("On (Game Unpaused)", the game keeps running and still reads the pad) is offered in one place, since 2026-12-29: while
+  this game shows another player online (ONLINE.md, "The debug camera while watching another player"). HOST there: the pad is the
+  camera's alone.
 - The tuning is read from the user's db.big at run time (no Vault data, no fallback values in the source): without it the
   camera does not start.
 - INFERRED: the 360 presents at 30 Hz (CLOTH_HAIR.md), so each frame's step is scaled by its seconds x 30.

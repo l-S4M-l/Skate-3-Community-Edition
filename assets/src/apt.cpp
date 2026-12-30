@@ -148,6 +148,7 @@ AptCharacter read_character(const Reader& r, std::size_t o, std::size_t characte
         for (std::size_t i = 0; i < count; ++i) c.glyph_ids.push_back(r.u32(table + i * 4));
         break;
     }
+    case 4: break; // a button (Skate It's Quickplay menu): kept as an empty character
     case 5: c.kind = AptCharacter::Kind::sprite; c.frames = read_movie(r, p); break;
     case 7: c.kind = AptCharacter::Kind::bitmap; c.texture_id = r.u32(p); break;
     case 9: c.kind = AptCharacter::Kind::animation; c.frames = read_movie(r, p); break;

@@ -13,10 +13,9 @@ endif()
 # TU3 pose path (fetch, ACS ops, hierarchy, recorded ticks) under the
 # interpreter vs the C++ animation evaluator (research/ANIMATION_GRAPH.md,
 # "TU3 interpreter check of the pose path"). Needs the animation modules
-# (SKATE3_BUILD_ANIMATION). Data-gated at run time: it skips (exit 0) without
-# the private TU3 image, the closure listing, the stock banks or the
-# recordings. Full run: the same command without --quick.
-if(TARGET skate3_anim_host)
+# (SKATE3_BUILD_ANIMATION). Built where the closure listing is; it skips (exit 0)
+# without the private TU3 image, the stock banks or the recordings. Full run: the same command without --quick.
+if(TARGET skate3_anim_host AND EXISTS "${PROJECT_SOURCE_DIR}/research/private/anim-pose-tu3/pose-closure.asm")
   add_executable(skate3_anim_pose_tu3 interpreter.cpp anim_pose_tu3.cpp)
   target_link_libraries(skate3_anim_pose_tu3 PRIVATE skate3_core skate3_anim_host)
   if(BUILD_TESTING)

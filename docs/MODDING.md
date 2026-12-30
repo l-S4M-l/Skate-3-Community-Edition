@@ -35,7 +35,9 @@ With a mod off, the part of the game it touches is as the original.
 Debug Camera, with every mod on or off. When On, F2 or D-pad Left + right stick click (pressed together; both can be
 changed in the launcher's Settings > Game > Hotkeys) flies the free camera: left stick flies, hold RT to go faster,
 right stick looks, D-pad Up / Down rises and sinks, D-pad Left / Right zooms; B or Esc puts you on your board there, F2
-again goes back without moving you. It is `debug_camera` in `config.ini`. An On saved by the Graphics Overhaul's old row
+again goes back without moving you. It also works while you watch another player online (Spectate, or someone else's turn in
+a round): the game runs on, in a round B or Esc only goes back to that player, and the camera closes by itself when the
+watching ends (your turn starts). It is `debug_camera` in `config.ini`. An On saved by the Graphics Overhaul's old row
 carries over the first time the mod starts.
 
 ## Switching a mod on or off
@@ -578,7 +580,7 @@ a skirt on `retro_shorts_female` shows the legs from the thigh down). `tools/ble
 with your game's body to model against and weights and exports the garment for you. A top shows the skater's own skin wherever
 it leaves the torso bare (an off-shoulder neckline, a cropped hem); `"skin_mesh_file"` gives it your own torso skin mesh. Where
 that skin meets the head's lower edge it is tied to whichever head the skater has, so no gap opens along the neck when she moves.
-Clothes are drawn from both sides: a single sheet shows its inside at a hem or a neck hole, no second, flipped layer needed.
+Clothes are drawn from both sides: a single sheet shows its inside at a hem or a neck hole, no second, flipped layer needed. A layer that faces the body is a lining and is drawn from its front alone.
 `"base_under": true` draws the game item it stands in for underneath it as well, in its colour: a skirt on `retro_shorts_female`
 wears the game's short shorts under it, so a low camera sees shorts, not the gap between the legs and the torso (the parts of
 the shorts the skirt hugs are left out so they never poke through). `"base_under_material": "0x..."` picks another of the

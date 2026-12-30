@@ -20,12 +20,14 @@
 #include "skate3/missions/challenge_data.hpp"
 #include "skate3/missions/challenge_runtime.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -130,6 +132,7 @@ struct Skate2OwnGame {
     std::string title_id;      // global data Title
     std::vector<std::string> hulls; // RequiredChallengeHull names (missions.big data/content/missions/<hull>)
     std::string image;         // global data FELargeImage, under fe\source\images\locations\ ("" without one; activities.rs location_image)
+    std::string icon;          // ==== old city maps ==== global data ChallengeIcon -> fe_map_icons: its marker on Skate 2's map (mini_skate ...)
 };
 std::vector<Skate2OwnGame> skate2_own_online_games(const Skate2Database&, std::vector<std::string>* warnings = nullptr);
 // The challenge the Rust port runs for one of them: its own records and States (no graft), the check_players script fixes
@@ -145,8 +148,23 @@ struct Skate2TeleportGroup {
     std::string title_id; // ID_STUFFMENU_CATEGORY_LANDMARKS ...
     struct Place { std::string name, locator, title_id, image; }; // image: layout word 3, under fe\source\images\locations\ (freeskate_option.rs)
     std::vector<Place> places;
+    std::string icon; // ==== old city maps ==== the group's Icon -> fe_map_icons: its places' marker (mini_landmark, mini_plaza ...)
 };
 std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database&);
+// ==== old city maps ==== Skate 2's own map of one of its worlds ("BAM" San Vanelona, else a DLC world's stream): the picture's name, under
+// fe\source\images\map\, and a place's point on it as drawn 512 x 512: (x * place[0] + place[1], z * place[2] + place[3]). nullopt: that
+// world has none of its own.
+struct Skate2Map {
+    std::string picture;
+    std::array<float, 4> place{};
+};
+std::optional<Skate2Map> skate2_map(const Skate2Database&, std::string_view world);
+// The choice among the fe_locations records (each its World and tMapInfo, with what it inherits; the first is `default`, San Vanelona's).
+struct Skate2MapRecord {
+    std::string world, picture;
+    std::array<std::int32_t, 6> info{}; // A..F
+};
+std::optional<Skate2Map> skate2_map(std::span<const Skate2MapRecord> records, std::string_view world);
 // ==== walk-in doors ==== Skate 2's walk-in teleporters: the challenges with a TeleporterTrigger and a TeleportExitLocation (template
 // `teleport`), the DLC packs' included, by name. The skater arrives off his board (Teleport.ToWorldFileLocation).
 std::vector<assets::WalkInDoor> skate2_doors(const Skate2Database&);

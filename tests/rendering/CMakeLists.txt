@@ -105,13 +105,14 @@ if(WIN32 AND EXISTS "${SKATE3_REPO_ROOT}/work/retail-ui/authored/source/screens/
   add_test(NAME mission_entry_authored_ui COMMAND skate3_mission_entry_ui_tests)
 endif()
 
-# ==== challenge map panel ==== the location photo (retail db.big + big/fedynamic.big, found like the CAS: assets::find_cas_game_file)
-# and TU3's text layout in the details panel.
-if(WIN32 AND EXISTS "${SKATE3_REPO_ROOT}/work/retail-ui/authored/source/screens/map/challengemap.apt")
+# ==== challenge map panel ==== the location photo (retail db.big + big/fedynamic.big), TU3's text layout in the details panel and the
+# map picture of each row, on the retail movie (read from the game data's archives).
+if(WIN32 AND SKATE3_GAME_DATA_DIR AND EXISTS "${SKATE3_GAME_DATA_DIR}/big/db.big")
   add_executable(skate3_challenge_map_panel_tests challenge_map_panel_tests.cpp)
   target_link_libraries(skate3_challenge_map_panel_tests PRIVATE skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm) # pause_menu_host.hpp: XInput pads, startup_fe_sound.hpp waveOut
   target_compile_definitions(skate3_challenge_map_panel_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-  add_test(NAME challenge_map_panel COMMAND skate3_challenge_map_panel_tests)
+  target_compile_options(skate3_challenge_map_panel_tests PRIVATE /bigobj) # past the object format's 65,279 sections
+  add_test(NAME challenge_map_panel COMMAND skate3_challenge_map_panel_tests "${SKATE3_GAME_DATA_DIR}")
 endif()
 
 if(WIN32 AND TARGET skate3_missions AND EXISTS "${SKATE3_REPO_ROOT}/private/missions/University.s3mission")
