@@ -130,8 +130,9 @@ def test_the_page_removes_a_map_to_the_recycle_bin_only(qtbot, tmp_path: Path, m
     assert not grind.exists() and page.list.count() == 1 and "Recycle Bin" in page.status.text()
 
 
-def test_a_dropped_map_goes_to_the_custom_maps_page(qtbot, services, tmp_path: Path) -> None:
+def test_a_dropped_map_goes_to_the_custom_maps_page(qtbot, services, tmp_path: Path, monkeypatch) -> None:
     from gui.main_window import MainWindow
+    monkeypatch.setattr(MainWindow, "_ask", lambda *a: False)  # (the new mod stays off)
     exe = game(tmp_path); services.settings.set("game.executable", str(exe))
     window = MainWindow(services); qtbot.addWidget(window)
     side = window.ui.sideLayout

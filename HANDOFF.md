@@ -35,6 +35,62 @@ RAY-TRACED REFLECTIONS FOLLOW THE SURFACE (2026-12-30, branch `ray-reflection-bu
   mirrors them, differ. The camera moved by half a millimetre: the wet road changes less than before.
 - NOT checked: the frame time (the PC runs in calm mode), AMD and Intel cards, Skate 1 and custom maps, videos, by hand.
 
+A REVERT IN A MANUAL KEEPS THE COMBO GOING (2026-12-30, branch `revert-in-manual` on `launcher-pack-updates` d3a94432, worktree `.CLAUDE
+  WORKSPACES\skate3-ce-old-city-doors`, session "bug shi"; user: "reverting drops your points if your in a manual it should not do that")
+- The scoring was told "a revert has ended" (State byte 70) on every tick of a revert. The real game allows six reverts in one combo and counts them by that
+  mark, so a single revert used them all up in 7 ticks and the combo was banked at its end. The mark is on for one tick now, the first after a revert, as in
+  TU3: `StateSelector::revert_exited_normally` through `ScoreFrame` (score_feed.hpp). research/SCORING_1TO1.md "A revert in a manual": the code, a recording,
+  the game's animation graph.
+- As in the real game: the 7th revert ends the combo; a revert's name and its points come when it is over; one that ends in a bail or in the air, or whose deck
+  touches the ground on the way (82D8B168..B178), has neither, but the last kind does not end the combo.
+- Demos: a run's header has `set scoring 2` now. A file without it (every older demo) and a TAS project from before are scored with the old rule, so their
+  scores come out as recorded (`demo_old_revert_score`, research/DEMO_FILES.md). An older build's Validate can refuse a new demo that has a revert in it.
+- skate 3 cpp has the same fix on a branch of the same name.
+- Checked: test `score_feed_goofy_dark_catch` on the retail data: 0 / 1 / 6 / 7 reverts in a manual bank 1 / 1 / 1 / 2 combos (the old rule: 1 / 2 / 7 / 8);
+  hidden rides on University, a tail and a nose manual with two reverts each: one combo each (73 and 59 points; the build before banked the tail ride as three,
+  40, 36 and 31); a recording of the tail ride verifies, and so do two older demos with reverts, one a PB demo of build 825969 (its 4,918 points as recorded);
+  the whole game builds, the 31 scoring, demo, replay and trick tests pass.
+- NOT checked: the full test run, a controller by hand, the `set scoring` line of a new TAS run (compiled only), a recording of the real game with a revert in
+  a manual (there is none).
+- State: merged into CE main 2026-12-30, not pushed.
+
+LAUNCHER: MOD UPDATES ARE ASKED ABOUT BY VERSION AND STAY IN, A NEW MOD ASKS TO BE TURNED ON (2026-12-30, branch `launcher-pack-updates` on CE main a2281e36,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi"; user: "packs dont update in the launcher sometimes and overall the popup that
+  shows up to replace looks weird with the text saying like - yes make it work better also make it so when installing a new pack it asks if you want it on")
+- The popup showed the command line's words ("bend-map is already installed; upgrade requires --yes."). Now: "Update Bend Map from 1.0.0 to 1.1.0?" with Update /
+  Cancel; a file of the same version and an older one say so, with buttons of their own. Asked from the package's info.json, before the rest of it is read (a pack
+  can be gigabytes and was read twice). The dependency and uninstall questions lost their "--yes" too; only the command line adds it.
+- A new mod: "Turn it on?" once the import is done, one question for all that were dropped together. Then the mod's details open, with its version.
+- Why an update could fail to take, each made to happen first: the window read mods.json while the installer wrote it (Windows refuses the write, the old version
+  went back in: storage.py tries again, for reads too); an old file that could not be deleted undid the finished update and left a half-deleted old version (it
+  now waits in a hidden folder for the next update); a hidden `.<id>.old-` / `.stage-` folder of a launch that was cut off stayed in the game's folder while the
+  mod was on, and the game reads it before the new version (Play removes it); Play during an import started the old version (Play now says to wait).
+- A file or folder held by another program: said in plain words, at an import and at Play; the version that was there stays whole. Failed imports are in the log.
+- A folder the player put into the game's pack folders by hand is still never touched; every kind is now named in Home's activity list, not only cosmetics.
+- The user's own launcher: every mod in the game is the version the list names. One of the six updates in its history was a file of the same version number
+  (Bend Map 1.0.0 over 1.0.0, 12-29), and the old popup named no versions.
+- Checked: launcher tests 430 passed (the 4 about window sizes need the normal Qt platform, not offscreen); the new tests fail on the old code; 300 updates while
+  something kept reading the list, none failed (71 of 450 before); 60 updates in the real window (not on screen); pictures of every popup.
+- NOT checked: a built launcher.exe; by hand with a mouse. In 180 plain updates with the user's own packs the old code did not fail either: the read / write clash
+  is real but rare, so it is not proven to be what the user saw.
+- State: merged into CE main 2026-12-30, not pushed.
+
+SPECTATORS IN ANY ONLINE LOBBY, THE PLAYER BOX ON THE ONLINE CHALLENGE MAP (2026-12-30, branch `online-spectator` on CE main 381b03a4, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
+  session "Online"; user: "add the ability online, to set yourself as spectator like you can with tournys so you can do like 1v1 tourneys if that makes sense", "make online map
+  when online still show leaderboard thing"; merged into CE main 2026-12-30)
+- Player List > Be a Spectator / Back to Playing: challenges start without them and they watch the others with a tournament commentator's camera (LB / RB, Y free camera, X). An AFK
+  player with one bit more in the frames' flags, so no server change; older builds show "(AFK)". A host can be one and still starts the challenges.
+- The view goes to whoever's turn begins, a tournament commentator's too. No message says whose turn it is: it is read from how often each player's pose comes.
+- The box with the session's players stays up on the Online Challenge Map, 80 units further right than in play: at its own place it hid six Industrial places.
+- All of it, with the reasons: research/ONLINE.md "Spectators", and the lobby panel's bullet above it.
+- Checked: two hidden games and a console player on a local server through a whole 1-Up, 0 validation messages: the view on whoever's turn it was from the first of the six to
+  the last, LB / RB, free camera, Back to Playing in the middle, "HostTest won the challenge." and the own skater back at the end; the map's pages with three players in
+  the box, clear of every icon. Console lobbies of three to five: the host as spectator, one who joins late, one who leaves, a Death Race, team Domination, Spot Battles
+  (on the right player in every line). A 2026-12-28 build as the host starts without them.
+- Tests: all 27 that go online or include a changed file; new cases in `online_play_pose`, `tournament_screen_units`, `retail_stats_tu3`. Scripts for three online players: the CE main session's shared notes, `online-spectator-test\`.
+- NOT checked: a controller, the official server, a commentator's view in a real tournament, the box on the map with Skate 2's HUD style, a full build and test run.
+
+
 PB DEMOS GO ON A SECOND LONGER (2026-12-30, branch `pb-demo-tail` on CE main 381b03a4, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi";
   user: "if they land at the exact tick the run ends you dont see the final score ... if its got the 2s record 3s")
 - Auto Save PB Demos: 3 s after the run instead of 2 for 1-Ups, challenge packs and Skate 2 spots; 1 s instead of none for every other spot, whose run already

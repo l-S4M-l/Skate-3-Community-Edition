@@ -9,11 +9,9 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from packaging.version import Version
-
 from .activity import ActivityService
 from .dependency_resolver import DependencyResolver, ResolutionPlan
-from .errors import ConfirmationRequired, ValidationError
+from .errors import AlreadyInstalled, ConfirmationRequired, LauncherError, ValidationError
 from .locking import data_lock
 from .mod_validator import Progress, inspect_package, safe_extract, validate_metadata
 from .models import ModMetadata
@@ -46,13 +44,16 @@ class ModManager:
             raise ValidationError(f"Mod is not installed: {mod_id}") from exc
 
     def install(self, package: Path, replace: bool = False, progress: Progress | None = None) -> ModMetadata:
-        inspection = inspect_package(package, progress)
-        metadata = inspection.metadata
-        existing = self.list().get(metadata.id)
-        if existing and not replace:
-            relation = "upgrade" if Version(metadata.version) > Version(existing.version) else "downgrade" if Version(metadata.version) < Version(existing.version) else "same-version replacement"
-            raise ConfirmationRequired(f"{metadata.id} is already installed; {relation} requires --yes.")
+        installed = self.list()
+
+        def named(offered: ModMetadata) -> None:
+            if offered.id in installed and not replace:
+                raise AlreadyInstalled(offered, installed[offered.id])
+        metadata = inspect_package(package, progress, named).metadata
+        existing = installed.get(metadata.id)
         with data_lock(self.registry_path, 60):
+            for leftover in self.paths.mods.glob(f".{metadata.id}.*"):  # an old copy that could not be deleted at the time
+                shutil.rmtree(leftover, ignore_errors=True)
             staging_root = Path(tempfile.mkdtemp(prefix="sce-", dir=self.paths.data))  # beside the mods (same drive), not in the game folder
             staged = staging_root / metadata.id
             target = self.paths.mods / metadata.id
@@ -60,14 +61,16 @@ class ModManager:
             try:
                 safe_extract(package, staged, progress)
                 validate_metadata(json.loads((staged / "info.json").read_text(encoding="utf-8")))
-                if target.exists():
-                    retry(os.replace, target, backup)
-                retry(os.replace, staged, target)
+                try:
+                    if target.exists():
+                        retry(os.replace, target, backup)
+                    retry(os.replace, staged, target)
+                except PermissionError as exc:
+                    raise LauncherError(f"Windows would not let {metadata.name}'s files be replaced: another program has one open. "
+                                        "Close the game and any folder window that shows the mod, then import it again.") from exc
                 registry = self._registry()
                 registry.setdefault("mods", {})[metadata.id] = metadata.to_dict()
                 atomic_write_json(self.registry_path, registry)
-                if backup.exists():
-                    shutil.rmtree(backup)
             except Exception:
                 if backup.exists():
                     shutil.rmtree(target, ignore_errors=True)
@@ -75,6 +78,7 @@ class ModManager:
                 raise
             finally:
                 shutil.rmtree(staging_root, ignore_errors=True)
+            shutil.rmtree(backup, ignore_errors=True)  # (the new version is in: an old file that will not go must not undo that)
         self.activity.add("mod_replaced" if existing else "mod_installed", f"{'Replaced' if existing else 'Installed'} {metadata.name}", {"id": metadata.id, "version": metadata.version})
         return metadata
 
@@ -111,7 +115,9 @@ class ModManager:
         metadata = self.get(mod_id)
         impact = self.removal_impact(mod_id)
         if impact and not confirmed:
-            raise ConfirmationRequired(f"Removing {mod_id} affects profiles: {', '.join(impact)}. Use --yes to proceed.")
+            others = {v for affected in impact.values() for v in affected} - {mod_id}
+            raise ConfirmationRequired(f"{metadata.name} is turned on. Profiles that use it: {', '.join(self.profiles.get(p).name for p in impact)}."
+                                       + (f" Turned off with it: {self._names(others)}." if others else ""))
         with data_lock(self.registry_path):
             for profile in self.profiles.list():
                 profile.enabled_mods = [v for v in profile.enabled_mods if v not in set(impact.get(profile.id, [])) | {mod_id}]
@@ -119,7 +125,7 @@ class ModManager:
             target = self.paths.mods / mod_id
             trash = self.paths.mods / f".{mod_id}.remove-{uuid.uuid4().hex}"
             if target.exists():
-                os.replace(target, trash)
+                retry(os.replace, target, trash)
             try:
                 registry = self._registry()
                 registry.get("mods", {}).pop(mod_id, None)
@@ -130,6 +136,10 @@ class ModManager:
                     os.replace(trash, target)
                 raise
         self.activity.add("mod_removed", f"Removed {metadata.name}", {"id": mod_id})
+
+    def _names(self, mod_ids: set[str]) -> str:
+        mods = self.list()
+        return ", ".join(sorted(mods[v].name if v in mods else v for v in mod_ids))
 
     def plan_enable(self, mod_id: str, profile_id: str) -> ResolutionPlan:
         profile = self.profiles.get(profile_id)
@@ -142,9 +152,9 @@ class ModManager:
         plan = resolver.plan_enable(mod_id, current) if enabled else resolver.plan_disable(mod_id, current)
         if plan.missing:
             raise ValidationError("Missing dependencies: " + ", ".join(plan.missing))
-        secondary = (plan.enable - {mod_id}) | (plan.disable - {mod_id})
-        if secondary and not confirmed:
-            raise ConfirmationRequired(f"Operation also changes: {', '.join(sorted(secondary))}. Use --yes to proceed.")
+        also = [f"turns {state} {self._names(others - {mod_id})}" for state, others in (("on", plan.enable), ("off", plan.disable)) if others - {mod_id}]
+        if also and not confirmed:
+            raise ConfirmationRequired(f"Turning {'on' if enabled else 'off'} {self.get(mod_id).name} also {' and '.join(also)}.")
         current |= plan.enable
         current -= plan.disable
         profile.enabled_mods = sorted(current)

@@ -65,12 +65,12 @@ class FakeGame:
         return code
 
 
-def start_fake_game(services: Services, tmp_path: Path, monkeypatch, steps: list[tuple[float, int | None]]) -> threading.Event:
+def start_fake_game(services: Services, tmp_path: Path, monkeypatch, steps: list[tuple[float, int | None]], prepared=RuntimePreparation("default")) -> threading.Event:
     exe = tmp_path / "game" / "skate 3.exe"; exe.parent.mkdir(parents=True, exist_ok=True); exe.write_bytes(b"MZ")
     game = services.launcher
     clock = [1000.0]
     monkeypatch.setattr(game, "verify", lambda: VerificationResult(str(exe), True, kind="community", build_id="1"))
-    monkeypatch.setattr(game.runtime, "prepare", lambda *a: RuntimePreparation("default"))
+    monkeypatch.setattr(game.runtime, "prepare", lambda *a: prepared)
     monkeypatch.setattr(launcher_module.subprocess, "Popen", lambda *a, **k: FakeGame(clock, steps))
     game.clock = lambda: clock[0]
     exited = threading.Event()
@@ -87,6 +87,12 @@ def test_a_launched_game_is_credited_while_it_runs(services: Services, tmp_path:
     assert played.last_session_seconds == 270
     exit_event = services.activity.list(1)[0]
     assert exit_event["message"] == "Skate 3 exited with code 0 after 4 min" and exit_event["details"] == {"played_seconds": 270}
+
+
+def test_packs_the_players_own_folders_keep_out_are_told_of(services: Services, tmp_path: Path, monkeypatch) -> None:
+    start_fake_game(services, tmp_path, monkeypatch, [(1, 0)], RuntimePreparation("default", cosmetics_blocked=("my_decks",), weather_blocked=("weather",)))
+    told = next(e for e in services.activity.list() if e["kind"] == "packs_blocked")
+    assert told["message"].endswith(": my_decks, weather")
 
 
 def test_a_credit_that_cannot_be_written_is_kept_for_the_next(services: Services, tmp_path: Path, monkeypatch) -> None:

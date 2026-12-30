@@ -923,6 +923,10 @@ a run cost ten minutes of simulation before its first frame.
 - From a mark the re-run does not know the combo finished before it, so finished combos count from the first one it lands itself (without that every such
   file started again from the map load). Anything else not equal when started at a mark: once more from the map load, as for a checksum.
 - Not compared: `hud_board`, `hud_central`, Hall of Meat, S.K.A.T.E. The verdict names the score the check stands for, so a board that says otherwise shows.
+- `set scoring 2` in the header (2026-12-30): the run was scored with the real game's rule for reverts, which count as they end (SCORING_1TO1.md "A revert in a
+  manual"). A file without the line, and a TAS project from before with its exports, is scored as it was recorded, a revert counting on every tick of it
+  (main.cpp `demo_old_revert_score`): with the new rule its combos could come out longer than recorded and an honest run would be refused. Any later change to
+  what the scoring gives needs the next number and the same kind of branch.
 
 ## The steps on the render screen (2026-12-25, branch render-log; user: "rendering has like a log it shows so like opening demo pre render")
 - The first 10 to 15 s of a render are the hidden copy's own load. The screen knew only the frame count, so it said "0 %, about 0 s left".

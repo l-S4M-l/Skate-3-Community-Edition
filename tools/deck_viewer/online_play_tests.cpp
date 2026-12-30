@@ -368,6 +368,25 @@ void afk_tests() {
         if (const std::uint32_t flags = frame % 2 ? 0u : op::Afk::FLAG; other.takes(flags, frame / 60.0)) other.afk = flags != 0, ++taken;
     check(taken == 5, "a player's changes are told five times in ten seconds at most: " + std::to_string(taken));
     check(!other.takes(other.afk ? op::Afk::FLAG : 0u, 20.0) && other.takes((other.afk ? op::Afk::FLAG : 0u) | online_teams::pick_flags(1), 20.0), "one that stays is not told, the next one is");
+    // ==== spectator ==== by choice: never told as idle, no input ends it, and the others hear of it
+    op::Afk watcher;
+    watcher.spectator = true;
+    check(watcher.step(5000.0, false) == Event::none && watcher.step(5001.0, true) == Event::none && watcher.step(9000.0, false) == Event::none && watcher.on(), "a spectator stays one, input or not");
+    op::Remote seen;
+    seen.afk = true;
+    check(seen.takes(op::Afk::FLAG | op::Afk::SPECTATOR, 0.0), "an AFK player who turns spectator is told");
+    seen.spectator = true;
+    check(!seen.takes(op::Afk::FLAG | op::Afk::SPECTATOR, 9.0) && seen.takes(op::Afk::FLAG, 9.0), "and one who goes AFK again");
+    // whose turn it is: a player waits until tick 130, then plays, then waits again from 160, at 60 and at 30 frames a second (send_local's runs)
+    for (const std::uint32_t step : {1u, 2u}) {
+        std::map<std::uint32_t, op::net::NetFrame> frames;
+        for (std::uint32_t tick = 100, last = 99; tick < 190; last = tick, tick += step) {
+            const std::uint32_t interval = tick >= 130 && tick < 160 ? op::net::PLAYING_INTERVAL : op::net::INTERVAL;
+            if (auto& frame = frames[tick]; tick / interval != last / interval) frame.pose.emplace();
+        }
+        const auto plays = [&](std::uint32_t tick) { return op::plays_at(frames, frames.find(tick)); };
+        check(!plays(100) && !plays(128) && plays(148) && plays(158) && !plays(178) && !plays(188), "who plays is told by how close their poses are");
+    }
 }
 
 } // namespace

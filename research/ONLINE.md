@@ -333,6 +333,10 @@ checked against the user's video.
   `_1UP_TITLE`, `_HALLOFMEAT_TITLE`), in a free skate the location's own Title. Port: `main.cpp` "the lobby HUD"
   (`Session::lobby_players`, `game_place`), `HudLeaderboardScreen::Data::online` = setup block [5]; the round's own
   block drives the same movie while a round runs. This panel replaces the "waiting for skaters" line the port printed.
+  HOST (user 2026-12-30, "make online map when online still show leaderboard thing"): the box stays up on the Online Challenge Map
+  (`PauseMenuHost::frame`, after the pause menu's own drawing), 80 units right of its retail place: there it hid six of the Industrial
+  District's places with three players or more (free skate Spillway and East, two Spot Battles, two Death Races). Every other menu
+  hides it with the rest of the HUD.
 - **Coach Frank Says is the tutorial callout movie** (`hud2/hudtutorial`, component TutorialInstructionHUD; the title is
   the movie's own static text `ID_TIPS_COACHFRANKSAYS`, the portrait its bitmap). RECOVERED (component update 82667A70 /
   82667B58): a new text id (`GetTutorialHalText` 826611D8) sends SetState 12 (visible, SizePanel, "intro"; 11 when the
@@ -2294,7 +2298,7 @@ takes down with the mods:
 
 User: "add a way to set yourself to afk so when you set it you never join the challenge, and if you sit still for like 10 mins it marks you as afk
 and leaves the challenge only". DESIGN, this port's own (`online_play::Afk`):
-- **By hand.** The Player List's row under the other players, "Go AFK" / "Come Back from AFK" (action code 23, `PlayerListScreen::own_row`). It closes
+- **By hand.** The Player List's row under the other players, "Go AFK" / "Come Back from AFK" (action code 23, `PlayerListScreen::own_rows`). It closes
   the menu; in a round it asks first, as Leave Challenge does. It stays, whatever the player does, until that row, Enter Challenge or another session
   ends it (and Start Challenge when the player is alone, where the list does not open). Not a row of the Multiplayer column: a host's challenge lobby
   fills the movie's eight.
@@ -2310,6 +2314,30 @@ and leaves the challenge only". DESIGN, this port's own (`online_play::Afk`):
 - A load given up before its round began (called off, gone on without this game, the session left) now ends as a round does, in `end_round` for every
   way out: the round made ready used to stay, and hid the lobby panel until the next one.
 - Test aid: `SKATE3_ONLINE_TEST_AFK=<seconds>` in place of the ten minutes.
+
+### Spectators (2026-12-30, branch online-spectator)
+
+User: "add the ability online, to set yourself as spectator like you can with tournys so you can do like 1v1 tourneys if that makes sense". Two play, the
+rest of the lobby watches, and who plays next is a row in the Player List away: no bracket and no `Tournaments.sce`. DESIGN, this port's own:
+- **The switch.** The Player List's second row of the player's own, under Go AFK: "Be a Spectator" / "Back to Playing" (action code 24). In a round it asks
+  first, as Leave Challenge does. It stays until that row, Go AFK, Enter Challenge or another session ends it. Not in a tournament: its host picks the commentators.
+- **Out of the challenges as an AFK player is.** A spectator is an `online_play::Afk` with one bit more, so what AFK does above holds for them, on the same
+  servers. A host can be one: Start Challenge, the Online Challenge Map and an Infinite Rounds battle's End Challenge are theirs as ever.
+- **What they see.** While the others play (`Session::watches`), the tournament commentator's view: LB / RB the player, Y the free camera, X back to the
+  player, their own skater out of sight. In between they skate in the lobby. `Session::playing` is who plays: `GameReset`'s list as the challenge starts,
+  less who leaves it. Who joins in the middle of one is not told who is in it, so there anyone of the lobby may be shown.
+- **The view goes along when another's turn begins** (a commentator's too). No message says whose turn it is, but who plays sends their pose at least every
+  second tick, who waits every third (`Session::set_local_round`): nine or more poses in 18 ticks against seven at most, at 30 frames a second and up
+  (`plays_at`). One such player is the one whose turn it is. Races, contests and Domination have no turns: the view stays where it is. Who picks another player
+  keeps them until the next turn. The samples of every tick are no sign of it: only a 1-Up's script sets the view that asks for them (`Online.SwitchCamera`), a
+  Spot Battle's does not.
+- **What the others see.** Bit 0x0080 of the frames' flags word (`Afk::SPECTATOR`), always beside AFK's 0x0400: "(Spectator)" after the name in the lobby panel
+  and the Player List, "X is spectating." in the chat box. An older build shows "(AFK)" and leaves them out all the same. While they watch, the turn wait's 0x0800
+  goes with it, so nobody in the lobby sees or hears their skater stand there.
+- **Not for a spectator**: the round's scores and boxes. The server sends a round's facts to its players only. Everyone gets the final results, so the chat box
+  says who won ("X won the challenge.", "X's team won the challenge.").
+- FOUND on the way: a host in the lobby while a round plays on (left it, or AFK) was told "Starting the challenge" by Start Challenge, had Challenge Options, and
+  was told "The session is already there" on a move. The server takes none of the three then; the game says so now (`Session::challenge_on`).
 
 ## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
 
@@ -3330,8 +3358,8 @@ Tournament row is not in the menu and nothing of it is sent. A Skate 2 game, or 
   the match loads, so the round host needs nothing new. Another place picked starts at All Rounds. A tournament opened in a 1-Up's lobby keeps its lock.
 - Who waits skates on the match's map. In a game of more than 8 a member is sent the two players of the match and at most five others (the server's
   blocks of six slots), so a skater's model is made at the first frame of a player and goes after 3 s without one (`give_puppet`), not at the join.
-- A commentator has no skater: watches one of the match's two (RB / LB: the other; between the matches anyone), Y flies free from there with the debug
-  camera's controls (`manual_cam_*`), X goes back to the player. The world streams around the camera.
+- A commentator has no skater: watches one of the match's two (RB / LB: the other; between the matches anyone; since 2026-12-30 the one whose turn begins,
+  "Spectators" above), Y flies free from there with the debug camera's controls (`manual_cam_*`), X goes back to the player. The world streams around the camera.
   - FOUND on the way: with no posed player skater nobody's body is drawn, only the boards (`params.board_stream_includes_actor`). So the commentator's own
     is posed and put far under the world (`DebugViewer::set_player_hidden`), not left out.
 
