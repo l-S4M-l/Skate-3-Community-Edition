@@ -52,6 +52,8 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - **Team games** between CE players, the red team against the blue: Spot Battle, Hall of Meat, Deathrace, 1-Up, Domination, Street and
   Tranny Contests.
 - Lobby codes: the host gets a 6-digit code and friends use **Join By Code**.
+- **Be a Spectator** in the Player List: challenges start without you and you watch the others play, so a lobby can take
+  turns at 1v1s.
 - Custom maps, custom challenges, custom pictures and custom items work between CE players. The **Player List** switches
   other players' custom textures off, for everyone or for one player.
 - Name colour boxes.
