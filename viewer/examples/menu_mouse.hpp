@@ -14,8 +14,13 @@
 //            the crossbar's categories with left / right).
 //   prompts  a button legend's mButton<n> / mText<n> (controls/button_menu): a click presses the button its picture shows.
 //   arrows   a value's mArrowleft / mArrowright (controls/menu_part_arrow): a click is left / right.
-// The wheel steps the highlight (up / down) and the right button is B, on any menu.
+//   bars     a list's scroll bar (controls/scrollbar.apt, user 2026-12-30: "you cant click a scrollbar to move"): dragged by its thumb,
+//            a click on the track brings the thumb there. The wheel over a list with a bar, or over the bar, scrolls the list by a row a
+//            notch; the highlight, which the list carries along at its edge, comes back under the cursor after the last notch.
+// Anywhere else the wheel steps the highlight (up / down); the right button is B, on any menu.
 #include "skate3/assets/apt_renderer.hpp"
+#include "skate3/assets/apt_script.hpp"
+#include "skate3/assets/list_glide.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,8 +39,18 @@ namespace skate3::viewer::host {
 
 class MenuMouse {
 public:
-    enum class Act { up, down, left, right, select, back, tab_next, tab_previous, button };
-    struct Out { Act act; int count = 1; std::string button; }; // button: the picture's letter ("A", "X", "LT" ...)
+    enum class Act { up, down, left, right, select, back, tab_next, tab_previous, button, scroll };
+    struct Out { // button: the picture's letter ("A", "X", "LT" ...); scroll: `bar`'s list to its row `count` at the top (Rows::top)
+        Act act;
+        int count = 1;
+        std::string button{};
+        std::shared_ptr<assets::AptObject> bar{};
+    };
+    struct Rows { int total = 0, shown = 0, top = 0; }; // a scroll bar's list, as its script object has it now
+    static Rows rows_of(const assets::AptObject& bar) {
+        const auto number = [&](const char* name) { const auto i = bar.props.find(std::string_view(name)); return i == bar.props.end() ? 0 : static_cast<int>(i->second.to_number()); };
+        return {number("numRowsTotal"), number("numRowsVisible"), number("visibleRowTop")};
+    }
 
     // One frame. `at`: the cursor in clip space (nullopt: off the picture); left / right: the buttons held; wheel: notches (+ away).
     // button_of: a texture slot's button letter ("" none).
@@ -48,15 +63,15 @@ public:
         const bool moved = at && (!at_ || std::abs((*at)[0] - (*at_)[0]) + std::abs((*at)[1] - (*at_)[1]) > .002f);
         at_ = at;
         if (right_pressed) { out.push_back({Act::back}); click_.reset(); }
-        if (wheel != 0.f) out.push_back({wheel > 0.f ? Act::up : Act::down, std::max(1, static_cast<int>(std::lround(std::abs(wheel))))});
-
         const auto groups = parse(drawn, button_of);
+        if (scroll_bar(drawn, groups, at, pressed, wheel, out)) return out;
         // a click that moved the highlight: select once it has got there (or give up)
         if (click_) {
             if (const auto* g = find(groups, click_->group); g && g->lit && *g->lit == click_->item) { out.push_back({Act::select}); click_.reset(); }
             else if (--click_->frames <= 0) click_.reset();
         }
-        if (!at || (!moved && !pressed && !walking_)) return out;
+        const bool settled = settle_ > 0 && --settle_ == 0; // (the wheel scrolled the rows under a still cursor)
+        if (!at || (!moved && !pressed && !walking_ && !settled)) return out;
         const bool was_walking = std::exchange(walking_, false);
         Target hit = hit_test(groups, *at);
         if (!hit.group) return out;
@@ -110,7 +125,7 @@ public:
     }
     // Not on a menu this frame: nothing pending, and the cursor and buttons as they are now (a screen that opens under a still cursor,
     // or with a button still held from the click that opened it, does not take that for a move or a press)
-    void reset(std::optional<std::array<float, 2>> at, bool left, bool right) { at_ = at; left_ = left; right_ = right; click_.reset(); pending_ = {}; walking_ = false; walk_lit_ = -1; }
+    void reset(std::optional<std::array<float, 2>> at, bool left, bool right) { at_ = at; left_ = left; right_ = right; click_.reset(); pending_ = {}; walking_ = false; walk_lit_ = -1; bar_ = {}; settle_ = 0; }
 
     // ---- the parts of a frame (public for the tests)
     enum class Kind { list, tabs, prompt, arrow };
@@ -249,6 +264,71 @@ private:
         for (const auto& g : groups) if (g.key == key) return &g;
         return nullptr;
     }
+    // The scroll bars and the wheel. True while the button holds a bar: the menus under the cursor wait.
+    bool scroll_bar(const std::vector<assets::AptDrawn>& drawn, const std::vector<Group>& groups, std::optional<std::array<float, 2>> at, bool pressed,
+                    float wheel, std::vector<Out>& out) {
+        struct Bar { std::shared_ptr<assets::AptObject> list; std::array<float, 4> track, thumb; };
+        std::vector<Bar> bars; // (a movie draws the track, then the thumb)
+        for (const auto& d : drawn) {
+            if (!d.scrollbar) continue;
+            if (bars.empty() || bars.back().list != d.scrollbar) bars.push_back({d.scrollbar, d.box, d.box});
+            else bars.back().thumb = d.box;
+        }
+        std::erase_if(bars, [](const Bar& b) { const auto r = rows_of(*b.list); return r.shown <= 0 || r.total <= r.shown; });
+        constexpr float reach = .012f; // (8 px a side at 1280: the bars are thin)
+        const auto over = [&](const Bar& b) { return at && (*at)[0] >= b.track[0] - reach && (*at)[0] <= b.track[2] + reach && (*at)[1] >= b.track[1] && (*at)[1] <= b.track[3]; };
+        if (pressed) {
+            bar_ = {};
+            if (const auto b = std::find_if(bars.begin(), bars.end(), over); b != bars.end()) bar_.list = b->list, click_.reset();
+        }
+        if (wheel != 0.f) {
+            const int notches = std::max(1, static_cast<int>(std::lround(std::abs(wheel))));
+            const Target hit = at ? hit_test(groups, *at) : Target{};
+            const bool row = hit.group && hit.group->kind == Kind::list && !hit.group->swatches && bars.size() == 1 && // (a row beside the bar: its list's)
+                             (*at)[1] >= bars[0].track[1] - .05f && (*at)[1] <= bars[0].track[3] + .05f;
+            const auto b = row ? bars.begin() : std::find_if(bars.begin(), bars.end(), over);
+            if (b == bars.end()) out.push_back({wheel > 0.f ? Act::up : Act::down, notches});
+            else if (!bar_.drag.held) {
+                const auto r = rows_of(*b->list);
+                const int from = bar_.list == b->list && bar_.way ? bar_.to : r.top; // (not there yet: on from where it goes)
+                bar_ = {b->list};
+                aim(from + (wheel > 0.f ? -notches : notches), r);
+                settle_ = 30;
+                pending_ = {};
+            }
+        }
+        const auto b = std::find_if(bars.begin(), bars.end(), [&](const Bar& x) { return x.list == bar_.list; });
+        if (b == bars.end()) { bar_ = {}; return false; }
+        const auto r = rows_of(*b->list);
+        bar_.drag.held = bar_.drag.held && left_;
+        if (at)
+            if (const auto to = bar_.drag.move(pressed, left_, over(*b), (*at)[1], b->track[1], b->track[3] - b->track[1], b->thumb[3] - b->thumb[1],
+                                               static_cast<float>(r.top), static_cast<float>(r.total - r.shown)))
+                aim(static_cast<int>(std::lround(*to)), r);
+        // there, or past it (a header the highlight skips), or going the other way (it wrapped round): that is as near as it gets
+        if ((bar_.to - r.top) * bar_.way <= 0 || (r.top - bar_.top) * bar_.way < 0 || (r.top == bar_.top && ++bar_.still > 20)) bar_.way = 0;
+        if (r.top != bar_.top) bar_.still = 0;
+        bar_.top = r.top;
+        if (bar_.way) out.push_back({Act::scroll, bar_.to, {}, b->list});
+        return bar_.drag.held;
+    }
+    void aim(int row, const Rows& rows) {
+        row = std::clamp(row, 0, rows.total - rows.shown);
+        if (row == bar_.to && bar_.aimed) return;
+        bar_.aimed = true;
+        bar_.to = row;
+        bar_.way = row > rows.top ? 1 : row < rows.top ? -1 : 0;
+        bar_.top = rows.top;
+        bar_.still = 0;
+    }
+    struct Scrolling { // the bar whose list goes to the row `to`
+        std::shared_ptr<assets::AptObject> list{};
+        assets::BarDrag drag{};
+        bool aimed = false;
+        int to = 0, way = 0, top = 0, still = 0; // way: down 1, up -1, 0 there; top: last frame's
+    };
+    Scrolling bar_;
+    int settle_ = 0; // frames until the highlight comes back under the cursor
     struct Click { std::string group; int item = 0; int frames = 0; };
     std::optional<std::array<float, 2>> at_;
     bool left_ = false, right_ = false;

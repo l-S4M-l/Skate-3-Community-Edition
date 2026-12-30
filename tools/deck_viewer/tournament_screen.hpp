@@ -826,6 +826,7 @@ private:
             const std::string of = std::to_string(list.selected + 1) + " / " + std::to_string(count);
             k.text(of, x + w - 18.f - k.advance(of, 14.f), y + 19.f, 14.f, soft, false);
         }
+        const std::size_t rows_vertex = k.v.size(), rows_batch = k.b.size();
         for (int line = 0; line < shown; ++line) {
             const int i = list.scroll + line;
             const auto& [label, now] = list.rows[static_cast<std::size_t>(i)];
@@ -840,6 +841,8 @@ private:
             }
             spots_.push_back({Kind::row, i, {x + 8.f, ry, x + w - 8.f, ry + row_h - 2.f}});
         }
+        k.glide(list_glide_, rows_vertex, rows_batch, row_h * static_cast<float>(list.scroll), y + 47.f, y + 48.f + row_h * static_cast<float>(shown),
+                std::hash<std::string>{}(list.title));
     }
 
     std::shared_ptr<const State> state_;
@@ -849,6 +852,7 @@ private:
     bool host_ = false, open_ = false;
     std::string message_;
     std::vector<List> lists_;
+    assets::ListGlide list_glide_;
     Spot focus_;
     std::vector<Spot> spots_;
     std::optional<std::uint8_t> held_; // the person being moved

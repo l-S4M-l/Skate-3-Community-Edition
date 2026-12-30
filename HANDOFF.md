@@ -22,6 +22,27 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+MENUS: SCROLL BARS BY MOUSE, SMOOTH SCROLL, LT / RT TABS; CLASSIC LOOK STAYS (2026-12-30, branch `mouse-scroll` from CE main a4f4794f, worktree
+  .CLAUDE WORKSPACES\skate3-ce-old-city-doors; user: "you cant click a scrollbar to move also make it when using keyboard stuff do
+  smooth scroll, but still do snappy with controller"; a player: "menus where it tells you to use your trigger to tab over wont work")
+- A list's scroll bar is dragged by its thumb or by a press on its track, in the game's own menus and in ours. The wheel over a list with
+  a bar scrolls the list; the highlight comes back under the cursor afterwards. research/MENU_MOUSE.md has how and where.
+- Lists glide on the keyboard, the wheel and a dragged bar, and jump a row on a controller as before. Drawing only (assets/list_glide.hpp):
+  the list itself and what a click hits are at the new rows at once.
+- LT / RT turn the tabs of every menu (Music Player, the profile ...), as their pictures say; before, only the challenge map's. The
+  bumpers still do too. Not in Edit Skater (they turn the skater), the park editor and the Replay Editor.
+- Classic Look keeps its picks after a map change (user: "classic look doesnt stay on when switching map either"): its rows' picks were
+  saved as a flag (`look b:1`: a `const char*` goes to Storage::set's bool), and every map starts the mods again from what they saved,
+  so each one was Match Map / Same as Look again. Storage::set now takes a `const char*` as text. Picks saved before are not readable:
+  pick once more. HUD Style was right already.
+- Tests: skate3_menu_mouse_tests (glide_tests, bar_tests), skate3_mods_check (Classic Look on the next map).
+- Checked: ten tests (menu mouse, chat, tournaments, feed, records, Realistic Mod, both replay ones, classic_look, mods_builtin); hidden runs
+  with pictures: the challenge map's list by its bar, the wheel, a held key (glides) and a held pad button (jumps); LT / RT / RB in the
+  Music Player; a map started with a saved Skate 2 pick has Skate 2's HUD and camera. Test build 423452, "Smooth Scroll".
+- NOT checked in a run: the bars of the feed, chat, records, PBs, tournaments, Realistic Mod and the Replay Editor (tests only), LT / RT in the
+  profile, a map change by hand with Classic Look on, a real mouse. skate 3 cpp has the same LT / RT fault, not fixed there.
+- State: merged into CE main 2026-12-30 (user: "Merge it"), not pushed.
+
 THE LAUNCHER NO LONGER CRASHES WHEN A WATCHED FILE CHANGES AS ITS PANEL OR WINDOW GOES (2026-12-30, branch `launcher-panel-crash` on CE main bae12203;
   worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix the crash"; merged into CE main 2026-12-30, "Merge it"; not pushed)
 - Both file watchers (config.ini in the settings panel, the data / profiles / mods folders in the main window) called a lambda. Qt tells a change late, from its own thread;

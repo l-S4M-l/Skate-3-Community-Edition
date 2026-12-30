@@ -7,6 +7,7 @@
 // The host (replay/editor editor_host.hpp) plays the recording at time() through camera() and look(). research/REPLAY_STUDIO.md.
 #pragma once
 
+#include "skate3/assets/list_glide.hpp"
 #include "skate3/assets/retail_screen.hpp"
 #include "skate3/replay/studio/bundle.hpp"
 #include "skate3/replay/studio/camera_rig.hpp"
@@ -228,6 +229,9 @@ private:
     bool avoid_walls_ = true;
     int tab_ = 0;                           // inspector: 0 Camera, 1 Look, 2 FX, 3 Cameras, 4 Graphics
     std::array<float, 5> scroll_{};
+    assets::ListGlide glide_;          // ==== smooth scroll ==== the inspector's rows under the wheel
+    int glide_tab_ = 0;
+    assets::BarDrag bar_, view_bar_;   // the scroll bars under the mouse: the inspector's, the timeline's
     std::vector<std::string> presets_;         // the Graphics tab's presets, looked at with the skies
     std::string preset_name_;                  // the one picked last, and what it gave (changed since: "Custom")
     OverhaulSettings preset_look_;
