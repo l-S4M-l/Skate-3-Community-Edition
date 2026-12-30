@@ -26110,7 +26110,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // ==== online ==== The other players' own skaters (online_looks.hpp). Each player's Recipe names its look
                     // (online/remote_look.hpp): a pro's marquee.big recipe, a created skater's profile text, or a Skate 2 game's
                     // character. One look is built at a time on a worker (as Party Play reads its pros), the finished ones go to
-                    // the viewer together (a swap replaces the skater model's part of the scene's upload, so players who arrive together cost one),
+                    // the viewer, which puts them in between two frames (DebugViewer::begin_extra_actor_swap: no frame waits for it),
                     // and a puppet stays hidden while its player's look is on its way. A look this game cannot build (a Skate 2
                     // player's without the Skate 2 data reader, a refused blob, a part set that does not read) is the stock skater.
                     online_items_frame(online); // ==== online ==== custom items between players
@@ -26122,6 +26122,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             auto& online_slot=online_look_board.slot(static_cast<std::size_t>(view.puppet));
                             if(online_slot.user!=view.user_id){online_slot.user=view.user_id;online_slot.serial=0;online_slot.settled=true;online_slot.since=online_look_now;} // another player took the slot
                             if(view.look_serial==0||online_slot.serial==view.look_serial)continue;
+                            if(online_look_board.swapping(static_cast<std::size_t>(view.puppet)))continue; // its last look is on its way in: this one after it
                             if(online_look_board.busy()){online_look_waiting=true;continue;}
                             const auto* online_bytes=online.look(view.user_id);
                             if(!online_bytes)continue;
@@ -26246,28 +26247,34 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             else{std::cout<<"ONLINE look for puppet "<<online_built->puppet<<" built: "<<online_built->what<<" ("<<online_built->model->vertices.size()<<" vertices, "<<online_built->model->textures.size()<<" textures, "<<online_built->ms<<" ms)\n";
                                 online_look_board.ready().push_back(std::move(*online_built));}
                         }
-                        // all the finished looks in one rebuild, once nothing more is being built or waits to be
-                        if(!online_look_board.ready().empty()&&!online_look_board.busy()&&!online_look_waiting){
-                            std::vector<viewer::DebugViewer::ActorSwap> online_swaps;std::vector<std::pair<int,std::string>> online_swapped;
+                        // the finished looks into the scene: in the background, one swap at a time, whatever is ready when it starts; in a scene
+                        // that cannot (or SKATE3_LIVE_SWAP=now) all together in this frame, once nothing more is being built or waits to be
+                        static std::chrono::steady_clock::time_point online_swap_began;
+                        const auto online_landed=[&](bool online_ok){
+                            const auto online_swapped=online_look_board.swap_landed(online_ok);
+                            if(online_ok)for(const auto& online_new:online_swapped)
+                                if(const auto online_p=static_cast<std::size_t>(online_new.puppet);online_p<online_puppet_skins.size()){online_puppet_skins[online_p]={};online_boards[online_p]={};}
+                            std::cout<<"ONLINE looks: "<<online_swapped.size()<<" puppet(s) "<<(online_ok?"swapped":"NOT swapped (the scene keeps no sources)")<<" in "
+                                     <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-online_swap_began).count()<<" ms\n";};
+                        using OnlineSwap=viewer::DebugViewer::ActorSwapState;
+                        if(!online_look_board.swapping().empty())
+                            if(const auto online_state=viewer.extra_actor_swap();online_state!=OnlineSwap::working)online_landed(online_state==OnlineSwap::swapped);
+                        const bool online_background=viewer.swaps_in_background();
+                        if(!online_look_board.ready().empty()&&online_look_board.swapping().empty()&&(online_background||(!online_look_board.busy()&&!online_look_waiting))){
+                            std::vector<viewer::DebugViewer::ActorSwap> online_swaps;std::vector<online_looks::Swapping> online_swapping;
                             for(auto& online_ready:online_look_board.ready()){
-                                auto& online_slot=online_look_board.slot(static_cast<std::size_t>(online_ready.puppet));
+                                const auto& online_slot=online_look_board.slot(static_cast<std::size_t>(online_ready.puppet));
                                 if(online_slot.user!=online_ready.user||online_slot.serial!=online_ready.serial)continue; // overtaken while it waited
                                 online_swaps.push_back({online_first+2*static_cast<std::size_t>(online_ready.puppet),std::move(*online_ready.model),std::move(online_ready.maps)});
-                                if(online_ready.board){ // ==== custom pictures online ==== its board instance (the skater's + 1)
+                                if(online_ready.board) // ==== custom pictures online ==== its board instance (the skater's + 1)
                                     online_swaps.push_back({online_first+2*static_cast<std::size_t>(online_ready.puppet)+1,std::move(*online_ready.board),std::move(online_ready.board_maps)});
-                                    online_slot.own_board=!online_ready.board_stock;}
-                                online_swapped.emplace_back(online_ready.puppet,online_ready.shown);
+                                online_swapping.push_back({online_ready.puppet,online_ready.user,online_ready.serial,online_ready.shown,online_ready.board?std::optional(!online_ready.board_stock):std::nullopt});
                             }
                             online_look_board.ready().clear();
                             if(!online_swaps.empty()){
-                                const auto online_began=std::chrono::steady_clock::now();
-                                const bool online_ok=viewer.replace_extra_actors(std::move(online_swaps));
-                                for(const auto& [online_p,online_shown]:online_swapped){
-                                    auto& online_slot=online_look_board.slot(static_cast<std::size_t>(online_p));online_slot.settled=true;
-                                    if(online_ok){online_slot.shown=online_shown;if(static_cast<std::size_t>(online_p)<online_puppet_skins.size()){online_puppet_skins[static_cast<std::size_t>(online_p)]={};online_boards[static_cast<std::size_t>(online_p)]={};}}
-                                }
-                                std::cout<<"ONLINE looks: "<<online_swapped.size()<<" puppet(s) "<<(online_ok?"swapped":"NOT swapped (the scene keeps no sources)")<<" in "
-                                         <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-online_began).count()<<" ms\n";
+                                online_swap_began=std::chrono::steady_clock::now();
+                                online_look_board.swap_begun(std::move(online_swapping));
+                                if(!online_background||!viewer.begin_extra_actor_swap(std::move(online_swaps)))online_landed(viewer.replace_extra_actors(std::move(online_swaps)));
                             }
                         }
                     }

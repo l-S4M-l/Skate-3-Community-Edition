@@ -3,17 +3,19 @@
 // Every player of an online game sends its look in the Recipe message (online/remote_look.hpp). The puppets (the extra
 // actors main.cpp reserves, a skater and a board each) start as copies of this game's own character; this is the
 // bookkeeping that gives each one the look of the player on it: a look key per slot, one build at a time on a worker,
-// the finished builds handed to DebugViewer::replace_extra_actors together (each call replaces the skater model's part of the
-// scene's upload once; it rebuilt the whole upload, half a second in University, until 2026-12-06: research/ONLINE.md "The join freeze").
+// the finished builds handed to DebugViewer::begin_extra_actor_swap, which puts them in while the game goes on (`swapping`; research/ONLINE.md
+// "The skater swap in the background"). A scene that cannot takes them in one frame, together (DebugViewer::replace_extra_actors).
 // The builds themselves are main.cpp's (they use its character loaders).
 #include "skate3/online/remote_look.hpp"
 #include "skate3/viewer/debug_viewer.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <future>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace online_looks {
@@ -63,6 +65,14 @@ struct Slot {
     double since = 0.0;                    // when the player took the slot / the recipe was taken up
 };
 
+// A look on its way into the scene: until it lands its puppet keeps what it shows and takes up no other recipe.
+struct Swapping {
+    int puppet = -1;
+    std::uint64_t user = 0, serial = 0;    // the player and the recipe it was built for
+    std::string shown;                     // Slot::shown once it is in
+    std::optional<bool> own_board;         // Slot::own_board then (none: its board instance stays as it is)
+};
+
 class Board {
 public:
     // `local_key`: the look of the bundle every slot starts with (this game's own character).
@@ -70,6 +80,7 @@ public:
         slots_.assign(slots, Slot{});
         for (auto& slot : slots_) slot.shown = local_key;
         ready_.clear();
+        swapping_.clear();
         // a build still running belongs to the scene that ended: its result is dropped when it comes
         stale_ = job_.valid();
     }
@@ -86,6 +97,24 @@ public:
         return out;
     }
     std::vector<Built>& ready() { return ready_; }
+    const std::vector<Swapping>& swapping() const { return swapping_; }
+    bool swapping(std::size_t k) const {
+        return std::any_of(swapping_.begin(), swapping_.end(), [&](const Swapping& s) { return static_cast<std::size_t>(s.puppet) == k; });
+    }
+    void swap_begun(std::vector<Swapping> looks) { swapping_ = std::move(looks); }
+    // The swap is over (`ok`: the scene shows its looks). A slot whose player or recipe changed meanwhile stays as that change left it: only what
+    // it shows is new.
+    std::vector<Swapping> swap_landed(bool ok) {
+        for (const auto& s : swapping_) {
+            Slot& slot = slots_[static_cast<std::size_t>(s.puppet)];
+            if (ok) {
+                slot.shown = s.shown;
+                if (s.own_board) slot.own_board = *s.own_board;
+            }
+            if (slot.user == s.user && slot.serial == s.serial) slot.settled = true;
+        }
+        return std::exchange(swapping_, {});
+    }
     // Whether the puppet of slot k may be drawn now: not while its player's look is awaited (three seconds from the
     // player's arrival) or being built (eight seconds at most: a build that hangs must not hide a player for good).
     bool visible(std::size_t k, double now) const {
@@ -99,6 +128,7 @@ private:
     std::future<Built> job_;
     bool stale_ = false;
     std::vector<Built> ready_;
+    std::vector<Swapping> swapping_;
 };
 
 } // namespace online_looks

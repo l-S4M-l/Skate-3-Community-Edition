@@ -757,6 +757,11 @@ if(TARGET skate3_missions)
   if(MSVC)
     target_compile_options(skate3_online_round_load_tests PRIVATE /bigobj)
   endif()
+  # ==== live looks ==== the other players' looks on their way into the scene (online_looks.hpp): what a player does while its swap runs stays
+  add_executable(skate3_online_looks_tests online_looks_tests.cpp)
+  target_link_libraries(skate3_online_looks_tests PRIVATE skate3_debug_viewer skate3_online_release)
+  target_compile_definitions(skate3_online_looks_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  add_test(NAME online_looks COMMAND skate3_online_looks_tests)
   # ==== walk-in doors ==== Skate 1's, Skate 2's and Skate 3's walk-in teleporters in Free Play; with the player's Skate 1 / 2 their doors
   add_executable(skate3_old_city_doors_tests old_city_doors_tests.cpp)
   target_link_libraries(skate3_old_city_doors_tests PRIVATE skate3_missions skate3_assets skate3_debug_viewer Xinput9_1_0)

@@ -2401,7 +2401,7 @@ struct DebugViewer::Impl {
     //   A slot patch_character_maps recoloured is not matched again (its image is no longer the kept pixels).
     std::vector<assets::SkateTexture> live_model_textures;
     std::vector<std::uint64_t> live_model_serials;
-    std::uint64_t live_texture_serial = 0;
+    std::atomic<std::uint64_t> live_texture_serial{0};
     // the replaced ones freed off the game thread (~60 MB: ~2 ms of an item switch); one release at a time
     std::future<void> live_texture_release;
     void release_live_model_textures() {
@@ -2518,6 +2518,7 @@ struct DebugViewer::Impl {
             for (const auto& m : board->materials)
                 if (!m.name.starts_with("Retail_Skate")) return refuse("his board carries material " + m.name);
         }
+        change_live_sources();
         if (options.mirror_world) { // ==== mirrored world ====
             assets::mirror_model(next);
             if (board) assets::mirror_model(*board);
@@ -2605,10 +2606,75 @@ struct DebugViewer::Impl {
         return word(index) ? m.native_params - word(6) + word(index) : 0u;
     }
 
+    // The board as loaded with the build's Retail_SkateBoard / Truck / Wheel banks on it (the deck, trucks and wheels picked,
+    // CorrectSkateboard's editor twin): attaching them to the skater alone kept the board as loaded.
+    assets::SkaterModel live_board_model(const std::vector<assets::MaterialMap>& maps) const {
+        auto merged = *live_board;
+        if (!maps.empty()) try { assets::attach_material_maps(merged, maps); }
+        catch (const std::exception& e) { std::cout << "CAS board banks not attached (board kept): " << e.what() << '\n'; merged = *live_board; }
+        return merged;
+    }
+    // ==== hex colours ==== what patch_character_maps recolours in the merged board + character (the upload puts the map's textures first)
+    std::map<std::pair<std::string, std::uint32_t>, UploadedMap> character_map_slots(const assets::SkaterModel& merged) const {
+        std::map<std::pair<std::string, std::uint32_t>, UploadedMap> slots;
+        for (const auto& m : merged.materials) {
+            const auto keep = [&](std::uint32_t local, std::uint32_t kind) {
+                if (local && local <= merged.textures.size())
+                    slots[{m.name, kind}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, merged.textures[local - 1]};
+            };
+            keep(m.native_params, 4);
+            if (m.host_pbr) keep(m.params, 11);
+            const auto place = [&](std::uint32_t local, std::uint32_t kind) { // its place only: an image patch replaces the map
+                if (local && local <= merged.textures.size()) slots[{m.name, kind}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
+            };
+            place(m.host_pbr ? m.albedo : bank_texture(merged, m, 0), m.host_pbr ? 12u : 5u); // ==== griptape / item textures ==== the map a grip or a picture is painted on
+            place(bank_texture(merged, m, assets::native_bank_ink_word), 18); // ==== tattoos ==== the face / hand tattoos' charts
+            place(bank_texture(merged, m, assets::native_bank_ink_colour_word), 19);
+        }
+        return slots;
+    }
+    static void append_bundle_materials(assets::SkaterModel& merged, const decltype(assets::SkaterModel::materials)& materials, std::uint32_t texture_base) {
+        for (auto m : materials) {
+            if (m.albedo) m.albedo += texture_base;
+            if (m.normal) m.normal += texture_base;
+            if (m.specular) m.specular += texture_base;
+            if (m.params) m.params += texture_base;
+            if (m.native_params) m.native_params += texture_base;
+            merged.materials.push_back(m);
+        }
+    }
+    // An extra actor's slice (hidden until posed). `to_local`: from its vertices' GPU material ids to the merged model's. Its first vertex.
+    static std::uint32_t append_hidden_actor(assets::SkaterModel& merged, const assets::SkaterModel& model, std::uint32_t to_local) {
+        const auto first = static_cast<std::uint32_t>(merged.vertices.size());
+        for (auto v : model.vertices) {
+            v.position[0] = 0.f; v.position[1] = -1.0e4f; v.position[2] = 0.f;
+            v.material += to_local;
+            merged.vertices.push_back(v);
+        }
+        for (const auto i : model.indices) merged.indices.push_back(first + i);
+        return first;
+    }
+    static std::vector<std::uint32_t> bundle_look_flags(std::size_t materials, const std::vector<ActorBundleMaterials>& bundles) {
+        std::vector<std::uint32_t> look_flags(materials);
+        for (const auto& bundle : bundles)
+            for (std::size_t k = 0; k < bundle.colorize.size(); ++k)
+                look_flags[bundle.first + k] = bundle.slot << render::visual_material_flags::actor_slot_shift |
+                                               (bundle.slot && bundle.colorize[k] ? render::visual_material_flags::colorize : 0u);
+        return look_flags;
+    }
+    // ==== live looks ==== the upload kept room for the model alone (keep_live_room) and still is the map this viewer holds.
+    // SKATE3_LIVE_UPLOAD=full (A/B): the whole map again, as before.
+    bool live_update_possible() const {
+        static const bool whole_upload = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LIVE_UPLOAD") == 0 && v && std::string_view(v) == "full"; std::free(v); return on; }();
+        return !whole_upload && live_upload_base && live_upload_base->materials == live_map->materials.size() && live_upload_base->textures == live_map->textures.size() &&
+               live_upload_base->vertices == live_map->geometry.vertices.size();
+    }
+
     // The scene's upload built again from what the load kept: the board (live_board), `next` as the player's character (its
     // joint table already the live one, its maps attached), then every extra actor bundle and instance. The second half of
     // replace_character, shared with replace_extra_actors.
     bool rebuild_live_upload(assets::SkaterModel next, const std::vector<assets::MaterialMap>& maps, bool new_board) {
+        change_live_sources();
         const auto rebuild_began = std::chrono::steady_clock::now();
         auto rebuild_mark = rebuild_began;
         std::ostringstream rebuild_times;
@@ -2618,12 +2684,8 @@ struct DebugViewer::Impl {
             rebuild_mark = now;
         };
         const auto posed_joints = character->skin->joint_names.size();
-        auto merged = *live_board;
+        auto merged = live_board_model(maps);
         lap("board");
-        // The build's Retail_SkateBoard / Truck / Wheel banks (the deck, trucks and wheels picked, CorrectSkateboard's editor
-        // twin) go on the board too: attaching them to the skater alone kept the board as loaded.
-        if (!maps.empty()) try { assets::attach_material_maps(merged, maps); }
-        catch (const std::exception& e) { std::cout << "CAS board banks not attached (board kept): " << e.what() << '\n'; merged = *live_board; }
         std::optional<assets::SkaterModel> next_rigid; // the posed board's CPU copy, as the load makes it (GPU material ids after the set's)
         if (new_board) {
             next_rigid = merged;
@@ -2634,21 +2696,7 @@ struct DebugViewer::Impl {
         lap("character");
         if (keep_export) export_model = merged; // ==== Cosmetic Builder ==== (before the textures move to the upload)
         if (blend_recorder) blend_recorder->keep_player(merged, static_cast<std::uint32_t>(live_map->materials.size())); // ==== blend export ====
-        character_maps.clear(); // ==== hex colours ==== what patch_character_maps recolours (the upload puts the map's textures first)
-        for (const auto& m : merged.materials) {
-            const auto keep = [&](std::uint32_t local, std::uint32_t kind) {
-                if (local && local <= merged.textures.size())
-                    character_maps[{m.name, kind}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, merged.textures[local - 1]};
-            };
-            keep(m.native_params, 4);
-            if (m.host_pbr) keep(m.params, 11);
-            const auto place = [&](std::uint32_t local, std::uint32_t kind) { // its place only: an image patch replaces the map
-                if (local && local <= merged.textures.size()) character_maps[{m.name, kind}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
-            };
-            place(m.host_pbr ? m.albedo : bank_texture(merged, m, 0), m.host_pbr ? 12u : 5u); // ==== griptape / item textures ==== the map a grip or a picture is painted on
-            place(bank_texture(merged, m, assets::native_bank_ink_word), 18); // ==== tattoos ==== the face / hand tattoos' charts
-            place(bank_texture(merged, m, assets::native_bank_ink_colour_word), 19);
-        }
+        character_maps = character_map_slots(merged); // ==== hex colours ====
         // The extra actors (swap_with_extra_actors) after the new character, as the load appends them: each bundle's materials and
         // textures, then every instance's slice (hidden until posed again).
         std::vector<std::uint32_t> actor_first, actor_count;
@@ -2664,14 +2712,7 @@ struct DebugViewer::Impl {
                 const auto material_base = static_cast<std::uint32_t>(merged.materials.size());
                 const auto texture_base = static_cast<std::uint32_t>(model_texture_count);
                 model_texture_count += src.textures.size();
-                for (auto m : src.materials) {
-                    if (m.albedo) m.albedo += texture_base;
-                    if (m.normal) m.normal += texture_base;
-                    if (m.specular) m.specular += texture_base;
-                    if (m.params) m.params += texture_base;
-                    if (m.native_params) m.native_params += texture_base;
-                    merged.materials.push_back(m);
-                }
+                append_bundle_materials(merged, src.materials, texture_base);
                 // the bundle's vertices hold GPU ids (the map's count + its first in the skater model): move them to the new first
                 for (auto& v : src.model->vertices) v.material = v.material - src.material_first + material_base;
                 src.material_first = material_base;
@@ -2684,13 +2725,7 @@ struct DebugViewer::Impl {
             merged.vertices.reserve(merged.vertices.size() + actor_vertices);
             merged.indices.reserve(merged.indices.size() + actor_indices);
             for (auto& actor : extra_actors) {
-                const auto first = static_cast<std::uint32_t>(merged.vertices.size());
-                for (auto v : actor.model->vertices) {
-                    v.position[0] = 0.f; v.position[1] = -1.0e4f; v.position[2] = 0.f;
-                    v.material -= map_materials; // skater-model ids, as the merged model holds them
-                    merged.vertices.push_back(v);
-                }
-                for (const auto i : actor.model->indices) merged.indices.push_back(first + i);
+                const auto first = append_hidden_actor(merged, *actor.model, 0u - map_materials); // (skater-model ids, as the merged model holds them)
                 actor.vertex_first = first;
                 actor.hidden.clear();
                 actor.dirty = true;
@@ -2701,17 +2736,10 @@ struct DebugViewer::Impl {
         lap("actors");
         const std::vector<std::uint64_t> model_serials = live_texture_serials(merged.textures, with_bundles); // (no extra actors: no bundles in this model)
         lap("serials");
-        // ==== live looks ==== the model's part alone, in place, when the upload kept room for it (keep_live_room) and still is
-        // the map this viewer holds; SKATE3_LIVE_UPLOAD=full (A/B) or a model that does not fit: the whole map again, as before.
-        static const bool whole_upload = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LIVE_UPLOAD") == 0 && v && std::string_view(v) == "full"; std::free(v); return on; }();
+        // ==== live looks ==== the model's part alone, in place (live_update_possible); a model that does not fit: the whole map again, as before.
         bool updated = false;
-        if (!whole_upload && live_upload_base && live_upload_base->materials == live_map->materials.size() && live_upload_base->textures == live_map->textures.size() &&
-            live_upload_base->vertices == live_map->geometry.vertices.size()) {
-            std::vector<std::uint32_t> look_flags(merged.materials.size());
-            for (const auto& bundle : actor_gpu)
-                for (std::size_t k = 0; k < bundle.colorize.size(); ++k)
-                    look_flags[bundle.first + k] = bundle.slot << render::visual_material_flags::actor_slot_shift |
-                                                   (bundle.slot && bundle.colorize[k] ? render::visual_material_flags::colorize : 0u);
+        if (live_update_possible()) {
+            const auto look_flags = bundle_look_flags(merged.materials.size(), actor_gpu);
             auto update = build_visual_model(*live_upload_base, merged, look_flags);
             lap("lists");
             if (!extra_actors.empty()) attach_actor_instances(update, merged, actor_first, actor_count);
@@ -2810,6 +2838,7 @@ struct DebugViewer::Impl {
             for (const auto& [word, value] : p.words)
                 if (it->second.texture.height != 1 || word >= it->second.texture.width) return false;
         }
+        change_live_sources();
         const auto patch_kept = [&](const assets::MaterialMapPatch& p) { // the sources a later rebuild of the upload reads
             for (auto& m : live_character_maps) if (m.material == p.material && m.kind == p.kind) assets::patch_material_map_words(m.texture, p.words);
             if (!live_character_source) return;
@@ -2871,8 +2900,7 @@ struct DebugViewer::Impl {
     // ==== online ==== Other skaters on extra actor instances (DebugViewer::replace_extra_actors): each swap's model becomes a
     // bundle of its own (its materials and textures as given, no look slot), the instance points at it with its poses cleared,
     // bundles no instance shows any more are dropped, and the upload is rebuilt once with the player's character as it is.
-    bool replace_extra_actors(std::vector<DebugViewer::ActorSwap> swaps) {
-        if (swaps.empty()) return true;
+    bool actor_swaps_fit(std::span<const DebugViewer::ActorSwap> swaps) const {
         if (!live_map || !live_board || !character || !live_character_source || extra_bundle_sources.empty() || !renderer) return false;
         // ==== custom pictures online ==== (2026-12-10) a board instance takes a board: board materials only, one body a vertex, the
         // same seven bodies by name (marquee_board_model's, as the stock board's); a skater instance a skater without board geometry
@@ -2890,36 +2918,247 @@ struct DebugViewer::Impl {
             for (const auto& m : swap.model.materials)
                 if (m.name.starts_with("Retail_Skate")) return false;
         }
-        // one whose maps do not go on its model leaves its instance as it is; nothing has changed yet
-        std::vector<DebugViewer::ActorSwap> ready;
+        return true;
+    }
+    struct SwappedActor { std::size_t instance = 0; ExtraBundleSource source; };
+    // Each swap as a bundle: its vertices hold GPU material ids as the kept bundles' do (the map's count + the bundle's first, 0 until it has a
+    // place). One whose maps do not go on its model leaves its instance as it is.
+    std::vector<SwappedActor> make_swapped_actors(std::vector<DebugViewer::ActorSwap>& swaps) const {
+        std::vector<SwappedActor> out;
+        const auto map_materials = static_cast<std::uint32_t>(live_map->materials.size());
         for (auto& swap : swaps) try {
             if (!swap.maps.empty()) assets::attach_material_maps(swap.model, swap.maps);
-            ready.push_back(std::move(swap));
-        } catch (const std::exception& e) { std::cout << "Extra actor " << swap.instance << " keeps its look: " << e.what() << '\n'; }
-        if (ready.empty()) return false;
-        const auto map_materials = static_cast<std::uint32_t>(live_map->materials.size());
-        for (auto& swap : ready) {
             const std::uint32_t kept_slot = swap.keep_look ? extra_actors[swap.instance].slot : 0u; // (==== PB Leaderboard ==== the ghost stays see-through)
-            ExtraBundleSource source;
+            SwappedActor made{swap.instance, {}};
+            auto& source = made.source;
             source.materials = swap.model.materials;
             source.textures = std::move(swap.model.textures);
             swap.model.textures.clear();
-            source.material_first = 0;
             source.gpu = ActorBundleMaterials{0, kept_slot, std::vector<bool>(source.materials.size(), false)};
-            // GPU ids as the kept bundles hold them (the map's count + the bundle's first): the rebuild moves them to the new first
             for (auto& v : swap.model.vertices) v.material += map_materials;
             source.model = std::make_shared<assets::SkaterModel>(std::move(swap.model));
-            auto& actor = extra_actors[swap.instance];
-            actor.model = source.model;
-            actor.poses.clear();
-            actor.hidden.clear();
-            actor.dirty = true;
-            actor.slot = kept_slot;
-            extra_bundle_sources.push_back(std::move(source));
+            out.push_back(std::move(made));
+        } catch (const std::exception& e) { std::cout << "Extra actor " << swap.instance << " keeps its look: " << e.what() << '\n'; }
+        return out;
+    }
+    static void show_swapped_actor(ExtraActor& actor, const ExtraBundleSource& source) {
+        actor.model = source.model;
+        actor.poses.clear();
+        actor.hidden.clear();
+        actor.dirty = true;
+        actor.slot = source.gpu.slot;
+    }
+    bool show_swapped_actors(std::vector<SwappedActor> made) { // now: the upload rebuilt in this call
+        if (made.empty()) return false;
+        change_live_sources();
+        for (auto& m : made) {
+            show_swapped_actor(extra_actors[m.instance], m.source);
+            extra_bundle_sources.push_back(std::move(m.source));
         }
         std::erase_if(extra_bundle_sources, [&](const ExtraBundleSource& source) {
             return std::none_of(extra_actors.begin(), extra_actors.end(), [&](const ExtraActor& actor) { return actor.model == source.model; }); });
         return rebuild_live_upload(*live_character_source, live_character_maps, false);
+    }
+    bool replace_extra_actors(std::vector<DebugViewer::ActorSwap> swaps) {
+        if (swaps.empty()) return true;
+        if (!actor_swaps_fit(swaps)) return false;
+        return show_swapped_actors(make_swapped_actors(swaps));
+    }
+
+    // ==== live looks ==== The same swap in the background (DebugViewer::begin_extra_actor_swap; research/ONLINE.md "The skater swap in the
+    // background"; user 2026-12-30: "i get message like x player has joined the pre-game lobby, and that moment my game would stutter for few
+    // frames during my run": 90 to 170 ms in one frame). One worker makes everything the swap needs: the new skaters' maps on their models, the
+    // merged model and its lists, the GPU images and staging buffers (VulkanRenderer::begin_model_swap). It only reads what the viewer keeps
+    // of the scene; whatever changes that waits for it first (change_live_sources) and the lists are then made again. The frames in between
+    // copy the textures. The swap itself is then bookkeeping between two frames.
+    struct LiveSwap {
+        std::vector<DebugViewer::ActorSwap> asked;
+        std::vector<SwappedActor> made; // from `asked`, once
+        // the merged model's order: the kept bundles, then the new ones
+        struct Bundle { bool fresh = false; std::size_t index = 0; std::uint32_t first = 0; }; // extra_bundle_sources / made; its first material
+        std::vector<Bundle> bundles;
+        std::vector<std::uint32_t> actor_first;       // per extra actor: its slice of the merged vertices
+        std::size_t player_vertices = 0;              // the board and the character before them
+        std::vector<assets::SkateTexture> player_textures;
+        std::vector<const assets::SkateTexture*> textures; // the model's, in order
+        std::vector<std::uint64_t> serials;
+        std::map<std::pair<std::string, std::uint32_t>, UploadedMap> character_maps;
+        std::shared_ptr<void> upload;                 // VulkanRenderer::begin_model_swap
+        std::string refused;                          // why the lists cannot go in place: the swap is made the old way
+        std::uint64_t sources = 0;                    // live_sources when they were read
+        int tries = 0;
+        double worker_ms = 0.0;
+        std::chrono::steady_clock::time_point began{}, uploading{};
+        std::future<void> job;
+    };
+    std::unique_ptr<LiveSwap> live_swap;
+    std::uint64_t live_sources = 1; // counts the changes of what a swap's worker reads
+    // Before live_board, live_character_source / _maps, live_model_textures / _serials, the extra actors' models or their bundles change
+    void change_live_sources() {
+        if (live_swap && live_swap->job.valid()) live_swap->job.wait();
+        ++live_sources;
+    }
+    std::future<void> live_swap_release; // what a swap replaced, freed off the game thread (tens of MB)
+
+    // The worker's part.
+    void make_live_swap(LiveSwap& s) {
+        const auto began = std::chrono::steady_clock::now();
+        if (!s.asked.empty()) {
+            s.made = make_swapped_actors(s.asked);
+            s.asked.clear();
+            for (auto& m : s.made) m.source.serial = ++live_bundle_serials; // (counted elsewhere only after change_live_sources)
+        }
+        if (s.made.empty()) { s.refused = "no model takes its maps"; return; }
+        const auto map_materials = static_cast<std::uint32_t>(live_map->materials.size());
+        std::vector<const assets::SkaterModel*> shown;
+        shown.reserve(extra_actors.size());
+        for (const auto& actor : extra_actors) shown.push_back(actor.model.get());
+        for (const auto& m : s.made) shown[m.instance] = m.source.model.get();
+        const auto on_show = [&](const ExtraBundleSource& source) { return std::find(shown.begin(), shown.end(), source.model.get()) != shown.end(); };
+        s.bundles.clear();
+        for (std::size_t k = 0; k < extra_bundle_sources.size(); ++k) if (on_show(extra_bundle_sources[k])) s.bundles.push_back({false, k, 0});
+        for (std::size_t k = 0; k < s.made.size(); ++k) if (on_show(s.made[k].source)) s.bundles.push_back({true, k, 0});
+        const auto source_of = [&](const LiveSwap::Bundle& b) -> const ExtraBundleSource& { return b.fresh ? s.made[b.index].source : extra_bundle_sources[b.index]; };
+
+        auto merged = live_board_model(live_character_maps);
+        { auto player = *live_character_source; merge_character(merged, player); }
+        s.player_vertices = merged.vertices.size();
+        s.character_maps = character_map_slots(merged);
+        s.serials = live_texture_serials(merged.textures, false);
+        s.player_textures = std::move(merged.textures);
+        merged.textures.clear();
+        s.textures.clear();
+        for (const auto& t : s.player_textures) s.textures.push_back(&t);
+        for (const auto& b : s.bundles) {
+            const auto& source = source_of(b);
+            for (std::size_t i = 0; i < source.textures.size(); ++i) {
+                s.textures.push_back(&source.textures[i]);
+                s.serials.push_back((std::uint64_t{source.serial} << 20) | i);
+            }
+        }
+        if (s.upload) renderer->drop_model_swap(std::exchange(s.upload, nullptr)); // (made again: the sources changed)
+        s.upload = renderer->begin_model_swap(s.textures, s.serials); // the frames copy them while the lists are made
+
+        std::vector<ActorBundleMaterials> gpu;
+        std::size_t texture_base = s.player_textures.size(), actor_vertices = 0, actor_indices = 0;
+        std::unordered_map<const assets::SkaterModel*, std::uint32_t> to_local; // GPU material ids as the bundle's vertices hold them -> the merged model's
+        for (auto& b : s.bundles) {
+            const auto& source = source_of(b);
+            b.first = static_cast<std::uint32_t>(merged.materials.size());
+            to_local[source.model.get()] = b.first - source.material_first - map_materials;
+            append_bundle_materials(merged, source.materials, static_cast<std::uint32_t>(texture_base));
+            texture_base += source.textures.size();
+            gpu.push_back(source.gpu);
+            gpu.back().first = b.first;
+        }
+        for (const auto* model : shown) { actor_vertices += model->vertices.size(); actor_indices += model->indices.size(); }
+        merged.vertices.reserve(merged.vertices.size() + actor_vertices);
+        merged.indices.reserve(merged.indices.size() + actor_indices);
+        std::vector<std::uint32_t> actor_count;
+        s.actor_first.clear();
+        for (const auto* model : shown) {
+            const auto it = to_local.find(model);
+            if (it == to_local.end()) { s.refused = "an extra actor's model has no bundle"; return; }
+            s.actor_first.push_back(append_hidden_actor(merged, *model, it->second));
+            actor_count.push_back(static_cast<std::uint32_t>(model->vertices.size()));
+        }
+        auto update = build_visual_model(*live_upload_base, merged, bundle_look_flags(merged.materials.size(), gpu));
+        attach_actor_instances(update, merged, s.actor_first, actor_count);
+        if (!renderer->model_swap_lists(s.upload, std::move(update), s.textures.size())) s.refused = "the model does not fit the room the upload kept";
+        s.worker_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+    }
+    void start_live_swap(LiveSwap& s) {
+        s.refused.clear();
+        s.sources = live_sources;
+        ++s.tries;
+        s.uploading = {};
+        s.job = std::async(std::launch::async, [this, &s] { make_live_swap(s); });
+    }
+    // SKATE3_LIVE_SWAP=now (A/B): the swap in the call that asks for it, as before 2026-12-30.
+    bool swaps_in_background() const {
+        static const bool now = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LIVE_SWAP") == 0 && v && std::string_view(v) == "now"; std::free(v); return on; }();
+        return !now && !keep_export && !blend_recorder && live_map && live_update_possible();
+    }
+    bool begin_extra_actor_swap(std::vector<DebugViewer::ActorSwap>&& swaps) {
+        if (live_swap || swaps.empty() || !swaps_in_background() || !actor_swaps_fit(swaps)) return false;
+        for (auto& source : extra_bundle_sources) if (!source.serial) source.serial = ++live_bundle_serials;
+        live_swap = std::make_unique<LiveSwap>();
+        live_swap->began = std::chrono::steady_clock::now();
+        live_swap->asked = std::move(swaps);
+        start_live_swap(*live_swap);
+        return true;
+    }
+    DebugViewer::ActorSwapState extra_actor_swap() {
+        if (!live_swap) return DebugViewer::ActorSwapState::none;
+        LiveSwap& s = *live_swap;
+        const auto now = std::chrono::steady_clock::now();
+        if (s.job.valid()) {
+            if (s.job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return DebugViewer::ActorSwapState::working;
+            try { s.job.get(); } catch (const std::exception& e) { s.refused = e.what(); }
+            s.uploading = now;
+        }
+        if (s.refused.empty() && s.sources != live_sources && s.tries < 4) { // the player's own look changed meanwhile, or the like
+            start_live_swap(s);
+            return DebugViewer::ActorSwapState::working;
+        }
+        if (s.refused.empty() && s.sources == live_sources && !renderer->model_swap_ready(s.upload)) {
+            if (now - s.uploading < std::chrono::seconds(2)) return DebugViewer::ActorSwapState::working;
+            join_render(); // no frame has drawn for two seconds (a minimised window)
+            renderer->flush_model_swap(s.upload);
+        }
+        join_render(); // the draw in flight reads what changes here
+        const std::size_t looks = s.made.size();
+        const auto commit_began = std::chrono::steady_clock::now();
+        bool swapped = s.refused.empty() && s.sources == live_sources && finish_live_swap(s);
+        const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+        if (swapped)
+            std::cout << "LIVE_UPLOAD swapped in the background: " << looks << " extra actor(s), the worker " << s.worker_ms << " ms" << (s.tries > 1 ? " (made again)" : "") << ", from the call " << ms(now - s.began)
+                      << " ms; this frame waited " << ms(commit_began - now) << " ms for its draw and " << ms(std::chrono::steady_clock::now() - commit_began) << " ms for the swap\n";
+        else { // the old way, in this frame
+            std::cout << "LIVE_UPLOAD not swapped in the background (" << (!s.refused.empty() ? s.refused : s.sources != live_sources ? "the scene's skaters kept changing" : "the upload is another one") << "): in this frame\n";
+            renderer->drop_model_swap(s.upload);
+            if (s.made.empty()) s.made = make_swapped_actors(s.asked);
+            swapped = show_swapped_actors(std::move(s.made));
+        }
+        if (live_swap_release.valid()) live_swap_release.wait();
+        live_swap_release = std::async(std::launch::async, [old = std::move(live_swap)]() mutable { old.reset(); });
+        return swapped ? DebugViewer::ActorSwapState::swapped : DebugViewer::ActorSwapState::failed;
+    }
+    bool finish_live_swap(LiveSwap& s) {
+        if (!live_update_possible() || s.player_vertices != board_vertex_count + character->vertices.size() || s.actor_first.size() != extra_actors.size()) return false;
+        if (!renderer->finish_model_swap(s.upload, s.textures, s.serials)) return false;
+        ++live_sources;
+        // The kept bundles whose materials moved: their vertices hold GPU ids (the map's count + the bundle's first)
+        std::vector<ExtraBundleSource> sources;
+        std::vector<std::pair<assets::SkaterModel*, std::uint32_t>> moved;
+        sources.reserve(s.bundles.size());
+        for (const auto& b : s.bundles) {
+            auto source = std::move(b.fresh ? s.made[b.index].source : extra_bundle_sources[b.index]);
+            if (source.material_first != b.first) moved.emplace_back(source.model.get(), b.first - source.material_first);
+            source.material_first = source.gpu.first = b.first;
+            sources.push_back(std::move(source));
+        }
+        std::for_each(std::execution::par, moved.begin(), moved.end(), [](const auto& m) { for (auto& v : m.first->vertices) v.material += m.second; });
+        for (std::size_t k = 0; k < s.bundles.size(); ++k)
+            if (s.bundles[k].fresh) show_swapped_actor(extra_actors[s.made[s.bundles[k].index].instance], sources[k]);
+        extra_bundle_sources.swap(sources);
+        for (auto& left : sources) s.made.push_back({0, std::move(left)}); // (freed with the swap, off this thread)
+        for (std::size_t a = 0; a < extra_actors.size(); ++a) {
+            auto& actor = extra_actors[a];
+            actor.vertex_first = s.actor_first[a];
+            if (std::any_of(moved.begin(), moved.end(), [&](const auto& m) { return m.first == actor.model.get(); })) { actor.hidden.clear(); actor.dirty = true; }
+        }
+        const auto player = static_cast<std::ptrdiff_t>(s.player_textures.size());
+        live_model_textures.swap(s.player_textures);
+        live_model_serials.assign(s.serials.begin(), s.serials.begin() + player);
+        character_maps.swap(s.character_maps);
+        return true;
+    }
+    void drop_live_swap() { // the scene ends
+        if (!live_swap) return;
+        if (live_swap->job.valid()) live_swap->job.wait();
+        if (renderer) renderer->drop_model_swap(live_swap->upload);
+        live_swap.reset();
     }
 
     // Runs a pure-CPU load step. With a loading_tick the step runs on a worker thread while this thread keeps the host's loading screen alive.
@@ -2954,6 +3193,7 @@ struct DebugViewer::Impl {
     }
 
     void load() {
+        drop_live_swap(); // ==== live looks ====
         const auto start = std::chrono::steady_clock::now();
         district_cache_identity.clear();
         native_sky.reset();
@@ -5016,14 +5256,17 @@ struct DebugViewer::Impl {
                 const bool body_posed = character && character_poses.size() == character->skin->joint_names.size();
                 const std::size_t body_size = character ? character->vertices.size() : 0;
                 const std::size_t head = board_size + body_size;
-                actor_offsets.resize(extra_actors.size());
+                actor_offsets.resize(extra_actors.size(), SIZE_MAX);
+                const bool all_changed = posed_board.empty() || player_vertex_end != head;
                 std::size_t total = head;
-                for (std::size_t a = 0; a < extra_actors.size(); ++a) { actor_offsets[a] = total; total += extra_actors[a].model->vertices.size(); }
-                bool all_changed = false;
-                if (posed_board.size() != total || player_vertex_end != head) {
+                for (std::size_t a = 0; a < extra_actors.size(); ++a) { // ==== live looks ==== after a swap only the slices past it have moved
+                    if (all_changed || actor_offsets[a] != total) extra_actors[a].dirty = true;
+                    actor_offsets[a] = total;
+                    total += extra_actors[a].model->vertices.size();
+                }
+                if (posed_board.size() != total) {
+                    if (posed_board.capacity() < total) posed_board.reserve(total + (extra_actors.empty() ? 0 : total / 8));
                     posed_board.resize(total);
-                    for (auto& actor : extra_actors) actor.dirty = true;
-                    all_changed = true;
                 }
                 { // the board and the posed character in fixed vertex chunks on the pool (independent vertices: the same words as one pass)
                     struct Chunk { bool body; std::size_t first, count; };
@@ -5742,6 +5985,7 @@ DebugViewer::DebugViewer(const DebugViewerOptions& options) : impl_(std::make_un
 }
 DebugViewer::~DebugViewer() {
     if (impl_) try { impl_->join_render(); } catch (...) {} // ==== render thread ====
+    if (impl_) try { impl_->drop_live_swap(); } catch (...) {} // ==== live looks ====
     if (impl_) try { close_tool_window(); } catch (...) {} // ==== TAS tools ==== (a carried renderer must not keep presenting to it)
     if (impl_ && impl_->renderer) impl_->finish();
     Impl::wait_classic_loads(); // ==== Classic Look ====
@@ -6006,6 +6250,9 @@ bool DebugViewer::replace_character(assets::SkaterModel character, std::vector<a
 }
 bool DebugViewer::replace_extra_actors(std::vector<ActorSwap> swaps) { impl_->join_render(); // ==== render thread ==== as replace_character: the draw in flight reads what the swap replaces (it did not wait until 2026-12-06)
     return impl_->replace_extra_actors(std::move(swaps)); }
+bool DebugViewer::swaps_in_background() const { return impl_->swaps_in_background(); }
+bool DebugViewer::begin_extra_actor_swap(std::vector<ActorSwap>&& swaps) { return impl_->begin_extra_actor_swap(std::move(swaps)); }
+DebugViewer::ActorSwapState DebugViewer::extra_actor_swap() { return impl_->extra_actor_swap(); }
 bool DebugViewer::patch_character_maps(std::span<const assets::MaterialMapPatch> patches) { impl_->join_render();
     return impl_->patch_character_maps(patches);
 }
@@ -6094,6 +6341,7 @@ std::size_t DebugViewer::set_hat_scale(float scale) {
         if (a.model) { const auto it = I.actor_hat_scale.find(a.model.get()); if ((it == I.actor_hat_scale.end() ? 1.f : it->second) != scale) { work = true; break; } }
     if (!work) return 0;
     I.join_render(); // the render job reads these vertices
+    I.change_live_sources();
     std::size_t moved = 0;
     if (I.character && I.character_hat_scale != scale) {
         if (const auto n = rescale_hat(*I.character, I.character_hat_scale, scale)) { moved += n; I.cloth_reset = true; }
