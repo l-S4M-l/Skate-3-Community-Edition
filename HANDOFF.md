@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NO MORE FREEZE WHEN A PLAYER JOINS A RUNNING CHALLENGE (2026-12-30, on CE main 1423eced, from the Skate 2 Rust port's side)
+- Before: at every round load (someone joins a running challenge, or the host starts one) every player's game read the challenge database and every mission
+  group's places again on the game thread: 545 to 690 ms in one frame. Now a worker reads them once, on joining a game, and every load takes them from
+  there (`online_challenge::Host::game_data`, about 50 MB kept). Read again when the DLC packs change.
+- Received custom items are checked, decoded and cached on a worker too (`online_items::Exchange`): 1 ms instead of about 160 for 18 MB from the cache.
+- Checked: full build; ctest 296 of 296, with a new one for the round loads (`online_round_load_retail`: `load`, `load_custom` and `load_skate1` give what reading
+  the files again gives; it fails when a part is left out). Hidden games on a local server, joins into a running Spot Battle: longest frame 605 to 608 ms
+  before, 41 to 42 ms after (33 ms is a normal frame there), the battle goes on in the right round. A custom item between two games: received, and from the cache.
+  Numbers: research/ONLINE.md, last section.
+- NOT checked: on the real server, with other people, rounds of custom maps and Skate 1 in the running game (their loads only in the test).
+- Open: the joiner's skater still costs one frame of 70 to 130 ms as he appears (`replace_extra_actors`, `update_visual_model`: every actor's lists are built
+  again and the new textures go up in one go), and one of about 130 ms when his board is a pack item ("wheels roll" in the log). San Vanelona's own challenges (`load_skate2_own`) still read their files at every load.
+
 A REVERT IN A MANUAL KEEPS THE COMBO GOING (2026-12-30, branch `revert-in-manual` on `launcher-pack-updates` d3a94432, worktree `.CLAUDE
   WORKSPACES\skate3-ce-old-city-doors`, session "bug shi"; user: "reverting drops your points if your in a manual it should not do that")
 - The scoring was told "a revert has ended" (State byte 70) on every tick of a revert. The real game allows six reverts in one combo and counts them by that

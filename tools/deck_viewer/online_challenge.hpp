@@ -42,6 +42,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <deque>
+#include <future>
 #include <limits>
 #include <regex>
 #include <set>
@@ -256,13 +257,44 @@ public:
         return std::nullopt;
     }
 
+    // ==== online load ==== The challenge database, every mission group's locations and volumes and the worlds' own locators: about 0.6 s
+    // to read, and the same for every round. A worker reads them once (from the first call, made when a game is joined) and every load
+    // below takes them from here, so a round's load does not stall a frame. Main thread only; read again when the packs change.
+    struct GameData {
+        std::shared_ptr<const sm::ChallengeDatabase> db;
+        sa::MissionSpatialIndex index, global;
+    };
+    static std::shared_future<std::shared_ptr<const GameData>> game_data(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs,
+                                                                         const std::filesystem::path& content_dir) {
+        static std::filesystem::path kept_db, kept_content;
+        static std::vector<std::filesystem::path> kept_packs;
+        static std::shared_future<std::shared_ptr<const GameData>> kept;
+        if (kept.valid() && kept.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            try { kept.get(); } catch (const std::exception&) { kept = {}; } // it failed: tried again
+        }
+        if (!kept.valid() || kept_db != db_big || kept_content != content_dir || kept_packs != dlc_bigs) {
+            kept_db = db_big;
+            kept_content = content_dir;
+            kept_packs = dlc_bigs;
+            kept = std::async(std::launch::async, [db_big, dlc_bigs, content_dir] {
+                auto out = std::make_shared<GameData>();
+                out->db = std::make_shared<const sm::ChallengeDatabase>(db_big, dlc_bigs);
+                out->index = sa::load_mission_spatial_index(content_dir, dlc_bigs);
+                sa::add_global_locators(out->global, content_dir, dlc_bigs);
+                return std::shared_ptr<const GameData>(std::move(out));
+            }).share();
+        }
+        return kept;
+    }
+
     // The server's loading phase: the challenge's data, graph, locations and volumes (seconds: the game says Busy
     // meanwhile). False (and `error`) when the challenge cannot run here.
     bool load(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::filesystem::path& content_dir, const std::string& challenge) {
         skate1_waiting_.clear();
         skate2_own_ = false; cut_.reset();
         try {
-            db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
+            const auto kept = game_data(db_big, dlc_bigs, content_dir).get();
+            db_ = kept->db;
             const auto base = party_play::base_challenge(challenge); // ==== Rock Blocks (Manual) ==== "<game>~manual" runs <game>
             const auto found = db_->challenge(std::string(base));
             if (!found) {
@@ -270,9 +302,10 @@ public:
                 return false;
             }
             challenge_ = *found;
-            index_ = sa::load_mission_spatial_index(content_dir, dlc_bigs);
+            index_ = kept->index;
             sa::prefer_group_locations(index_, content_dir, base);
-            sa::add_global_locators(index_, content_dir, dlc_bigs); // ==== team mode ==== (Domination's start)
+            for (const auto& [name, location] : kept->global.locations) index_.locations.try_emplace(name, location); // ==== team mode ==== (Domination's start)
+            index_.warnings.insert(index_.warnings.end(), kept->global.warnings.begin(), kept->global.warnings.end());
             missions_big_ = content_dir / "missions.big";
             self_ = db_->data(challenge_);
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
@@ -299,7 +332,8 @@ public:
     bool load_custom(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::filesystem::path& content_dir,
                      const party_play::Host::Custom& custom) {
         try {
-            db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
+            const auto kept = game_data(db_big, dlc_bigs, content_dir).get();
+            db_ = kept->db;
             std::string why, retail;
             const auto found = party_play::Host::custom_template(*db_, custom, &why, &retail);
             if (!found) {
@@ -307,7 +341,7 @@ public:
                 return false;
             }
             challenge_ = *found;
-            index_ = sa::load_mission_spatial_index(content_dir, dlc_bigs);
+            index_ = kept->index;
             self_ = party_play::Host::custom_data(db_->data(challenge_), custom);
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
             graph_ = db_->graph(challenge_);
@@ -337,7 +371,7 @@ public:
                 return false;
             }
             const auto battle = party_play::skate1::load(std::string_view(challenge).substr(party_play::skate1::prefix.size()));
-            db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
+            db_ = game_data(db_big, dlc_bigs, db_big.parent_path().parent_path() / "content").get()->db;
             challenge_ = party_play::Host::skate1_template(*db_, battle);
             index_ = party_play::skate1::spatial(battle);
             self_ = std::make_shared<party_play::skate1::SpotData>(db_->data(challenge_), battle);
@@ -2090,7 +2124,7 @@ private:
         if (f.is_teleport_finished) post_now("skaterteleportcomplete", {{"PlayerID", pid}});
     }
 
-    std::unique_ptr<sm::ChallengeDatabase> db_;
+    std::shared_ptr<const sm::ChallengeDatabase> db_; // (game_data's: shared by the rounds)
     sm::ChallengeDatabase::Challenge challenge_;
     sm::ChallengeGraphCode graph_;
     std::shared_ptr<sm::Skate2OnlineChallenge> skate2_challenge_; // ==== online ==== load_skate2: what graph_ / self_ came from
