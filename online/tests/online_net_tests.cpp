@@ -1518,11 +1518,11 @@ void custom_items() {
         const auto points = [&](std::size_t n) {
             m.positions.resize(n, {0.f, 1.f, 0.f}); m.normals.resize(n, {0.f, 0.f, 1.f}); m.uvs.resize(n); m.joint_index.resize(n); m.weights.resize(n);
         };
-        while (m.indices.size() < 600'000) m.indices.insert(m.indices.end(), {0, 1, 2});
+        m.indices.assign(600'000, 0);
         small_refused(i, "200,000 triangles");
-        m.indices.insert(m.indices.end(), {0, 1, 2});
+        m.indices.resize(600'003);
         refused(i, "200,001 triangles");
-        m.indices.resize(6);
+        m.indices.resize(3);
         points(300'000);
         small_refused(i, "300,000 points");
         points(300'001);
@@ -1698,7 +1698,7 @@ void custom_items_client() {
         TimePoint now = Clock::now();
         Bytes connect;
         auto run = start(true, std::nullopt, now, connect);
-        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
+        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT | items::FEATURE_BIG_ITEMS);
         check(connect.size() == 4 + 8 + KEY_BYTES + PROOF_BYTES + ask.size() && std::equal(ask.begin(), ask.end(), connect.end() - std::ptrdiff_t(ask.size())),
               "a client asking for items adds the extension after the proof");
         check(run.core.connected() && !run.core.grant(), "an accept without a grant leaves items off");
