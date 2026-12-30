@@ -11,7 +11,8 @@
 // The host arranges it before the start: a name dragged onto another seat trades places, onto the side's lists it leaves the bracket, and
 // from there onto a seat it comes back; with the pad A picks a name up and puts it down. Shuffle draws the first round. The rules and the
 // matches are the server's (online/tournament.hpp): the screen only draws the state it sent and sends the host's commands.
-// It also draws the line at the top of the screen while the bracket is shut (the match on, or what comes next), and a commentator's keys.
+// It also draws the line at the top of the screen while the bracket is shut (the match on, or what comes next), and a commentator's keys
+// (==== spectator ==== a lobby's spectator has the same ones, without a tournament).
 
 #include "../../viewer/examples/pb_overlay.hpp" // CeListKit
 
@@ -25,6 +26,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -36,18 +38,24 @@
 
 namespace skate3::viewer {
 
-// Whom a commentator watches: one of the match's two while either can be watched, else anyone. `step`: 1 the next, -1 the one before, 0
-// whoever it is now, unless that is nobody or the match's two have come up. A player whose frames only stop for a moment stays.
-inline std::uint64_t commentator_watch(const online::tournament::State& state, const std::set<std::uint64_t>& watchable, std::uint64_t now, int step) {
+// Whom one who only watches has the view on: one of `players` that can be watched. `step`: 1 the next, -1 the one before, 0 whoever it is
+// now, unless that is nobody or one who does not play, or `turn` (0: nobody's) has just begun. A player whose frames only stop for a moment stays.
+inline std::uint64_t watch_among(const std::set<std::uint64_t>& players, const std::set<std::uint64_t>& watchable, std::uint64_t now, int step, std::uint64_t turn = 0) {
     std::set<std::uint64_t> pool;
-    if (const auto* match = state.playing())
-        for (const std::uint8_t seat : match->seats)
-            if (const auto* person = state.person(seat); person && watchable.contains(person->user_id)) pool.insert(person->user_id);
-    if (pool.empty()) pool = watchable;
+    std::set_intersection(players.begin(), players.end(), watchable.begin(), watchable.end(), std::inserter(pool, pool.end()));
+    if (step == 0 && pool.contains(turn)) return turn;
     if (pool.empty() || (step == 0 && now && (pool.contains(now) || !watchable.contains(now)))) return now;
     if (step >= 0) return online::next_watch(pool, now);
     const auto at = pool.lower_bound(now);
     return at == pool.begin() ? *pool.rbegin() : *std::prev(at);
+}
+// A commentator: one of the match's two while either can be watched, else anyone.
+inline std::uint64_t commentator_watch(const online::tournament::State& state, const std::set<std::uint64_t>& watchable, std::uint64_t now, int step, std::uint64_t turn = 0) {
+    std::set<std::uint64_t> two;
+    if (const auto* match = state.playing())
+        for (const std::uint8_t seat : match->seats)
+            if (const auto* person = state.person(seat); person && watchable.contains(person->user_id)) two.insert(person->user_id);
+    return watch_among(two.empty() ? watchable : two, watchable, now, step, turn);
 }
 
 class TournamentScreen {

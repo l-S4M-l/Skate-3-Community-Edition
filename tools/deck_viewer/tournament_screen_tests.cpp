@@ -232,6 +232,12 @@ int main() {
     check(viewer::commentator_watch(running, {101, 104}, 103, 0) == 103, "a player gone for a moment stays watched");
     check(viewer::commentator_watch(running, {101, 102}, 0, 0) == 101 && viewer::commentator_watch(four(), all, 101, -1) == 104, "nobody of the match to watch: anyone");
     check(viewer::commentator_watch(running, {}, 0, 1) == 0, "nobody at all");
+    check(viewer::commentator_watch(running, all, 103, 0, 104) == 104 && viewer::commentator_watch(running, all, 104, 1, 104) == 103 && viewer::commentator_watch(running, all, 103, 0, 101) == 103,
+          "the view goes along as the other's turn begins; a key comes first, and only the match counts");
+    // ==== spectator ==== in a lobby
+    check(viewer::watch_among({102, 104}, all, 0, 0) == 102 && viewer::watch_among({102, 104}, all, 101, 0) == 102 && viewer::watch_among({102, 104}, all, 102, 1) == 104,
+          "a lobby's spectator watches those who play");
+    check(viewer::watch_among({102, 104}, {101, 103}, 0, 1) == 0, "and nobody else while they are not there yet");
 
     if (failures) { std::cout << failures << " failure(s)\n"; return 1; }
     std::cout << "tournament screen: ok\n";
