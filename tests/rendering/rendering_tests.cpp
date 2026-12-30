@@ -1914,6 +1914,30 @@ void test_frustum_cull() {
     clusters[2].never_cull = false;
     cull_clusters(clusters, group_clusters(clusters), f, off, out);
     require(out.triangles == 50, "frustum off: every cluster");
+    { // a custom map's far level (DrawCluster::lod_block): the block's merged run in place of its cells while it is far, never both
+        std::vector<DrawCluster> cs(4);
+        for (std::uint32_t i = 0; i < 4; ++i) {
+            cs[i].first = i * 30, cs[i].count = 30, cs[i].group = i;
+            cs[i].minimum = {-1.f, -1.f, 200.f + 20.f * static_cast<float>(i)}, cs[i].maximum = {1.f, 1.f, 210.f + 20.f * static_cast<float>(i)};
+            cs[i].lod_far2 = INFINITY;
+        }
+        cs[0].lod_block = cs[1].lod_block = cs[2].lod_block = 1; // two cells (200 .. 230 m) and their merged run; the last cell has no block
+        cs[2].minimum = cs[0].minimum, cs[2].maximum = cs[1].maximum, cs[2].lod_near2 = 150.f * 150.f, cs[2].lod_merged = true;
+        const auto blocks = lod_blocks(cs);
+        require(blocks.size() == 1 && blocks[0].minimum.z == 200.f && blocks[0].maximum.z == 230.f && blocks[0].from2 == 22500.f, "A far block's box and distance");
+        std::vector<std::uint8_t> far;
+        ClusterCullOptions by_level;
+        by_level.lod_select = true;
+        for (const float z : {0.f, 60.f}) { // 200 m and 140 m away
+            by_level.eye = {0.f, 0.f, z};
+            select_lod_blocks(blocks, by_level.eye, far);
+            by_level.lod_far = far;
+            cull_clusters(cs, group_clusters(cs), f, by_level, out);
+            require(out.triangles == (z == 0.f ? 20u : 30u) && out.ranges[0].first == (z == 0.f ? 60u : 0u), "Far: the merged run; near: the cells");
+        }
+        cull_clusters(cs, group_clusters(cs), f, {}, out);
+        require(out.triangles == 30 && out.ranges[0].count == 60, "Without lod_select the cells alone");
+    }
     // Groups: one model's clusters 0, 1 (ahead), 2 (behind) as a group; the group straddles, so each island is tested.
     for (std::uint32_t i = 0; i < 3; ++i) clusters[i].group = 7;
     const auto groups = group_clusters(clusters);

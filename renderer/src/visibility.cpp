@@ -136,10 +136,34 @@ std::vector<ClusterGroup> group_clusters(std::span<DrawCluster> clusters) {
         } else {
             out.push_back({i, 1, c.minimum, c.maximum});
             out.back().residency = c.residency;
+            out.back().lod_block = c.lod_block;
+            out.back().lod_merged = c.lod_merged;
         }
     }
     for (ClusterGroup& g : out) centre_extent(g.minimum, g.maximum, g.centre, g.extent);
     return out;
+}
+
+std::vector<LodBlock> lod_blocks(std::span<const DrawCluster> clusters) {
+    std::vector<LodBlock> out;
+    for (const DrawCluster& c : clusters) {
+        if (!c.lod_block) continue;
+        if (c.lod_block > out.size()) out.resize(c.lod_block);
+        LodBlock& b = out[c.lod_block - 1];
+        if (c.lod_merged) b.from2 = c.lod_near2;
+        b.minimum = {std::min(b.minimum.x, c.minimum.x), std::min(b.minimum.y, c.minimum.y), std::min(b.minimum.z, c.minimum.z)};
+        b.maximum = {std::max(b.maximum.x, c.maximum.x), std::max(b.maximum.y, c.maximum.y), std::max(b.maximum.z, c.maximum.z)};
+    }
+    return out;
+}
+void select_lod_blocks(std::span<const LodBlock> blocks, Vec3 eye, std::vector<std::uint8_t>& far) {
+    far.resize(blocks.size());
+    for (std::size_t i = 0; i < blocks.size(); ++i) {
+        const LodBlock& b = blocks[i];
+        const float dx = std::max({b.minimum.x - eye.x, eye.x - b.maximum.x, 0.f}), dy = std::max({b.minimum.y - eye.y, eye.y - b.maximum.y, 0.f}),
+                    dz = std::max({b.minimum.z - eye.z, eye.z - b.maximum.z, 0.f});
+        far[i] = dx * dx + dy * dy + dz * dz >= b.from2;
+    }
 }
 
 namespace {
@@ -228,6 +252,7 @@ void cull_group_range(std::span<const DrawCluster> clusters, std::span<const Clu
         else out.ranges.push_back({c.first, c.count, c.cull_back, 0.f, prepass, full, alpha, plain});
     };
     for (const ClusterGroup& g : groups) {
+        if (o.lod_select && g.lod_block && g.lod_merged != (g.lod_block <= o.lod_far.size() && o.lod_far[g.lod_block - 1] != 0)) continue;
         if (g.residency != ClusterGroup::mixed_residency && hidden(g.residency)) {
             out.residency_hidden += g.count;
             continue;

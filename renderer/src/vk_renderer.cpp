@@ -1761,6 +1761,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // rewritten after the slot's fence) and only the visible blended triangles are sorted.
     std::vector<DrawCluster> map_opaque_clusters, map_blend_clusters;
     std::vector<ClusterGroup> map_opaque_groups, map_blend_groups; // runs of one retail model (group_clusters)
+    std::vector<LodBlock> map_lod_blocks; // HOST: a big custom map's far blocks, and which are far this frame
+    std::vector<std::uint8_t> map_lod_far;
     std::vector<CurtainQuad> map_curtains;   // the district's anti-frustum quads (VisualMapData::curtains)
     // Living-world instances of the board / actor stream (VisualMapData::actor_instances) and, per frame, the index runs left out of
     // the scene pass and of each near cascade tile (hidden instances, instances outside the view / tile).
@@ -12177,6 +12179,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             map_residency = data.residency;
             map_opaque_groups = group_clusters(map_opaque_clusters);
             map_blend_groups = group_clusters(map_blend_clusters);
+            map_lod_blocks = lod_blocks(map_opaque_clusters);
             map_islands = data.island_clusters != 0;
             map_host_islands = data.host_islands;
             map_curtains = data.curtains;
@@ -15264,6 +15267,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             scene_options.front_to_back = (!map_islands || map_host_islands) && frame_cull && !map_residency_on && host_front_to_back;
             scene_options.eye = p.camera_position;
             scene_options.lod_select = map_host_islands; // (a map pack's levels of detail)
+            select_lod_blocks(map_lod_blocks, p.camera_position, map_lod_far);
+            scene_options.lod_far = map_lod_far;
             scene_options.split_prepass = host_performance_mode(); // ==== performance mode ==== the depth pre-pass's ranges
             scene_options.split_alpha = map_alpha_split = alpha_prepass_on && !host_performance_mode(); // ==== performance ==== the alpha pre-pass's
             // ==== squeeze ==== (with the alpha split: a plain material may be alpha-tested)

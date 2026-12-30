@@ -3,6 +3,7 @@
 // a blended material's opacity is its albedo texel's alpha, so a material with an image and its own Alpha (glass) draws a copy
 // of the image with that alpha folded in; a material with no opacity at all is not drawn.
 #include "skate3/assets/custom_map.hpp"
+#include <cmath>
 #include <iostream>
 #include <cstdint>
 #include <stdexcept>
@@ -75,6 +76,45 @@ int main() {
         const SkateTexture& tint = texture(4);
         check(tint.width == 1 && tint.height == 1 && tint.rgba.size() == 4 && tint.rgba[3] == 128, "a plain colour carries its Alpha in its 1 x 1 texture");
         check(map.materials[5].alpha_mode == 2 && map.materials[5].textures[0] == 1, "Alpha 1 with a blended image keeps the image (its own alpha blends)");
+
+        { // ==== the far level ==== three cells of a map pack 32 m apart, and one 500 m away
+            custom_map::File big;
+            for (int i = 0; i < 5; ++i) big.materials.push_back(material("m" + std::to_string(i), -1, i == 4 ? 0.5f : 1.f, i == 3 ? 1u : i == 4 ? 2u : 0u)); // 3 cut-out, 4 glass
+            const auto run = [&](std::uint32_t cell, std::uint32_t m, float x, float from, float to, float width = 1.f) {
+                custom_map::LodIsland l;
+                l.first_triangle = static_cast<std::uint32_t>(big.indices.size() / 3);
+                l.triangle_count = 1;
+                l.cell = cell;
+                l.from_distance = from, l.to_distance = to;
+                l.minimum = {x, 1.f, 1.f}, l.maximum = {x + width, 1.f, 1.f};
+                for (int corner = 0; corner < 3; ++corner) {
+                    custom_map::Vertex v{};
+                    v.position[0] = x + (corner == 1 ? width : 0.f), v.position[1] = v.position[2] = 1.f;
+                    v.material = m;
+                    big.indices.push_back(static_cast<std::uint32_t>(big.vertices.size()));
+                    big.vertices.push_back(v);
+                }
+                big.lods.push_back(l);
+            };
+            run(0, 0, 1.f, 0.f, 48.f), run(0, 0, 1.f, 48.f, INFINITY), run(0, 1, 1.f, 0.f, INFINITY), run(0, 4, 1.f, 0.f, INFINITY);
+            run(1, 0, 33.f, 0.f, INFINITY), run(1, 3, 33.f, 0.f, INFINITY);
+            run(2, 2, 65.f, 0.f, 200.f), run(2, 2, 65.f, 200.f, INFINITY);
+            run(3, 0, 501.f, 0.f, INFINITY);
+            run(4, 0, 2.f, 0.f, INFINITY, 300.f); // a cell wider than a block
+            const std::size_t runs = big.lods.size(), triangles = big.indices.size() / 3;
+            custom_map::merge_far_cells(big);
+            const auto& l = big.lods;
+            check(l.size() == runs + 2 && big.indices.size() / 3 == triangles + 5, "the near cells' last levels are added once more: one run per kind (4 opaque triangles, 1 cut-out)");
+            check(l[0].block == 1 && l[3].block == 1 && l[7].block == 1 && l[8].block == 0 && l[9].block == 0 && !l[0].merged,
+                  "their cells belong to the block; a lone run and a cell wider than a block stay as they are");
+            const auto& far = l[runs];
+            check(far.merged && far.block == 1 && far.first_triangle == triangles && far.triangle_count == 4 && far.from_distance == 200.f && far.to_distance == INFINITY,
+                  "the block's run begins where every cell in it is at its last level (200 m)");
+            check(far.minimum[0] == 1.f && far.maximum[0] == 66.f && far.cell > 4 && l[runs + 1].cell == far.cell, "its box holds them all, its cell is its own");
+            check(big.indices[triangles * 3] == 3 && l[runs + 1].triangle_count == 1 && big.vertices[big.indices[std::size_t{l[runs + 1].first_triangle} * 3]].material == 3,
+                  "it draws the last level's own triangles, the cut-out ones apart");
+            check(custom_map::visual_lods(big).size() == l.size() && custom_map::visual_map(big, "big").geometry.indices.size() == big.indices.size(), "the drawn map holds them too");
+        }
     } catch (const std::exception& e) {
         std::cout << "  FAIL exception: " << e.what() << '\n';
         ++failures;

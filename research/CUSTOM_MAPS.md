@@ -607,6 +607,15 @@ level. MESH holds every level's triangles in runs (cell, level, material); LODS 
   attach_island_clusters gives the clusters lod_near2 / lod_far2 and marks the simplified levels' triangles (lod_hidden). The
   scene cull (lod_select) keeps a cluster while its group's distance is in its band; every other cull (reflections, blended
   ranges) draws level 0 only; the world shadow casters leave the simplified levels out.
+- **The far level** (2026-12-30, custom_map::merge_far_cells): the processor pays per run, not per triangle, and on a big map the far
+  cells are most of the runs (one per 32 m cell and material). When a pack is loaded its cells are gathered in blocks (128 m cubes, by
+  the middle of the cell's box) and the last level of all a block's opaque runs is added once more to the map's triangles, as one run
+  per kind of material (opaque, cut-out, glowing, with surface detail: what one pipeline draws; the material itself is per vertex).
+  From 128 m of the block's box (or where its last level begins, if that is farther) the block's runs are drawn instead of its cells:
+  the same triangles, so the picture does not change. LodIsland::block / merged -> RetailIsland and DrawCluster::lod_block /
+  lod_merged -> render::lod_blocks (each block's box and distance), select_lod_blocks (each frame) and the scene cull. Not in it:
+  blended runs (sorted triangle by triangle), a cell wider than a block (a huge plane would hold the block's box near), a block with
+  nothing to merge. Nothing is written into the pack: maps packed before have it too. `SKATE3_FAR_BLOCKS=0` turns it off (A / B).
 - snow sesh: 267 cells; 387,101 triangles, 69,566 at level 1, 32,416 at level 2; the pack 8.1 -> 8.5 MB, 5 s longer to pack. At the
   spawn (inside the tunnel) 104k -> 97k triangles drawn and the same picture (difference 0.0002); 927 clusters (the runs) instead
   of 4,286 HOST blocks, overdraw unchanged (1.71 per pixel).

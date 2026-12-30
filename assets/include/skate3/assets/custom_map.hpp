@@ -140,6 +140,9 @@ struct LodIsland {
     std::uint32_t first_triangle{}, triangle_count{}, cell{}, level{};
     float from_distance{}, to_distance{}; // (not near / far: Windows' headers define those)
     std::array<float, 3> minimum{}, maximum{};
+    // Not in the file (merge_far_cells): the far block its cell belongs to, one-based (0: none); merged: this run is the block's own.
+    std::uint32_t block{};
+    bool merged = false;
 };
 struct File {
     std::string title, sky, blend, blender_version;
@@ -187,6 +190,11 @@ const Surface& surface(std::string_view name); // unknown names are concrete
 // textures, 56-byte vertices. `name` becomes SkateMap::name. Collision, rails and the spawn are not in it (the viewer builds
 // those from the File).
 SkateMap visual_map(const File&, std::string name);
+// The far level of a big map: far off, every cell still cost the processor one draw per material. The cells are gathered in blocks (cubes of
+// `size` metres) and the last level of all their opaque runs is added once more as one run per block and kind of material, drawn in the
+// cells' place while the eye is `from` metres or more from the block's box (render::LodBlock). The same triangles, so the same picture.
+// Nothing without LODS.
+void merge_far_cells(File&, float size = 128.f, float from = 128.f);
 // The LODS runs in visual_map's triangle order (it leaves out the triangles of a material with no opacity at all: their runs go,
 // the later ones move up).
 std::vector<LodIsland> visual_lods(const File&);

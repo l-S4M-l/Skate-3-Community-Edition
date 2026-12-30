@@ -10,7 +10,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <stdexcept>
+#include <tuple>
 
 namespace skate3::assets::custom_map {
 namespace {
@@ -468,6 +470,77 @@ std::span<const Surface> surfaces() {
 const Surface& surface(std::string_view name) {
     for (const auto& s : surfaces()) if (s.name == name) return s;
     return surfaces().front();
+}
+
+void merge_far_cells(File& file, float size, float from) {
+    if (file.lods.empty()) return;
+    struct Box {
+        std::array<float, 3> lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY};
+        void add(const LodIsland& l) {
+            for (std::size_t a = 0; a < 3; ++a) lo[a] = std::min(lo[a], l.minimum[a]), hi[a] = std::max(hi[a], l.maximum[a]);
+        }
+    };
+    std::vector<Box> cells;
+    for (const auto& l : file.lods) {
+        if (l.cell > file.lods.size()) return; // (cells are numbered in order: a file that is not is drawn as it is)
+        if (l.cell >= cells.size()) cells.resize(l.cell + 1);
+        cells[l.cell].add(l);
+    }
+    // One draw takes one of the renderer's pipelines, so a run holds one kind of material (visual_map gives each kind its program).
+    using Kind = std::tuple<std::uint32_t, std::uint32_t, bool, bool>;
+    const auto material_of = [&](const LodIsland& l) -> const Material& { return file.materials[file.vertices[file.indices[std::size_t{l.first_triangle} * 3]].material]; };
+    const auto kind_of = [](const Material& m) { return Kind{m.alpha_mode, m.flags, m.emissive(), m.normal_texture >= 0 || m.mask_texture >= 0 || m.height_texture >= 0}; };
+    struct Block { std::vector<std::uint32_t> cells; std::map<Kind, std::vector<std::uint32_t>> runs; std::size_t count = 0; float from = 0.f; };
+    std::map<std::array<std::int32_t, 3>, Block> blocks;
+    std::size_t more = 0;
+    for (std::uint32_t i = 0; i < file.lods.size(); ++i) {
+        const auto& l = file.lods[i];
+        const Box& box = cells[l.cell];
+        std::array<std::int32_t, 3> key{};
+        bool fits = l.triangle_count != 0; // a cell of huge triangles stays on its own: it would hold its whole block's box near
+        for (std::size_t a = 0; a < 3; ++a) {
+            fits = fits && box.hi[a] - box.lo[a] <= size;
+            key[a] = fits ? static_cast<std::int32_t>(std::floor((box.lo[a] + box.hi[a]) * 0.5f / size)) : 0;
+        }
+        if (!fits || material_of(l).alpha_mode == 2) continue; // (blended triangles are sorted one by one)
+        Block& b = blocks[key];
+        if (b.cells.empty() || b.cells.back() != l.cell) b.cells.push_back(l.cell);
+        if (!std::isinf(l.to_distance)) continue;
+        b.runs[kind_of(material_of(l))].push_back(i);
+        b.from = std::max({b.from, from, l.from_distance}); // (from there on every cell is at its last level anyway)
+        ++b.count;
+        more += std::size_t{l.triangle_count} * 3;
+    }
+    file.indices.reserve(file.indices.size() + more);
+    std::vector<std::uint32_t> block_of(cells.size());
+    const std::size_t file_runs = file.lods.size();
+    std::uint32_t made = 0;
+    for (const auto& [key, b] : blocks) {
+        if (b.count <= b.runs.size()) continue; // nothing to merge
+        ++made;
+        for (const auto c : b.cells) block_of[c] = made;
+        for (const auto& [kind, runs] : b.runs) {
+            LodIsland far;
+            Box box;
+            far.first_triangle = static_cast<std::uint32_t>(file.indices.size() / 3);
+            far.cell = static_cast<std::uint32_t>(cells.size()) + made;
+            far.level = 3;
+            far.from_distance = b.from;
+            far.to_distance = INFINITY;
+            far.block = made;
+            far.merged = true;
+            for (const auto i : runs) {
+                const LodIsland l = file.lods[i];
+                box.add(l);
+                far.triangle_count += l.triangle_count;
+                for (std::size_t k = 0; k < std::size_t{l.triangle_count} * 3; ++k) file.indices.push_back(file.indices[std::size_t{l.first_triangle} * 3 + k]);
+            }
+            far.minimum = box.lo;
+            far.maximum = box.hi;
+            file.lods.push_back(far);
+        }
+    }
+    for (std::size_t i = 0; i < file_runs; ++i) file.lods[i].block = block_of[file.lods[i].cell];
 }
 
 std::vector<LodIsland> visual_lods(const File& file) {

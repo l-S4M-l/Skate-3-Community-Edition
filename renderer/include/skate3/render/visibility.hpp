@@ -74,6 +74,10 @@ struct DrawCluster {
     // HOST (custom maps' levels of detail): drawn while the squared distance from the eye to its group's box is in [lod_near2,
     // lod_far2) (ClusterCullOptions::lod_select; without it only the full-detail level, lod_near2 0, is drawn). lod_far2 0: always.
     float lod_near2 = 0.f, lod_far2 = 0.f;
+    // HOST (a big custom map's far level, custom_map::merge_far_cells): the LodBlock its cell belongs to, one-based (0: none), and whether
+    // it is that block's own merged run, drawn in the cells' place while the block is far
+    std::uint32_t lod_block = 0;
+    bool lod_merged = false;
     // HOST ==== performance mode ==== one opaque material, not alpha-tested (its fragments are never discarded) and not the sky: it
     // can be drawn into the depth pre-pass (ClusterCullOptions::split_prepass)
     bool depth_prepass = false;
@@ -104,7 +108,14 @@ struct ClusterGroup {
     // The residency set all its clusters share (a retail model is one asset: one set), mixed_residency when they differ.
     static constexpr std::uint16_t mixed_residency = 0xFFFFu;
     std::uint16_t residency = 0;
+    std::uint32_t lod_block = 0; // its clusters' (DrawCluster)
+    bool lod_merged = false;
 };
+// HOST: a block of a custom map's cells with a merged far level: the box of its cells, and the squared distance from which it is far.
+struct LodBlock { Vec3 minimum{INFINITY, INFINITY, INFINITY}, maximum{-INFINITY, -INFINITY, -INFINITY}; float from2 = INFINITY; };
+std::vector<LodBlock> lod_blocks(std::span<const DrawCluster>);
+// Per block, 1 while it is far from `eye` (ClusterCullOptions::lod_far).
+void select_lod_blocks(std::span<const LodBlock>, Vec3 eye, std::vector<std::uint8_t>& far);
 // Also fills each cluster's centre / extent.
 std::vector<ClusterGroup> group_clusters(std::span<DrawCluster>);
 
@@ -217,6 +228,7 @@ struct ClusterCullOptions {
     // HOST (custom maps' levels of detail): each cell drawn at the level its distance from `eye` asks for. Off: the full-detail
     // level only (shadows, reflections).
     bool lod_select = false;
+    std::span<const std::uint8_t> lod_far{}; // with lod_select: this frame's far blocks (select_lod_blocks)
     // HOST ==== performance mode ==== the render distance: with `frustum`, a cluster whose box is farther than this from `eye` is not
     // drawn (the sky, never_cull, and DrawCluster::keep_far always are; a box the eye is inside is at 0). 0: no limit.
     float max_distance = 0.f;
