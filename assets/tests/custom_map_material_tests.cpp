@@ -43,6 +43,10 @@ int main() {
         file.materials.push_back(material("helper", 0, 0.f, 2));       // 3: Alpha 0: never drawn
         file.materials.push_back(material("tint", -1, 0.5f, 2));       // 4: a plain colour at half opacity
         file.materials.push_back(material("smoke", 0, 1.f, 2));        // 5: blended by the image's own alpha only
+        file.materials.push_back(material("baked", 0, 1.f, 0));        // 6: its lightmap is the whole light
+        file.materials.push_back(material("no picture", 0, 1.f, 0));   // 7: asks for that without a lightmap
+        file.materials[6].flags = file.materials[7].flags = 2;
+        file.materials[6].lightmap = file.materials[0].lightmap = 0;
         for (std::uint32_t m = 0; m < 6; ++m)
             for (int corner = 0; corner < 3; ++corner) {
                 custom_map::Vertex v{};
@@ -55,12 +59,14 @@ int main() {
             }
 
         const SkateMap map = custom_map::visual_map(file, "test");
-        check(map.materials.size() == 6 && map.geometry.vertices.size() == 18, "every material and vertex is kept");
+        check(map.materials.size() == 8 && map.geometry.vertices.size() == 18, "every material and vertex is kept");
         check(map.geometry.indices.size() == 15, "the triangle of the material with no opacity is left out (15 of 18 indices)");
         bool helper_drawn = false;
         for (const auto index : map.geometry.indices) helper_drawn |= map.geometry.vertices.at(index).material == 4; // one-based
         check(!helper_drawn, "none of the drawn triangles uses the unseen material");
 
+        check(map.materials[0].host_sun_lit && !map.materials[6].host_sun_lit && map.materials[7].host_sun_lit,
+              "only a lightmap marked as the whole light takes the live sun out");
         const auto texture = [&](std::size_t m) -> const SkateTexture& { return map.textures.at(map.materials.at(m).textures[0] - 1); };
         check(map.materials[0].alpha_mode == 0 && map.materials[0].textures[0] == 1 && map.materials[0].retail.has_value(),
               "an opaque material keeps the image itself and the retail program");

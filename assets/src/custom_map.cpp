@@ -596,7 +596,8 @@ SkateMap visual_map(const File& file, std::string name) {
             map.materials.push_back(std::move(out));
             continue;
         }
-        out.host_sun_lit = true; // no retail lightmap: lit by the world's sun and sky (map.frag host_dynamic)
+        // no retail lightmap: lit by the world's sun and sky (map.frag host_dynamic), unless its own holds the whole light
+        out.host_sun_lit = m.lightmap < 0 || (m.flags & 2u) == 0u;
         // Opaque and cut-out materials draw with the retail worlds' own simple programs (the game's material
         // "environmentsimple.diffuse" / ".alphatest": diffuse x lightmap, the frame's exposure and tone curve, back faces
         // culled), found in the player's db.big by name when the world's materials are set up (viewer/src/retail_world.cpp).

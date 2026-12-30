@@ -38,7 +38,7 @@ struct Material {
     std::array<float, 4> colour{1.f, 1.f, 1.f, 1.f};
     std::uint32_t alpha_mode{};      // 0 opaque, 1 clip, 2 blend
     float cutoff = 0.5f;
-    std::uint32_t flags{};           // 1 = two sided
+    std::uint32_t flags{};           // 1 = two sided, 2 = the lightmap is the whole light (sun and shadows), as in the retail worlds
     std::string surface;             // "concrete", "wood", ... (surface_word)
     // EMIS (Principled BSDF emission): linear colour, Emission Strength, an emission image (-1 none). Strength 0 = not emissive.
     std::array<float, 3> emission{};
