@@ -3188,7 +3188,10 @@ public:
         const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud_))&&!tas_hud;
         if(!loading_outro&&!tas_hud)party_black(party_fade_[0]); // ==== Party Play ==== the challenge effect fade, under the HUD (set_party_fade)
         if(trick_display&&hud&&!hud_off&&!loading_outro&&!trick_display_hidden_){trick_display->update(dt);trick_display->render(pause_vertices,pause_batches);}
-        if(hud_central&&!hud_off&&!loading_outro){hud_central->update(dt);hud_central->render(pause_vertices,pause_batches);} // central challenge messages
+        // ==== online ==== no player names in the Replay Editor (user 2026-12-30): off go the session's player box and, over this game's own
+        // recording, the lines the session said ("X joined"); a loaded demo of a challenge keeps its own
+        const bool editor_names=editor_hud&&hud_leaderboard_&&hud_leaderboard_->showing()&&hud_leaderboard_->data().online&&hud_leaderboard_->data().layout==11;
+        if(hud_central&&!hud_off&&!(editor_names&&!replay_editor_.recorder.holds_loaded())&&!loading_outro){hud_central->update(dt);hud_central->render(pause_vertices,pause_batches);} // central challenge messages
         if(killed_it_&&!hud_off&&!editor_hud&&!loading_outro){killed_it_->update(dt);killed_it_->render(pause_vertices,pause_batches);} // ==== career chain ==== KILLED IT stamp
         if(owned_it_&&!hud_off&&!editor_hud&&!loading_outro){owned_it_->update(dt);owned_it_->render(pause_vertices,pause_batches);} // ==== career story ==== OWNED crest
         if(hud_objective&&!hud_off&&!editor_hud&&!loading_outro){hud_objective->update(dt);hud_objective->render(pause_vertices,pause_batches);} // original bottom-right challenge objective card
@@ -3196,7 +3199,7 @@ public:
         if(hud_timer_&&!hud_off&&!loading_outro){hud_timer_->update(dt);hud_timer_->render(pause_vertices,pause_batches);} // original challenge timer movie
         if(rec_dot_&&rec_time_&&!loading_outro&&!(replay_editor_.screen&&replay_editor_.screen->exporting())){ // ==== demo files v2 ==== the recording marker (over menus too: the recording goes on; not in a Quick Export)
             rec_dot_->update(dt);rec_dot_->render(pause_vertices,pause_batches);rec_time_->update(dt);rec_time_->render(pause_vertices,pause_batches);}
-        if(hud_leaderboard_&&!hud_off&&!loading_outro){hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);} // ==== Party Play ==== leaderboard
+        if(hud_leaderboard_&&!hud_off&&!editor_names&&!loading_outro){hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);} // ==== Party Play ==== leaderboard
         if(contest_leaderboard_&&!hud_off&&!editor_hud&&!loading_outro){contest_leaderboard_->update(dt);contest_leaderboard_->render(pause_vertices,pause_batches);} // ==== career story ==== the standings box
         if(contest_dpo_&&!hud_off&&!editor_hud&&!loading_outro){contest_dpo_->update(dt);contest_dpo_->render(pause_vertices,pause_batches);} // ==== career story ==== the DPO box
         if(hud_abd_&&hud_abd_->showing()&&!hud_off&&!editor_hud&&!loading_outro){hud_abd_->update(dt);hud_abd_->render(pause_vertices,pause_batches);} // ==== Party Play ==== S.K.A.T.E. column

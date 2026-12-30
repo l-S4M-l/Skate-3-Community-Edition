@@ -26373,7 +26373,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                          <<" hips steps turned back, step "<<online_m.least<<" to "<<online_m.most<<" m, shown "<<view.playout_delay<<" ticks behind its newest frame\n";
                                 online_m.frames=online_m.stalled=online_m.back=online_m.hips_back=0;online_m.least=1e9f;online_m.most=0.f;}
                         }
-                        if(online_font&&park_editor::label_font_scale){
+                        if(online_font&&park_editor::label_font_scale&&!(menu&&menu->replay_active())){ // (user 2026-12-30: no player names in the Replay Editor)
                             const std::size_t first=online_labels.size();
                             park_editor::append_label(online_labels,*online_font,*park_editor::label_font_scale,{puppet.hips[12],puppet.hips[13]+1.3f,puppet.hips[14]},{online_eye.x,online_eye.y,online_eye.z},view.name);
                             int online_team=online_host&&online_host->team_challenge()&&view.round_index>=0?online_host->player_team(view.round_index):-1; // ==== team mode ====

@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NO PLAYER NAMES IN THE REPLAY EDITOR (2026-12-30, branch `replay-editor-names` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`, session "Online";
+  user: "when in replay editor hide all player names please too, and then renable when you exit"; not merged)
+- In an online free skate, the only place the editor opens online: while it is open, no names over the other players, no player box and no "X joined" lines, whatever its
+  HUD row says. All back as it closes. A round's scoreboard in a loaded demo stays (the HUD row turns that off). research/REPLAY_EDITOR.md section 8.
+- NOT checked yet: the build, the tests and the pictures are waiting for their turn (calm mode).
+
 RAY-TRACED REFLECTIONS FOLLOW THE SURFACE (2026-12-30, branch `ray-reflection-bumps` on CE main a2281e36, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session "performance bugs";
   user: "issues lighting reflections are innacurate too shiny, its like it doesnt take the normal into account so its just like a perfect mirror, it looks super unrealistic";
   merged into CE main 2026-12-30, "looks good merge it")
