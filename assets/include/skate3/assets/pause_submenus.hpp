@@ -103,7 +103,7 @@ private:
 class PlayerListScreen final : public RetailScreen {
 public:
     explicit PlayerListScreen(std::shared_ptr<const AptMovieContext>);
-    struct Player { std::string name; std::uint64_t id = 0; bool afk = false; bool operator==(const Player&) const = default; };
+    struct Player { std::string name; std::uint64_t id = 0; std::string mark; bool operator==(const Player&) const = default; }; // mark: " (AFK)" after the name
     std::function<std::vector<Player>()> players; // the session's other players, by slot
     std::function<bool()> is_host;                // this game hosts the session
     // ==== online ==== HOST: Spectate (the Skate 2 Rust port's Player List > Spectate; code 20, "#Spectate"), listed for a player this
@@ -114,9 +114,10 @@ public:
     // list's last one for everyone, one in a player's sub-menu for that player) with the menu left open. Unset: no such rows.
     std::function<bool(std::uint64_t)> custom_textures;
     std::function<void(std::uint64_t, bool)> set_custom_textures;
-    // ==== AFK ==== HOST (user 2026-12-27: "a way to set yourself to afk"): a row of this player's own under the others, as the host words
-    // it when the list opens (none: ""). A on it is action 23.
-    std::function<std::string()> own_row;
+    // ==== AFK ==== HOST (user 2026-12-27: "a way to set yourself to afk"): this player's own rows under the others, as the host words them
+    // when the list opens, and A's action code on each (23 AFK, ==== spectator ==== 24).
+    struct OwnRow { int code = 0; std::string text; bool operator==(const OwnRow&) const = default; };
+    std::function<std::vector<OwnRow>()> own_rows;
     // What the player chose to do to someone (TU3's action codes: 5 Kick, 9 Make Host; HOST: 20 Spectate, 21 Spawn on Player, listed with Spectate). The host takes it and closes the menu.
     struct Action { int code = 0; std::uint64_t id = 0; std::string name; };
     std::optional<Action> take_action() { return std::exchange(action_, std::nullopt); }
@@ -134,7 +135,7 @@ private:
     std::string textures_text() const;
     void switch_textures();
     std::vector<Player> rows_;
-    std::string own_; // own_row's text as listed
+    std::vector<OwnRow> own_; // own_rows as listed
     std::vector<int> actions_;
     int level_ = 0, selected_ = 0;
     bool textures_chosen_ = false; // A on that row: switched once the movie's frame is over (update)

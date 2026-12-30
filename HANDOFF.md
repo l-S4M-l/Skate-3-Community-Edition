@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SPECTATORS IN ANY ONLINE LOBBY, THE PLAYER BOX ON THE ONLINE CHALLENGE MAP (2026-12-30, branch `online-spectator` on CE main 381b03a4, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
+  session "Online"; user: "add the ability online, to set yourself as spectator like you can with tournys so you can do like 1v1 tourneys if that makes sense", "make online map
+  when online still show leaderboard thing"; merged into CE main 2026-12-30)
+- Player List > Be a Spectator / Back to Playing: challenges start without them and they watch the others with a tournament commentator's camera (LB / RB, Y free camera, X). An AFK
+  player with one bit more in the frames' flags, so no server change; older builds show "(AFK)". A host can be one and still starts the challenges.
+- The view goes to whoever's turn begins, a tournament commentator's too. No message says whose turn it is: it is read from how often each player's pose comes.
+- The box with the session's players stays up on the Online Challenge Map, 80 units further right than in play: at its own place it hid six Industrial places.
+- All of it, with the reasons: research/ONLINE.md "Spectators", and the lobby panel's bullet above it.
+- Checked: two hidden games and a console player on a local server through a whole 1-Up, 0 validation messages: the view on whoever's turn it was from the first of the six to
+  the last, LB / RB, free camera, Back to Playing in the middle, "HostTest won the challenge." and the own skater back at the end; the map's pages with three players in
+  the box, clear of every icon. Console lobbies of three to five: the host as spectator, one who joins late, one who leaves, a Death Race, team Domination, Spot Battles
+  (on the right player in every line). A 2026-12-28 build as the host starts without them.
+- Tests: all 27 that go online or include a changed file; new cases in `online_play_pose`, `tournament_screen_units`, `retail_stats_tu3`. Scripts for three online players: the CE main session's shared notes, `online-spectator-test\`.
+- NOT checked: a controller, the official server, a commentator's view in a real tournament, the box on the map with Skate 2's HUD style, a full build and test run.
+
 PB DEMOS GO ON A SECOND LONGER (2026-12-30, branch `pb-demo-tail` on CE main 381b03a4, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi";
   user: "if they land at the exact tick the run ends you dont see the final score ... if its got the 2s record 3s")
 - Auto Save PB Demos: 3 s after the run instead of 2 for 1-Ups, challenge packs and Skate 2 spots; 1 s instead of none for every other spot, whose run already
