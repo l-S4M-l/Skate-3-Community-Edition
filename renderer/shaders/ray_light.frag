@@ -33,10 +33,6 @@ vec3 place_at(ivec2 px) {
     const bool outside = any(lessThan(px, ivec2(0))) || any(greaterThanEqual(px, ivec2(pc.size.xy)));
     return place_of(px, outside ? 1e-7 : max(texelFetch(scene_depth, px, 0).r, 1e-7), distance);
 }
-void frame_of(vec3 n, out vec3 t, out vec3 b) {
-    t = normalize(cross(abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), n));
-    b = cross(n, t);
-}
 vec2 disc(float k, float n) { // the k-th of n points spread evenly over a disc
     const float r = sqrt((k + 0.5) / n), a = k * 2.3999632;
     return r * vec2(cos(a), sin(a));
@@ -55,8 +51,7 @@ void main() {
     vec3 n = normalize(cross(dot(down, down) < dot(up, up) ? down : up, dot(right, right) < dot(left, left) ? right : left));
     if (dot(n, p) > 0.0) n = -n;
     const vec3 at = pc.camera.xyz + p + n * (0.004 + 0.0012 * distance);
-    const int order[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-    const float turn = float(order[(px.y & 3) * 4 + (px.x & 3)]); // 0 .. 15, each once in a block
+    const float turn = ray_turn(px);
     const float lod = clamp(log2(distance * 0.12), 0.0, 4.0);
     vec3 t, b;
     const int rays = max(int(pc.what.z), 1);

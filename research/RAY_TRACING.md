@@ -81,9 +81,9 @@ User, 2026-12-29: "make sure the things that are designed to be emissive like th
 
 User, 2026-12-29: "also make it work with the weather effects". All from the frame block's `host_weather_*`; nothing of it is in a dry frame's shader.
 
-- **Wet ground and puddles**: the screen trace goes first (it has the skater, the fairy lights, the snow in it), the rays' picture takes the probe's and the clouds' place where the trace
-  finds nothing. It is moved with the rain's rings and softened on ground that is only damp. With Reflections on a puddle is nearer to water's own Fresnel share (0.08 + 0.72 F, for
-  0.32 .. 0.85 without; user: "the reflections are too strong").
+- **Wet ground and puddles** (reworked 2026-12-30, section 7): with Reflections on, the rays alone, over the probe's and the clouds' light. No screen trace: that is the last picture as one
+  sharp mirror. (So the fairy lights and falling snow, which no ray meets, are not in a puddle then.) Damp ground keeps six tenths of its bumps and spreads over 12 x 12 pixels; in standing
+  water the ray goes off the rain's rings and small waves. Strength: damp 0.05 + 0.4 F, a puddle 0.08 + 0.75 F (0.32 .. 0.85 without rays; user: "the reflections are too strong").
 - **What a ray hits** is wet or under snow as the picture has it (`ray_weathered`, by the weather's own map of what stands over a place), and veiled by the fog and the haze (`veiled`).
 - **Clouds**: the sun and the sky's light as `host_weather_overcast` has them; the sun's shadow up to six times softer.
 - **Lying snow** takes the live light with the rays in it; on the lightmap's light, the occlusion. Nobody is in the depth pre-pass then, so characters keep the ordinary light.
@@ -116,3 +116,22 @@ User, 2026-12-29, in a San Vanelona tunnel at night with Path Tracing: "yo this 
   | High | 2 | 4 | 4 x 3 | 4 | 3 (finer) |
 
   Test aid: `SKATE3_RAY_QUALITY=0..2`.
+
+## 7. Reflections follow the surface
+
+User, 2026-12-30: "issues lighting reflections are innacurate too shiny, its like it doesnt take the normal into account so its just like a perfect mirror, it looks super unrealistic".
+Branch `ray-reflection-bumps`.
+
+- **Causes.** `ray_mirror.frag` sent one ray off the triangle's flat normal: no normal map, no gloss map, the same sharp picture on tiles, brushed metal and glass. Skate 3's and Skate 2's
+  programs reflect as strongly square on as at a glancing angle (RECOVERED; only Skate 1's have a `fresnel_exponent`): over a small blurred cube nobody sees it, a sharp picture makes a chrome
+  plate of every window. On wet ground the screen trace went first, one sharp mirror again, and grass was wet ground like any other.
+- **The bumps** (RECOVERED, `surface_of`): N' = normalize(T x + B y + N z) with (x, y) = 2 (normal.xy + detail.xy) - 2, z = 2 normal.z - 1, T = cross(B, N) w. No detail map in Skate 1's and
+  the `_simple` programs.
+- **The grain**: the power of the sun's highlight on that surface, 290 x the gloss map's green + 10 (Skate 2 keeps half of it there), one number a material in Skate 1 (bank word 62), as facets
+  that lean sqrt(2 / (2 + power)). The sixteen pixels of a 4 x 4 block each take another of them, the world pass takes the block's mean (`s3_ray_block`): the same picture every frame.
+- **Strength** (HOST): 0.4 of the game's own square on, all of it at a glancing angle (Schlick's fifth power). Not on Skate 1's programs. What meets the sky leaves the game's own reflection.
+- **Street lamps on wet ground** (`lamps_in`, HOST): sixteen rays would meet a lamp by chance, and a wet street at night without their glints looks dry. Their light off the grain toward the
+  eye (Beckmann), a shadow ray each where it is worth one, at a fiftieth and never above white: at its true strength every glint stood in a white pool. On dry ground, as in the game, none.
+- **Grass and earth** (`visual_material_flags::soft_ground`, by the diffuse map's name): darker when wet, no puddles, no mirror. With and without rays.
+- **Foliage Season**: what a ray meets has the season's leaves, without the snow on them. `host_outdoors.glsl` holds them and the puddle field for map.frag and the rays.
+- Not done: a pane of glass has no normal map in the game and stays flat; the skater's and the board's own shiny parts keep the live cube.
