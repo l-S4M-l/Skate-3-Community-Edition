@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE LEADERBOARDS SHOW THE SITE'S CATEGORIES ON EACH PHYSICS (2026-12-29, branch `records-site-boards` on CE main 1423eced, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
+  session "Online"; the user, asked "Make the in-game Leaderboards show the same categories as the site?": "Match the site"; merged into CE main 2026-12-30)
+- The site changed on 2026-12-29: Skate 3 Normal and Hardcore have Overall only, on every map; a Skate 1 or 2 map's Old School is on Skate 2's physics only, its other
+  categories on Easy only. The game showed the others there as empty tabs, and Old School where it has no runs instead of where it has them.
+- `RecordsPage::categories` (viewer/examples/records_page.hpp) is that rule now, written out: `/api/game` does not say on which physics a board is, `/api/maps?game=&physics=` does.
+  When the site changes it again, the game needs it again. docs/rendering/PAUSE_MENU.md.
+- Checked: test `records_page_units`; the page's own code over the site's lists of the day, 320 spots on five physics: the same boards in the same order as `/api/maps`;
+  one hidden game, pictures: Megapark's eight boards on Easy, Overall alone on Normal and Hardcore, Rock Blocks' two on Normal, Getting Technical's Old School and its run on Skate 2's physics; 0 validation messages.
+- NOT checked: a full build and test run (built: that test and the game), a controller.
+
 PLAYTEST 825969 (2026-12-29, CE main 44a25bd1; user: "if everything weve done today is in main, including upstream, ... build the playtest, do it fast").
   Replaces 951463, which is release V.0.5.4.
 - Everything merged after 951463: the entries between this one and PLAYTEST 951463. Notes since V.0.5.4: build-dist\discord-825969.md.

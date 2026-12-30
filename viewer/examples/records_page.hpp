@@ -469,12 +469,19 @@ private:
         for (const int i : categories()) if (spot()->boards[static_cast<std::size_t>(i)].category == category) category_ = i;
     }
     const RecordBoard* board() const { return spot() ? &spot()->boards[static_cast<std::size_t>(category_)] : nullptr; }
-    std::vector<int> categories() const { // the open spot's boards; the site has a Skate 1 / 2 spot's on those games' physics as Overall only
+    // The open spot's boards on the chosen physics, as the site has them (2026-12-29): Overall on every physics; the others not on Normal and
+    // Hardcore, and a Skate 1 / 2 spot's on Easy only, but for Old School: Skate 2's only. A spot without an Overall (Rock Blocks) has all on all.
+    // shortcut: the site's rule written out here, ask its /api/maps?game=&physics= when it changes again
+    std::vector<int> categories() const {
         std::vector<int> out;
-        const std::string_view id = game();
-        const bool all = (id != "skate-1" && id != "skate-2") || physics_list_.empty() || physics_list_[static_cast<std::size_t>(physics_)].starts_with("skate-3");
-        if (spot()) for (std::size_t i = 0; i < spot()->boards.size(); ++i)
-            if (all || spot()->boards[i].category == "Overall") out.push_back(static_cast<int>(i));
+        if (!spot()) return out;
+        const auto& boards = spot()->boards;
+        const std::string_view id = game(), physics = physics_list_.empty() ? std::string_view("skate-3") : std::string_view(physics_list_[static_cast<std::size_t>(physics_)]);
+        const bool old_game = id == "skate-1" || id == "skate-2", no_overall = boards.front().category != "Overall"; // (the site lists it first)
+        for (std::size_t i = 0; i < boards.size(); ++i) {
+            const auto& c = boards[i].category;
+            if (no_overall || c == "Overall" || (old_game ? physics == (c == "Old School" ? "skate-2" : "skate-3") : !physics.starts_with("skate-3-"))) out.push_back(static_cast<int>(i));
+        }
         return out;
     }
     const std::vector<RecordRun>* runs(const RecordSpot& s, int category) const {
