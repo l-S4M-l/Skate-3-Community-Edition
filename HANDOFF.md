@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 THE LEADERBOARDS SHOW THE SITE'S CATEGORIES ON EACH PHYSICS (2026-12-29, branch `records-site-boards` on CE main 1423eced, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
-  session "Online"; the user, asked "Make the in-game Leaderboards show the same categories as the site?": "Match the site"; NOT merged)
+  session "Online"; the user, asked "Make the in-game Leaderboards show the same categories as the site?": "Match the site"; merged into CE main 2026-12-30)
 - The site changed on 2026-12-29: Skate 3 Normal and Hardcore have Overall only, on every map; a Skate 1 or 2 map's Old School is on Skate 2's physics only, its other
   categories on Easy only. The game showed the others there as empty tabs, and Old School where it has no runs instead of where it has them.
 - `RecordsPage::categories` (viewer/examples/records_page.hpp) is that rule now, written out: `/api/game` does not say on which physics a board is, `/api/maps?game=&physics=` does.
