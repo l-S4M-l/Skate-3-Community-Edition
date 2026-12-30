@@ -34,7 +34,7 @@ SPECTATORS IN ANY ONLINE LOBBY, THE PLAYER BOX ON THE ONLINE CHALLENGE MAP (2026
   the last, LB / RB, free camera, Back to Playing in the middle, "HostTest won the challenge." and the own skater back at the end; the map's pages with three players in
   the box, clear of every icon. Console lobbies of three to five: the host as spectator, one who joins late, one who leaves, a Death Race, team Domination, Spot Battles
   (on the right player in every line). A 2026-12-28 build as the host starts without them.
-- Tests with new cases: `online_play_pose`, `tournament_screen_units`, `retail_stats_tu3`. Test scripts for three online players: the CE main session's shared notes, `online-spectator-test\`.
+- Tests: all 27 that go online or include a changed file; new cases in `online_play_pose`, `tournament_screen_units`, `retail_stats_tu3`. Scripts for three online players: the CE main session's shared notes, `online-spectator-test\`.
 - NOT checked: a controller, the official server, a commentator's view in a real tournament, the box on the map with Skate 2's HUD style, a full build and test run.
 
 THE LEADERBOARDS SHOW THE SITE'S CATEGORIES ON EACH PHYSICS (2026-12-29, branch `records-site-boards` on CE main 1423eced, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
