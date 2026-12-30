@@ -207,6 +207,7 @@ public:
 };
 
 class AptPlayer;
+class ListGlide; // list_glide.hpp
 
 // A placed character: sprite/animation timelines keep their own playhead, as in Flash.
 class AptInstance {
@@ -346,6 +347,7 @@ private:
     std::uint32_t frame_{};
     bool playing_ = true;
     std::map<std::int32_t, std::unique_ptr<AptInstance>> children_;
+    mutable std::shared_ptr<ListGlide> glide_; // ==== smooth scroll ==== a list's rows, a scroll bar's thumb
     std::u16string text_;
     std::optional<std::string> field_string_; // set_field_text, strict host: the string the field was given (what `text` reads back)
     std::optional<std::u16string> legacy_read_; // set_field_text, other hosts: what `text` reads back when it is not the drawn text
@@ -367,7 +369,9 @@ class AptScript;
 // notes where each named instance drew (it and everything under it): the movie, the instance's dotted path from the root, its frame
 // and its box (clip space x0, y0, x1, y1), and the texture slot of its first visible triangle (a button picture's: the prompts).
 // Turning it on clears the list; the host hit-tests the cursor against it.
-struct AptDrawn { std::string movie, path; std::uint32_t frame = 0; std::array<float, 4> box{}; std::uint32_t texture = 0; };
+// scrollbar: on the track and the thumb of a scroll bar (controls/scrollbar.apt: mBacker, mBar), the bar's own script object; its
+// numRowsTotal, numRowsVisible and visibleRowTop are the list's.
+struct AptDrawn { std::string movie, path; std::uint32_t frame = 0; std::array<float, 4> box{}; std::uint32_t texture = 0; std::shared_ptr<AptObject> scrollbar{}; };
 void apt_record_drawn(bool on);
 const std::vector<AptDrawn>& apt_drawn();
 void apt_move_drawn(std::size_t first, float scale, float move_x, float move_y); // the boxes from `first` on: box * scale + move
@@ -431,6 +435,9 @@ private:
     enum class PaletteLayer { authored, glow_effect, accent, theme };
     void emit(const AptInstance&, const AptMatrix&, const AptColourTransform&,
               std::vector<render::UiVertex>&, std::vector<render::UiBatch>&, const AptHudPalette&, PaletteLayer) const;
+    // ==== smooth scroll ==== a clip whose children `row`<n> are the window of a list: the row of the list at its top
+    struct ScrollList { std::string_view row; float top = 0.f; std::size_t list = 0; };
+    std::optional<ScrollList> scroll_list(const AptInstance&) const;
 
     std::shared_ptr<const AptMovieContext> movie_;
     AptHost* host_{};
