@@ -2,14 +2,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import ctypes
 import html
 import logging
+from ctypes import wintypes
 
 from packaging.version import Version
 from PyQt5.QtCore import QByteArray, QDir, QEasingCurve, QEvent, QFileSystemWatcher, QObject, QPropertyAnimation, QRunnable, QSize, QThreadPool, QTimer, Qt, QUrl, pyqtSignal
-from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QImageReader, QMouseEvent, QPixmap, QResizeEvent
+from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QImageReader, QPixmap, QResizeEvent
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView,
-                             QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollBar, QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
 from backend import cosmetics, hotkeys
 from backend.cosmetics import COSMETICS_TYPE
@@ -91,7 +93,7 @@ class MainWindow(QMainWindow):
     game_exited = pyqtSignal(int)
     discord_join = pyqtSignal(str)  # ==== discord invites ==== a friend's invite accepted in Discord (from its thread): the game's join secret
     install_progress = pyqtSignal(str, int)  # what the import is doing, percent (from the import's thread)
-    EDGE = 7
+    EDGE, CORNER = 7, 16  # the window's border: how far in it can be grabbed, and how far along an edge its corners reach
     MODS_PAGE, SETTINGS_PAGE, CONTROLLERS_PAGE = 1, 3, 4  # main.ui's pages: home, mods, profiles, settings, controllers
 
     def __init__(self, services: Services):
@@ -240,16 +242,26 @@ class MainWindow(QMainWindow):
         self.ui.rootLayout.setContentsMargins(edge, edge, edge, edge)
         self.titlebar.maximise.update()
 
-    def begin_edge_resize(self, global_pos) -> bool:
-        """A press within EDGE of the window's border (on the window or on the title strip / sidebar over it) resizes it."""
-        if self.isMaximized() or not hasattr(self.windowHandle(), "startSystemResize"):
-            return False
-        pos = self.mapFromGlobal(global_pos); x, y, w, h = pos.x(), pos.y(), self.width(), self.height(); edges = Qt.Edges()
-        if x <= self.EDGE: edges |= Qt.LeftEdge
-        elif x >= w - self.EDGE: edges |= Qt.RightEdge
-        if y <= self.EDGE: edges |= Qt.TopEdge
-        elif y >= h - self.EDGE: edges |= Qt.BottomEdge
-        return bool(edges) and bool(self.windowHandle().startSystemResize(edges))
+    # ==== resize ==== (user, 2026-12-30: "allow the launcher to be resized") the window draws its own frame, so Windows asks it
+    # where the border is; told so, Windows shows the arrows and resizes it from any edge or corner, whatever lies under the mouse
+    def nativeEvent(self, event_type, message):  # noqa: N802 (Qt)
+        if event_type == b"windows_generic_MSG":
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == 0x0084 and not (self.isMaximized() or self.isFullScreen()):  # WM_NCHITTEST
+                r = wintypes.RECT(); ctypes.windll.user32.GetWindowRect(wintypes.HWND(msg.hWnd), ctypes.byref(r))
+                x, y = (ctypes.c_short(msg.lParam >> n & 0xFFFF).value - at for n, at in ((0, r.left), (16, r.top)))  # (signed: a screen left of the main one)
+                ratio = self.devicePixelRatioF(); hit = self._border_at(x, y, r.right - r.left, r.bottom - r.top, ratio)
+                # (Home's scroll bar in a very short window lies on the border: it keeps the mouse)
+                if hit and not isinstance(self.childAt(int(x / ratio), int(y / ratio)), QScrollBar): return True, hit
+        return False, 0
+
+    def _border_at(self, x: int, y: int, width: int, height: int, ratio: float = 1.0) -> int:
+        """Windows' name for the border at a point of the window (HTLEFT 10 to HTBOTTOMRIGHT 17), 0 inside it; all in screen pixels."""
+        def side(at: int, size: int, reach: int) -> int: return 1 if at < reach * ratio else 2 if at >= size - reach * ratio else 0
+        row, column = side(y, height, self.EDGE), side(x, width, self.EDGE)
+        if row: column = side(x, width, self.CORNER)
+        elif column: row = side(y, height, self.CORNER)
+        return 9 + 3 * row + column if row or column else 0
 
     def _sidebar_drag(self, event: QEvent) -> bool:
         """The sidebar's empty space and logo move the window like the title strip (the strip is only above the page now)."""
@@ -257,8 +269,6 @@ class MainWindow(QMainWindow):
             self.titlebar.toggle_maximise(); return True
         if event.type() != QEvent.MouseButtonPress or event.button() != Qt.LeftButton:
             return False
-        if self.begin_edge_resize(event.globalPos()):
-            return True
         handle = self.windowHandle()
         return bool(handle is not None and hasattr(handle, "startSystemMove") and handle.startSystemMove())
 
@@ -1291,9 +1301,3 @@ class MainWindow(QMainWindow):
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.WindowStateChange: QTimer.singleShot(0, self._update_window_shape)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.LeftButton and self.begin_edge_resize(event.globalPos()):
-            return
-        super().mousePressEvent(event)
-

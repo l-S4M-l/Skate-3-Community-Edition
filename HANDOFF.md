@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE LAUNCHER CAN BE RESIZED FROM ANY EDGE OR CORNER (2026-12-30, branch `launcher-resize` on CE main bc3e7854, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "allow the launcher to be resized btw"; merged into CE main 2026-12-30, "Merge it"; not pushed)
+- The window draws its own frame. It could be resized before, but no arrow ever showed, and a press only counted where it reached the window itself (not over a list or button).
+  Now it answers Windows' question where the border is (`MainWindow.nativeEvent`, `_border_at`: 7 px in, corners 16 px along), so Windows shows the arrows and does the
+  resizing. `begin_edge_resize` is gone. Smallest size 960x620 as before; the size is kept for the next start as before.
+- Home's scroll bar in a very short window lies on that border: there the bar keeps the mouse.
+- Not done: Windows' own snapping (Win + arrows, dragging to a screen's edge) still does nothing; it needs a window with a Windows frame.
+- Checked: on a private desktop, never on the user's screen (session notes, launcher-resize\drag.py): every edge, corner and arrow on all 11 pages, real drags out and
+  back in to the smallest size, maximised, a window on a screen left of the main one; pictures of all pages at 960x620 and 1900x1200. Launcher tests: all pass, except
+  the crash below.
+- NOT checked: with a real mouse; at 125 % and more display scaling (only the numbers).
+- FOUND, not fixed, on main too: the launcher crashes when config.ini changes just as its settings panel is closed (game_settings_panel.py, `watcher.fileChanged.connect(lambda ...)`:
+  the lambda is called after Python cleared it). It made two of about 15 test runs die here (0xC0000005); launcher-resize\stale2.py forces it on main 3 of 3 times.
+
 BLENDER ADD-ONS WITHOUT THIS PC'S PATHS (2026-12-30, on CE main bc3e7854; user: "Clean both")
 - The skater files inside both add-ons' zips (`data/skater.blend`, `data/skaters.blend`) held the folders they were made in, user folder included. New
   `tools/blender/drop_paths.py`, run by `build_cosmetic_kit.ps1`, cuts every path under a user's folder to its file name and fails if one is left.
