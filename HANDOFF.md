@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+BLENDER ADD-ONS WITHOUT THIS PC'S PATHS (2026-12-30, on CE main bc3e7854; user: "Clean both")
+- The skater files inside both add-ons' zips (`data/skater.blend`, `data/skaters.blend`) held the folders they were made in, user folder included. New
+  `tools/blender/drop_paths.py`, run by `build_cosmetic_kit.ps1`, cuts every path under a user's folder to its file name and fails if one is left.
+- Remade: `build-dist\blender plugins\` (both), `build-dist\skate3_map_tools.zip`, `.TESTING BUILDS\skate3_map_tools.zip`; the main checkout's
+  `tools/blender/skate3_map_tools/data/skater.blend`, which the next playtest packs. The cosmetics zip there was from 2026-12-08: now main's code.
+- Checked: pictures and meshes the same as before; from the zips, map add-on 20 of 20 and cosmetics add-on 85 of 85 in Blender 4.2 and 5.2.
+- NOT checked: build_cosmetic_kit.ps1 from start to end (only the new step).
+
 HD TEXTURES FOR SKATE IT'S 14 MAPS (2026-12-30, branch `hd-textures-skate-it` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-hd-skate-it`;
   user: "Start"; merged into CE main 2026-12-30, "Merge it"; not pushed)
 - `Skate It HD textures.sce`, 283 MB, in build-dist\Distributable mods\other: 1,015 colour textures of the maps at 4x, opened by the player's own Skate It files alone. It
