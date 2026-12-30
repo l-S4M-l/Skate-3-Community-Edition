@@ -470,6 +470,12 @@ The same rule works in every later push. PROVEN by switching it (s12-refs, 2026-
 7.352; the ordinary push gives 2.178, 3.118, 4.068, ours 2.182, 3.118, 4.071. Only a goofy skater's first push with X still differs, 2.045 here against 2.094 to 2.119; the saved runs point to
 the same rule, INFERRED. "Which foot pushes" in `PHYSICS_THREE_GAMES_MEASURED.md` has the table.
 
+**With Skate 2's own clips** (2026-12-29, exe `a4b810fe8a3b`, every push clip's time printed in both programs) the pushes differ by the same two things, and by nothing else that shows:
+- The rule above. A regular skater's mongo pushes run through the same clip times to the last digit up to the end of the third `*_MONGO_*_INTO`; then the contact clip starts at 14/1024 s here and at 16/1024 in the port,
+  which keeps the rest. So his foot pushes for five ticks instead of four: 8.26 m/s here, 7.96 there.
+- A clip's time goes in steps of 1/1024 s, in both. Goofy with X, both rolled in alike: all clips agree to one step, and in the tick of the last push the contact clip moves 6.4 steps here and 7.4 there: 3.45 m/s
+  against 3.64. Which way a step falls hangs on the last digits of the mix; the port's own runs scatter from 3.45 to 3.64. Chance, nothing to change.
+
 ### The quarter pipe: the skater leaned in late (rows 49 and 58)
 
 He never leaves the ground: he turns round at 1.4 to 1.5 m on a wall of 3.2 m, so the lip, the pop, the leg spring and the body in the air play no part. The rolled ride

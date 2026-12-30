@@ -26,8 +26,9 @@ SKATE 2 SET: ON / OFF NO LONGER SPINS HIM, HIS TOES, THE OBJECTS' OWN NUMBERS, J
 - The clip: Y in the air out of a one-hand frontside grab. He stayed on the board while the clip turned him and went once round (372 degrees in our ride of it), Skate 3's rule. The next entry found the same two causes at the
   same time; its code is the one that stays (`leaves_in_air`, no turn in KnownAir, `publish_skate2_air`), mine is dropped. How such a ride compares with the Rust port: `research/SKATE2_PHYSICS.md`, section 7, step 4.
 - His toes: the height his legs start from in the air on foot, and the foot a walk starts from, were taken with the offset of the part after the toe (`physical_toe_positions` in `foot_ik.hpp`). TU3's code and the Rust port of
-  Skate 2 take the toe's own. Right on the Skate 2 set now; CE's Skate 3 has the same slip, 26 mm: a follow-up there, not touched (section 4, 11). INFERRED: it is what the next entry's `off-roll` shows (left foot 23 to 50 mm low).
-  On the joined code his toes, feet and hips are on the port's height to the millimetre when he gets off rolling, both stances, but for about ten ticks after he steps down goofy (20 mm at most).
+  Skate 2 take the toe's own. Right on the Skate 2 set now; CE's Skate 3 has the same slip, 26 mm: a follow-up there, not touched (section 4, 11).
+  When he gets off rolling, his toes, feet and hips are on the port's height to the millimetre, both stances, but for about ten ticks after he steps down goofy (20 mm at most). The same ride on a build without the toe's change is
+  just as exact, so the toe is NOT what the next entry's `off-roll` shows (left foot 23 to 50 mm low). It does not show in our two rolling get-offs; which ride has it is not known here.
 - Movable objects on the Skate 2 set weigh, grip, bounce and turn as in Skate 2 where that game has them (122 of 230, 34 with other numbers; a bin 5 kg instead of 20), read from the player's own copy, and keep every contact
   with the ground (`numbers_of` and `thins_ground_contacts` in `viewer/examples/dmo_physics.hpp`; step 6a of section 7).
 - For the weights that the next entry is measuring: rows 56 and 57 have them for riding, for a fall and for the respawn, printed by the Rust port from its own copy each tick: 192.1 kg riding and in the fall, 180.8 and 169.4
@@ -37,9 +38,11 @@ SKATE 2 SET: ON / OFF NO LONGER SPINS HIM, HIS TOES, THE OBJECTS' OWN NUMBERS, J
 - Ridden on the joined code (hidden, 2026-12-29, 22:45): the stock gate 21 of 21 against the build of CE main 9c832fff, so Skate 3 is unchanged to the bit. Six on / offs beside the Rust port (both stances, either hand, Y again
   after 20 or 34 ticks): the same states on every tick, he turns 164 degrees here and 166 there; the ride that went round 372 degrees turns 114 now, 113 there. When both roll in alike, hips and board stay within 35 mm of
   the port's from the pop to the landing. The user's test build (863349) with the user's own skater: 113 degrees at most, back on the board and rolling; side steps, launch and grind camera work in it too.
-- The Gesture Set row works in the running menu (hidden run, pictures): it steps Skate 3 / Skate 2, the four rows above change with it, and the picks are there when the page is opened again.
+- The Gesture Set row works in the running menu (hidden run, pictures): it steps Skate 3 / Skate 2, the four rows above change with it, he plays each of Skate 2's gestures as you step through them, and the picks are
+  saved with the skater (`gesture_set`, `skate2_gestures` in his record) and there when the page is opened again.
 - Skate 2's own clips brought more than looks: the fastest tick upwards of a pop or a flip, 1 to 4 % off the port's before, is the port's to 0.05 % now, in the turned landings too. A pass over all rides of `measure.py` is under way.
-- NOT checked on the joined code yet, the PC is in use: an on / off without a grab (right before the join, both stances), the objects' numbers, the launch beside the port, falls, the first walk, a street object over a
+- An on / off without a grab, with the left stick, and with the other hand: five more rides, both stances, the port's states on every tick.
+- NOT checked on the joined code yet, the PC is in use: the objects' numbers, the launch beside the port, falls, the first walk, a street object over a
   switch, demos (also one with a gesture set), the quarter pipe.
 SKATE 2 SET: OFF THE BOARD OUT OF A GRAB, THE LEG FOR THE GROUND, SKATE 2'S OWN CLIPS, GESTURE SET (2026-12-29, branch `skate1-2-physics`; Wispp's session; user: "quite literally like our s2 rewrite", "Gesture Set")
 - Off the board in a grab: Y in a two-hand, mute or stale grab was dropped on this set. The two air states ask only whether the clip wants off (82BA282C, 82BA296C; row 59). `state_selector.hpp`, `main.cpp`.
