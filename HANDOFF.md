@@ -22,7 +22,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main bae12203, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
+MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
   user: "yo add motion blur option in the setting DO NOT TURN IT ON BY DEFAULT"; not merged)
 - Video Settings > Graphics > Motion Blur, under Classic Effects; the launcher's Settings > Game > Display; config.ini `motion_blur = on / off`. Off until it is switched on, at once.
 - HOST, not TU3's: TU3 has a motion blur in skate parks and the Replay Editor alone (`park_postfx.frag`), and Skate 1's look has its own; both stay as they were.
@@ -34,6 +34,12 @@ MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main bae1220
   video rendered with several exposures (that has a real one).
 - Only the camera's motion is known: a car driving past is not smeared by its own speed.
 - The debug camera (F2) now tells its previous camera's real age, so Skate 1's own blur is right there too.
+- Checked: full build (0 warnings), 296 of 296 tests, the launcher's settings tests (14). Hidden rides on University at the map's own spawn with the user's skater and settings
+  (storm at night), the same seven ticks off, on (`--validation`: 0 messages) and with the build before: on smears ground, buildings and rails along the camera's way, the skater
+  and the board stay sharp with no halo; off against the build before differs no more than two off runs of one build do (the wheels' spray and the rain are random).
+  The row pictured in Video Settings > Graphics, switched on and off there: at once, both saved.
+- Seen: thin rain streaks nearly vanish in a fast turn with it on (they smear with what is behind them).
+- NOT checked: the fps cost (other builds were running), AMD / Intel cards, by hand in real play, Skate 1 / Skate 2 maps and HDR with it on.
 
 LAUNCHER SETTINGS PAGE: THE GAME'S FIRST CHANGE TO AN OLDER config.ini SHOWS (2026-12-30, branch `launcher-old-value` on CE main c441bbfa; worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix it"; merged into CE main, "Merge it"; not pushed)
