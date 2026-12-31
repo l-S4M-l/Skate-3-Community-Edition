@@ -99,6 +99,9 @@ skate 3.exe -demo-verify clip.s3demo
 
 Nothing to watch: it runs as fast as the PC can, says what it found, and ends with exit code 0 (the run reproduces the
 recording bit for bit) or 2 (it does not; the first tick that differs is in the message and in `gamedata\last_run.log`).
+A demo replays exactly only in a game that skates the same way, so an honest one from an older version can come out differently in
+a newer one. The message then names the version that recorded it ("it was recorded on an older version, V.0.3.4 (build 372339)"):
+check it on that version. It still counts as not verified.
 With `--hidden` it shows nothing at all, for scripts.
 
 **Seals.** An official Community Edition build seals every clip of a run you play on your pad: a line at the end of the
