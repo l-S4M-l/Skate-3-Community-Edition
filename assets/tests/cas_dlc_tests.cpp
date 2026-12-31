@@ -505,6 +505,19 @@ int main(int argc, char** argv) {
                             check(here.find("select\tPants\t") != std::string::npos && here.find("5331000000000001") == std::string::npos && here.find("scalar\tmorphs.") != std::string::npos,
                                   "foreign: a demo skater's item of a game that is not set up becomes the slot's default item");
                         }
+                        // (user 2026-12-31: "fix the missing legs bug") one item missing: the arms and the legs under short pants stay
+                        const auto dressed = s2.record;
+                        std::string shorts;
+                        for (const int i : s2.parts.by_slot[cac::pants]) {
+                            const auto& p = s2.parts.parts[static_cast<std::size_t>(i)];
+                            if (p.fields[cac::leg_model_required] == cac::missing16 || s2.parts.gender(p) != (dressed.male ? cac::PartDb::male : cac::PartDb::female)) continue;
+                            s2.record.installed[cac::pants] = i;
+                            shorts = s2.profile_text(true);
+                            if (shorts.find("select\tLeg\t") != std::string::npos) break;
+                        }
+                        s2.record = dressed;
+                        check(shorts.find("select\tLeg\t") != std::string::npos && shorts.find("select\tArm\t") != std::string::npos, "foreign: a skater in short pants has legs and arms");
+                        check(s2.profile_text_here("select\tBelt\t0\t0\n" + shorts) == shorts, "foreign: a belt this game has not changes nothing else, the legs under short pants stay");
                     } else check(false, "multi-select: the saved skater's record reads back");
                     check(s2.record.worn(cac::accessory) == saved.worn(cac::accessory) && s2.record.worn(cac::jewellery) == saved.worn(cac::jewellery),
                           "multi-select: Finish keeps the rings and necklaces worn (the first in SKATER.P, the rest in the readable record)");
