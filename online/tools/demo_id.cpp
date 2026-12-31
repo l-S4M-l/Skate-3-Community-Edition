@@ -140,6 +140,7 @@ void read_demo(const fs::path& demo, const online::Key32& secret, const std::str
     if (seal != Seal::valid) std::cout << "   careful: without a valid seal this owner line can have been copied from another demo\n";
     std::cout << "   online name   " << (who->name.empty() ? "(none set)" : shown(who->name)) << '\n';
     std::cout << "   hardware IDs  " << who->hardware.size() << (who->hardware.empty() ? " (the machine gave none)" : "") << '\n';
+    if (who->code_changed) std::cout << "   game code     changed while this run was recorded\n";
     std::string entry, banned;
     for (const auto& id : who->hardware) {
         const auto hex = online::to_hex(id.digest);

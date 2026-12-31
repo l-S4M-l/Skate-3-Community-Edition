@@ -59,6 +59,7 @@ public:
     // A "set" line of the header changed during the run (the Realistic Mod's "realistic_changes": each change with its tick, so a
     // clip that crosses it plays back with it).
     void set_setting(std::string key, std::string value) { header_.set(std::move(key), std::move(value)); }
+    void set_owner(std::vector<std::uint8_t> owner) { header_.owner = std::move(owner); }
 
     // The first tick a re-run cannot repeat, and why; a later one changes nothing. True when this call set it.
     bool taint(std::uint64_t tick, std::string why) {
