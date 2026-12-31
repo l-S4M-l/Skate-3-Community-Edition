@@ -38,7 +38,7 @@ inline bool rays(float x, float y, float from, float to, float half) {
 
 struct Icon { const char* name; bool (*in)(float x, float y); };
 inline constexpr std::uint32_t size = ce_mods_icon::size;
-inline constexpr std::array<Icon, 21> icons{{
+inline constexpr std::array<Icon, 22> icons{{
     {"display", [](float x, float y) { return frame(x, y, 2, 5, 30, 23, 3) || box(x, y, 13, 23, 19, 26) || box(x, y, 9, 25.5f, 23, 28); }},
     {"graphics", [](float x, float y) { return frame(x, y, 2, 5, 30, 27, 2.8f) || disc(x, y, 22, 12, 2.4f) || shape(x, y, {{5, 25}, {12, 13}, {17, 20}, {20, 17}, {27, 25}}); }},
     {"rate", [](float x, float y) { const float r = std::hypot(x - 16, y - 19); return (r < 14 && r > 10.6f && y < 25) || line(x, y, 16, 19, 21.5f, 11.5f, 1.5f) || r < 3; }},
@@ -54,6 +54,7 @@ inline constexpr std::array<Icon, 21> icons{{
     {"effects", [](float x, float y) {
          return shape(x, y, {{12.5f, 7.5f}, {15, 16}, {23.5f, 18.5f}, {15, 21}, {12.5f, 29.5f}, {10, 21}, {1.5f, 18.5f}, {10, 16}})
              || shape(x, y, {{24.5f, 2}, {25.9f, 6.6f}, {30.5f, 8}, {25.9f, 9.4f}, {24.5f, 14}, {23.1f, 9.4f}, {18.5f, 8}, {23.1f, 6.6f}}); }},
+    {"motion", [](float x, float y) { return disc(x, y, 22, 16, 7.5f) || box(x, y, 6, 9, 14, 11.8f) || box(x, y, 1.5f, 14.6f, 12, 17.4f) || box(x, y, 6, 20.2f, 14, 23); }}, // ==== motion blur ====
     {"vulkan", [](float x, float y) {
          if (frame(x, y, 7.5f, 7.5f, 24.5f, 24.5f, 3) || box(x, y, 13, 13, 19, 19)) return true;
          const auto pin = [](float a) { return std::abs(a - 11) < 1.4f || std::abs(a - 16) < 1.4f || std::abs(a - 21) < 1.4f; };

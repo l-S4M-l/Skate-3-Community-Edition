@@ -1625,6 +1625,7 @@ struct DebugViewer::Impl {
     // ==== Classic Look ==== (assets/classic_look.hpp, classic_view.hpp; docs/MODDING.md) set_presentation_motion (one frame), the effects'
     // state, the picked game's cube while one is on screen, and the map's own LUT to go back to.
     PresentationMotion presentation_motion;
+    bool motion_blur = false; // ==== motion blur ==== set_motion_blur
     ClassicEffects classic_effects;
     std::shared_ptr<const assets::Skate1ColourLayer> skate2_bloom_layer;
     std::shared_ptr<const assets::SkateTexture> classic_own_lut, classic_cube;
@@ -5117,6 +5118,7 @@ struct DebugViewer::Impl {
         // SetParameters_MotionBlur's previous camera (research/park_editor/remaining.md 6.2.5): the host's camera one tick earlier, when
         // this frame draws the host's gameplay camera; otherwise the renderer keeps the previous drawn frame (HOST).
         params.has_motion_previous = false;
+        params.motion_blur = 0.f;
         // HOST A / B switch: SKATE3_MOTION_FRAME_PREVIOUS=1 keeps the previous drawn frame (the round-11 behaviour).
         static const bool frame_previous = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_MOTION_FRAME_PREVIOUS") == 0 && v && *v == '1'; std::free(v); return on; }();
         if (!frame_previous && gameplay_camera_previous && low_camera && camera.position.x == gameplay_camera.position.x &&
@@ -5128,6 +5130,7 @@ struct DebugViewer::Impl {
             previous.fov_y = camera.fov_y;
             previous.near_plane = camera.near_plane;
             params.has_motion_previous = true;
+            if (motion_blur) params.motion_blur = motion_blur_share(camera, previous, presentation_motion);
             params.motion_previous_view_projection =
                 previous.view_projection(static_cast<float>(internal.width) / static_cast<float>(internal.height));
         }
@@ -6024,6 +6027,7 @@ void DebugViewer::set_board_hidden(bool hidden) { impl_->board_hidden = hidden; 
 bool DebugViewer::map_picture_plain() const { return impl_->renderer && impl_->renderer->map_picture_plain(); } // ==== right picture ====
 float DebugViewer::shader_compile_progress() const { return impl_->renderer ? impl_->renderer->shader_compile_progress() : -1.f; } // ==== shader notice ====
 void DebugViewer::set_colour_grade(bool enabled) { if (impl_->renderer) impl_->renderer->set_colour_grade_enabled(enabled); }
+void DebugViewer::set_motion_blur(bool on) { impl_->motion_blur = on; }
 void DebugViewer::follow(std::optional<std::uint32_t> id) {
     impl_->follow_id = id;
     if (!id) impl_->low_camera = false;

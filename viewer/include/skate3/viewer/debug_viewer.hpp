@@ -323,6 +323,7 @@ public:
     bool map_picture_plain() const; // ==== right picture ==== render::VulkanRenderer::map_picture_plain
     // ==== colour grade toggle ==== the map's colour cube on / off at once (Video Settings > Colour Grade; the LUT stays loaded)
     void set_colour_grade(bool enabled);
+    void set_motion_blur(bool on); // ==== motion blur ==== (HOST) Video Settings > Motion Blur, at once; off until it is set
 
     // Camera: follow a published body (orbit with right-drag, wheel = distance), or free-fly.
     void follow(std::optional<std::uint32_t> stable_id);

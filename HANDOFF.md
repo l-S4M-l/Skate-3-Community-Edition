@@ -29,9 +29,41 @@ RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-1
   game draws the clip frame by frame as the editor plays it. No hidden copy, no re-run, so no run-up and no drift. Quick Export and Name Video are out.
 - One writer: `EditorHost::render_video`. The picture's size, the texture filter and vsync are the video's while it runs, the player's again after.
 - The Advanced Editor's MSAA choice is "at least" now: a running game cannot change its MSAA, so more than it has is drawn with supersampling.
-- Different from the old Render Video: no music or city ambience in the sound (as Quick Export); the regular editor's slow motion and colours ARE in it.
+- Different from the old Render Video: no music or city ambience in the sound (as Quick Export); the regular editor's slow motion and colours ARE in it; the ground has
+  the Replay Editor's own motion blur as the editor shows it (TU3's: SetICEMatrix keeps the last frame's camera), where a re-run ride had play's picture without it.
+- The HUD at the first frame: 14 passes come before it, each a quarter second for the HUD, and the trick display is run empty first (its names took 2 s to fade from
+  wherever the replay stood).
 - The hidden copy stays for Export to Blender, Validate, a loaded file's missing sound, `--render` on the command line and the launcher's Reel page.
 - State: not merged; checks follow.
+
+MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
+  user: "yo add motion blur option in the setting DO NOT TURN IT ON BY DEFAULT"; merged into CE main 2026-12-31, "Merge it"; not pushed)
+- Video Settings > Graphics > Motion Blur, under Classic Effects; the launcher's Settings > Game > Display; config.ini `motion_blur = on / off`. Off until it is switched on, at once.
+- HOST, not TU3's: TU3 has a motion blur in skate parks and the Replay Editor alone (`park_postfx.frag`), and Skate 1's look has its own; both stay as they were.
+- `renderer/shaders/motion_blur.frag`, one full-screen pass before every bloom and last colour step (`record_motion_blur`), so all games' looks and HDR have it alike and the
+  HUD stays sharp. 16 taps along each pixel's way across the screen since the previous camera (scene depth + the two cameras), half a 60th of a second long at any frame
+  rate (`viewer::motion_blur_share`, classic_view.hpp), at most 6 % of the picture's height. Off: no pass, no extra depth or mark, the same picture as before.
+- Characters and boards within 5 m of the camera stay sharp, none from 10 m on (TU3's and Skate 1's rule, their mark `park_char_mark.frag`).
+- None on a teleport or a cut (the view over 5 m or 45 degrees away), when paused, in the Replay Editor and the menus' own scenes (they hand over no previous camera), or in a
+  video rendered with several exposures (that has a real one).
+- Only the camera's motion is known: a car driving past is not smeared by its own speed.
+- The debug camera (F2) now tells its previous camera's real age, so Skate 1's own blur is right there too.
+- Checked: full build (0 warnings), 296 of 296 tests (after main went in: 295, audio_out_tests ran dry once under load, then passed 10 of 10 alone), the launcher's settings tests (14). Hidden rides on University at the map's own spawn with the user's skater and settings
+  (storm at night), the same seven ticks off, on (`--validation`: 0 messages) and with the build before: on smears ground, buildings and rails along the camera's way, the skater
+  and the board stay sharp with no halo; off against the build before differs no more than two off runs of one build do (the wheels' spray and the rain are random).
+  The row pictured in Video Settings > Graphics, switched on and off there: at once, both saved.
+- Seen: thin rain streaks nearly vanish in a fast turn with it on (they smear with what is behind them).
+- NOT checked: the fps cost (other builds were running), AMD / Intel cards, by hand in real play, Skate 1 / Skate 2 maps and HDR with it on.
+
+VALIDATE NAMES THE OLDER VERSION A DEMO WAS MADE ON (2026-12-31, branch `demo-older-version` on CE main 1eaa33fe, worktree `.CLAUDE WORKSPACES\skate3-ce-demo-version`, a side
+  session of the CE main session; user: "check why this doesnt verify as its a valid run", then "make it so if its on a older build say was on older build version x"; merged into CE main 2026-12-31, "Merge it"; NOT pushed).
+- Why an honest demo failed: skated on V.0.3.4 (build 372339), checked on 825969. V.0.3.4's own exe verifies all 61,080 ticks; the physics were corrected since. research/DEMO_FILES.md
+  "Validate names an older version".
+- Now: "Not verified: it was recorded on an older version, V.0.3.4 (build 372339), and plays differently on this one from tick ...". Words only: still not verified, still exit code 2.
+- **A new GitHub release needs its line in `other_version` (replay/demo/include/skate3/replay/demo_file.hpp)**; until then its demos say "another version (build N)".
+- Checked: playtest preset built; the six demo tests (four new checks in demo_file_tests); hidden game: the V.0.3.4 demo gets the new words and exit code 2, a V.0.5.4 PB demo still verifies.
+- Checked on the merged main 2f539acb: everything built, ctest 295: 292 passed, 0 failed, 3 skipped (foreign_pro_skaters, collar_fit, waist_fit).
+- NOT checked: the words for a sealed file (this build had no release key, so the run said "its file says it was recorded on ..."); the popup, exit box and end notice on screen.
 
 CLASSIC LOOK IN HUD OPTIONS, HUD STYLE GONE (2026-12-31, branch `hud-options-classic-look` from CE main 17fab227, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "classic look and hud options can be merged forsure, also the ui and camera got stuck on from og
@@ -66,12 +98,14 @@ A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (202
   and long_paths_check leaves crash_report.cpp's Windows calls out for that reason.
 - Each part of a report stands on its own (`part` in crash_report.cpp): with memory gone one that fails costs only itself. A report without a place takes it from the game's own CRASH line.
 - Checked in the real, hidden, silent game (packed build 111111): memory ripped out at 0.1, 2, 25 and 100 % and an end from outside: the window opened 5 of 5 (test_real_crash.py); of the
-  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance; all four name the place). Started without a launcher the
+  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance). Started without a launcher the
   game opened the packed launcher.exe's crash window by itself, once, after a memory crash (3 of 3) and after a freeze of 25 s ended as Task Manager does. crash_names.py names the functions of a report. No
   Windows user name or drive path in any of the reports. test_report.py 10 of 10; the launcher's other tests passed after the join (window sizes on a desktop of their own).
 - Tests on the final build: ctest 296, 0 failed, 3 skipped for want of the discs (foreign_pro_skaters, collar_fit, waist_fit). Launcher: 448 passed, 5 skipped, 4 window size tests failed without a
   screen (test_ui_scale 3, test_cosmetic_builder 1); the four passed on a desktop of their own.
-- Those checks ran on CE main e6f34009; the merged code (main 6cef07b3 in it) is built and tested after the merge, see the next commit.
+- The merged code (1eaa33fe, main 6cef07b3 in it) built and tested again, 2026-12-31: ctest 296, 0 failed, the same 3 skipped; launcher 449 passed, the same 4 need a screen; five real crashes 5 of 5
+  (three written by the game with stack and place, two by the watcher). HUD Options (9eb0e930) came into main after that and is NOT in these runs.
+- Open, a limit: with all of its memory gone (2.2 GB) the game can end before it or Windows writes anything; that report has the log and the error code but no place (1 of 2 such runs).
 - NOT checked: Send on GitHub up to a real issue (it would be public), AMD or Intel cards, Windows 10, a crash while online, a crash of a player's own PC.
 
 CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `online-item-limits` on top of `replay-editor-names`, CE main bae12203 in it, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`; server: Rust port branch `item-limits` on Wispp's 4e1edbf, worktree `.CLAUDE WORKSPACES\skate2-item-limits`; session "Online";
