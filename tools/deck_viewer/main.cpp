@@ -17879,6 +17879,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             demo_props_after();
             return h;
         };
+        // ==== older demos ==== "it was recorded on an older version, V.0.3.4 (build 372339)" ("": by this build, or a broken seal: its header says nothing sure)
+        const auto demo_recorded_on=[&]{const auto other=demo_seal_problem.empty()?replay::demo::other_version(demo_file->header,discord_build_id.empty()?"dev":discord_build_id):std::string();
+            return other.empty()?other:(demo_seal_warning.empty()?"it was recorded on ":"its file says it was recorded on ")+other;};
+        const auto demo_blame=[&]{const auto on=demo_recorded_on(); // (the exit box's: a valid seal says the file was not changed)
+            return on.empty()||!demo_seal_warning.empty()?"The file was changed, or another build of the game recorded it ("+(on.empty()?"its header says build "+demo_file->header.build:on)+")."
+                :"I"+on.substr(1)+". Check it on that version.";};
         const auto demo_with=[&]{return replay::demo::mod_option::with_text(demo_options_ran)+(demo_city_ran?dropper_live::city_text:std::string());}; // what this run was not plain by
         const auto demo_report=[&]{
             const auto n=demo_file->rows.size();const auto& clip=demo_file->header.clip;
@@ -17887,10 +17893,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!demo_unverifiable().empty())std::cout<<"DEMO NOT VERIFIABLE: "<<demo_unverifiable()<<(demo_file->header.unverifiable.empty()?"":" (a re-run from the load cannot repeat it)")<<'\n';
             const auto with=demo_with(); // ==== demo mod options ==== a run that had them on is not a plain one
             const auto missing=dropper_live::city_problem.empty()?std::string():"; "+dropper_live::city_problem; // ==== city layer ====
-            if(demo_first_difference)std::cout<<"DEMO NOT VERIFIED: this run differs from the recording from tick "<<*demo_first_difference<<" of "<<n<<" ("
+            const auto recorded_on=demo_recorded_on(); // ==== older demos ====
+            if(demo_first_difference)std::cout<<"DEMO NOT VERIFIED: "<<(recorded_on.empty()?"this run differs from the recording":recorded_on+", and plays differently on this one")<<" from tick "<<*demo_first_difference<<" of "<<n<<" ("
                 <<replay::demo::length_text(*demo_first_difference)<<" in)"<<with<<missing<<"\n";
             else if(!demo_score.problem().empty())std::cout<<"DEMO NOT VERIFIED: the skating is as recorded, the score is not: "<<demo_score.problem()<<" (tick "<<demo_score.problem_tick()<<" of "<<n<<", "
-                <<replay::demo::length_text(demo_score.problem_tick())<<" in)"<<with<<missing<<"\n"; // ==== demo score ====
+                <<replay::demo::length_text(demo_score.problem_tick())<<" in)"<<with<<missing<<(recorded_on.empty()?"":"; "+recorded_on)<<"\n"; // ==== demo score ====
             else if(demo_unverifiable().empty())std::cout<<"DEMO VERIFIED: "<<(clip?"the run, ticks "+std::to_string(clip->first)+" to "+std::to_string(clip->second)+" ("+replay::demo::length_text(clip->second-clip->first)+"), reproduces"
                     :"all "+std::to_string(n)+" ticks ("+replay::demo::length_text(n)+") reproduce")<<" the recording bit for bit ("
                 <<demo_checked<<" checksums compared"<<(demo_started_at?", played from the teleport at tick "+std::to_string(*demo_started_at):std::string())<<")"<<(demo_verify&&score_feed.loaded()?demo_score.verdict():std::string())<<with
@@ -24133,7 +24140,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"DEMO party event tick "<<demo_tick<<": "<<due->kind<<" not applied (no party to take it)\n";++demo_next_party_note;continue;}
 #endif
                     const bool before_clip=demo_tick<clip_start;if(near_clip())demo_unseen_seconds+=step;
-                    if(!demo_played_tick()){demo_done=true;demo_report();demo_notice_text=!demo_unverifiable().empty()?"Demo ended: not verifiable":demo_first_difference?"Demo ended: not verified"
+                    if(!demo_played_tick()){demo_done=true;demo_report();demo_notice_text=!demo_unverifiable().empty()?"Demo ended: not verifiable":demo_first_difference?"Demo ended: not verified"+(demo_recorded_on().empty()?"":", "+demo_recorded_on())
                         :"Demo ended: verified"+demo_with()+(demo_seal_warning.empty()?"":", but not sealed");break;}
 #if defined(SKATE3_HAS_SKATER_DRIVES)
                     if(foot_ik_trace&&demo_verify&&lab.skater()&&!character_part.empty()){TransformSnapshot shown;const auto gap_bodies=lab.bodies();
@@ -24153,10 +24160,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto ticks=demo_file->rows.size();
                         if(!demo_unverifiable().empty()&&!demo_first_difference)g_exit_problem="This demo cannot be verified.\n\n"+demo_unverifiable()+"."; // ==== demo seals ==== (or a re-run cannot repeat it)
                         else if(demo_first_difference)g_exit_problem="This demo does not play back the way it was recorded.\n\nIt differs from tick "+std::to_string(*demo_first_difference)+" of "+std::to_string(ticks)
-                            +" ("+replay::demo::length_text(*demo_first_difference)+" in). The file was changed, or another build of the game recorded it (its header says build "+demo_file->header.build+")."
+                            +" ("+replay::demo::length_text(*demo_first_difference)+" in). "+demo_blame()
                             +(dropper_live::city_problem.empty()?std::string():" Or it is this: "+dropper_live::city_problem+"."); // ==== city layer ====
                         else if(!demo_score.problem().empty())g_exit_problem="The skating of this demo is as it was recorded, but its score is not.\n\nAt tick "+std::to_string(demo_score.problem_tick())+" of "+std::to_string(ticks)
-                            +" "+demo_score.problem()+". The file was changed, or another build of the game recorded it (its header says build "+demo_file->header.build+")."; // ==== demo score ====
+                            +" "+demo_score.problem()+". "+demo_blame(); // ==== demo score ====
                         else g_exit_note="Demo verified.\n\n"+(demo_file->header.clip?"The run ("+replay::demo::length_text(demo_file->header.clip->second-demo_file->header.clip->first)+") plays back exactly as it was recorded"
                             :"All "+std::to_string(ticks)+" ticks ("+replay::demo::length_text(ticks)+") play back exactly as they were recorded")+demo_with()+"."
                             +(demo_seal_warning.empty()?std::string():"\n\nWarning: "+demo_seal_warning+".");
