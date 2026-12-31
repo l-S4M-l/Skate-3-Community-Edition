@@ -30,7 +30,10 @@ DRIFTY'S 95 COMMITS OF 12-29 TO 12-31 JOINED (2026-12-31, branch `join-drifty-de
   the shared surface search, the speed switches and the real sky from GitHub's side; bumps, gloss, weaker square on, the lamps' soft glint, no
   puddles on grass and the seasons' leaves from ours, in place of the one cone of 0.12. With rays the wet ground never marches through the screen.
 - Cherry Blossom has GitHub's lighter pink, in the rays too.
-- Not built yet.
+- Checked: full build; all 297 tests (the three that need Skate 1's data ran with it); the launcher's tests (a drop test now answers "turn it on?");
+  12 hidden stills in the user's own look, before and after, at six spots: storm at night by the lamp, wet road, wet Downtown, glass by day,
+  Downtown by day, San Vanelona's stone. Same reflections and wet ground, no errors in the logs; only the blossom's pink is new.
+- NOT checked: the frame time, AMD and Intel cards, played by hand, the picture in motion.
 
 MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
   user: "yo add motion blur option in the setting DO NOT TURN IT ON BY DEFAULT"; merged into CE main 2026-12-31, "Merge it"; not pushed)
