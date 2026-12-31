@@ -186,6 +186,7 @@ struct Config {
     std::optional<bool> advanced_replay_editor; // ==== replay studio ==== replay_editor = normal | advanced
     std::optional<bool> colour_grade; // ==== colour grade toggle ==== the map's colour cube (Video Settings > Colour Grade)
     std::optional<bool> classic_effects;       // ==== Classic Look ==== unset = off (Video Settings > Classic Effects)
+    std::optional<bool> motion_blur;           // ==== motion blur ==== unset = off (Video Settings > Motion Blur)
     std::optional<bool> performance_mode;      // ==== performance mode ==== unset = off
     std::optional<int> fov_percent;            // ==== field of view ==== unset = 100, clamped to fov_percent_min..max
     std::optional<std::string> resolution;     // ==== resolution ==== "native" or "WxH"; unset = native
@@ -326,6 +327,8 @@ inline constexpr const char* colour_grade_description =
 inline constexpr const char* classic_effects_description =
     "Classic effects (on / off): Skate 1's and Skate 2's maps with their own game's screen effects (glow, blur, dirt, dark corners, lens). "
     "With the Classic Look mod: the game picked there. Also in Game Settings > Video Settings.";
+inline constexpr const char* motion_blur_description =
+    "Motion blur (on / off): the world is smeared as the camera moves, the skater stays sharp. Also in Game Settings > Video Settings.";
 inline constexpr const char* msaa_description =
     "Anti-aliasing (MSAA samples, 1 to 8): 1 = off, else 2, 4 or 8 samples a pixel. It takes effect when the next map loads. Also in Game Settings > Video Settings.";
 inline constexpr const char* exposure_ev_description =
@@ -354,6 +357,8 @@ inline const char* default_text =
     "# Classic effects (on / off): Skate 1's and Skate 2's maps with their own game's screen effects (glow, blur, dirt, dark corners, lens).\n"
     "# With the Classic Look mod: the game picked there. Also in Game Settings > Video Settings.\n"
     "classic_effects = off\n"
+    "# Motion blur (on / off): the world is smeared as the camera moves, the skater stays sharp. Also in Game Settings > Video Settings.\n"
+    "motion_blur = off\n"
     "\n"
     "# Performance Mode (on / off): the most frames a second, for slower graphics cards or streaming while you play. The game\n"
     "# keeps its resolution but is drawn with simpler shading (no shine or reflections) and without shadows, bloom,\n"
@@ -709,6 +714,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "classic_effects") { // ==== Classic Look ====
             config.classic_effects = parse_bool(value);
             if (!config.classic_effects) std::cout << "CONFIG line " << number << ": classic_effects needs on or off, got \"" << value << "\"\n";
+        } else if (key == "motion_blur") { // ==== motion blur ====
+            config.motion_blur = parse_bool(value);
+            if (!config.motion_blur) std::cout << "CONFIG line " << number << ": motion_blur needs on or off, got \"" << value << "\"\n";
         } else if (key == "fps_counter") {
             config.fps_counter = parse_bool(value);
             if (!config.fps_counter) std::cout << "CONFIG line " << number << ": fps_counter needs on or off, got \"" << value << "\"\n";

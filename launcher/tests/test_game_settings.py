@@ -152,6 +152,7 @@ def test_picture_settings_are_the_games_video_settings(tmp_path: Path) -> None:
         "msaa": ("Anti-aliasing", "number", (1, 8), ("1", "2", "8")),
         "colour_grade": ("Colour grade", "switch", (None, None), ("off", "on")),
         "classic_effects": ("Classic effects", "switch", (None, None), ("on", "off")),
+        "motion_blur": ("Motion blur", "switch", (None, None), ("on", "off")),
         "vulkan": ("Vulkan version", "choice", (None, None), ("vulkan_1_3", "vulkan_1_2", "auto")),
         "max_fps": ("Frame-rate cap", "number", (None, None), ("0", "500")),
         "vsync": ("VSync", "switch", (None, None), ("off", "on")),

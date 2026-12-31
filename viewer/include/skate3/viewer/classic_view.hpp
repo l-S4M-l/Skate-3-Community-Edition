@@ -6,6 +6,7 @@
 #include "skate3/assets/classic_look.hpp"
 #include "skate3/render/vk_renderer.hpp" // FrameParams (and assets/skate1_postfx.hpp, skate2_postfx.hpp)
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -27,6 +28,17 @@ struct PresentationMotion {
     float camera_seconds = 1.f / 60.f; // between the frame's camera and its previous one: a tick for the player's own, a frame for a watched one
     std::optional<assets::Skate1Bail> bail; // while the skater bails
 };
+
+// ==== motion blur ==== (HOST; Video Settings > Motion Blur, FrameParams::motion_blur) the share of the way from the frame's previous camera to its
+// own that is smeared: half a 60th of a second, a film camera's 180 degree shutter, at any frame rate. 0: the view stands still, or it was cut to
+// (Skate 1's test: over 5 m or 45 degrees away).
+inline float motion_blur_share(const render::FreeFlyCamera& now, const render::FreeFlyCamera& before, const PresentationMotion& motion) {
+    const auto way = render::operator-(now.position, before.position), a = now.forward(), b = before.forward();
+    const float far_apart = render::length(way);
+    const bool still = far_apart == 0.f && now.yaw == before.yaw && now.pitch == before.pitch && now.roll == before.roll;
+    if (still || motion.cut || !(far_apart <= 5.f) || !(render::dot(a, b) >= 0.7071f)) return 0.f;
+    return 0.5f / 60.f / std::max(motion.camera_seconds, 1e-3f);
+}
 
 // The renderer's and the host's side of a frame the effects are made for.
 struct ClassicFrame {

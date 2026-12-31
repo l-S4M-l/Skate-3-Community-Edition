@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main bae12203, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
+  user: "yo add motion blur option in the setting DO NOT TURN IT ON BY DEFAULT"; not merged)
+- Video Settings > Graphics > Motion Blur, under Classic Effects; the launcher's Settings > Game > Display; config.ini `motion_blur = on / off`. Off until it is switched on, at once.
+- HOST, not TU3's: TU3 has a motion blur in skate parks and the Replay Editor alone (`park_postfx.frag`), and Skate 1's look has its own; both stay as they were.
+- `renderer/shaders/motion_blur.frag`, one full-screen pass before every bloom and last colour step (`record_motion_blur`), so all games' looks and HDR have it alike and the
+  HUD stays sharp. 16 taps along each pixel's way across the screen since the previous camera (scene depth + the two cameras), half a 60th of a second long at any frame
+  rate (`viewer::motion_blur_share`, classic_view.hpp), at most 6 % of the picture's height. Off: no pass, no extra depth or mark, the same picture as before.
+- Characters and boards within 5 m of the camera stay sharp, none from 10 m on (TU3's and Skate 1's rule, their mark `park_char_mark.frag`).
+- None on a teleport or a cut (the view over 5 m or 45 degrees away), when paused, in the Replay Editor and the menus' own scenes (they hand over no previous camera), or in a
+  video rendered with several exposures (that has a real one).
+- Only the camera's motion is known: a car driving past is not smeared by its own speed.
+- The debug camera (F2) now tells its previous camera's real age, so Skate 1's own blur is right there too.
+
 THE LAUNCHER CAN BE RESIZED FROM ANY EDGE OR CORNER (2026-12-30, branch `launcher-resize` on CE main bc3e7854, worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "allow the launcher to be resized btw"; merged into CE main 2026-12-30, "Merge it"; not pushed)
 - The window draws its own frame. It could be resized before, but no arrow ever showed, and a press only counted where it reached the window itself (not over a list or button).

@@ -66,7 +66,7 @@ NUMBER_WIDTH, CHOICE_WIDTH, TEXT_WIDTH, PICK_WIDTH = 120, 180, 296, 78  # one wi
 # in none of them (a newer game's) is in OTHER, or in the category its section belongs to.
 OTHER = "Other"
 CATEGORIES = (
-    ("Display", ("fullscreen", "resolution", "resolution_scale", "exposure_ev", "colour_grade", "classic_effects", "msaa", "fov_percent", "hdr", "hdr_white", "hdr_peak", "hdr_hud")),
+    ("Display", ("fullscreen", "resolution", "resolution_scale", "exposure_ev", "colour_grade", "classic_effects", "motion_blur", "msaa", "fov_percent", "hdr", "hdr_white", "hdr_peak", "hdr_hud")),
     ("Performance", ("max_fps", "vsync", "background_fps", "gpu_limit", "performance_mode", "fps_counter", "shader_notice", "vulkan")),
     ("Skating", ("online_speed", "online_physics", "clean_landings", "score_multiplier", "v10_bounce_pop", "no_board_magnetism", "instant_marker_teleport", "world_dmos",
                  "no_invisible_walls", "skate_out_of_bounds", "skate_barrier_break")),
