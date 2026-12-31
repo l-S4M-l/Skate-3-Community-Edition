@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `online-item-limits` on top of `replay-editor-names`, CE main bae12203 in it, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`; server: Rust port branch `item-limits` on Wispp's 4e1edbf, worktree `.CLAUDE WORKSPACES\skate2-item-limits`; session "Online";
-  user: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher"; not merged)
+  user: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher"; merged into CE main 2026-12-31 on the user's word, not pushed; the server branch: not pushed, no PR yet)
 - An item: 30 MiB (was 8), a mesh 200,000 triangles and 300,000 points (65,536 and 65,535), a player's items 64 MiB (32). A full character: 200,000 triangles (was 50,000 points). research/ONLINE.md "Bigger custom items".
 - NEEDS THE NEW SERVER for single items: older games leave a server at a manifest past the old sizes and older servers drop who sends one, so the new sizes hold only where the server grants feature bit 4 (value 16). On today's server this game keeps to the old ones. Characters go up to 200,000 triangles on today's server too, between updated games.
 - Launcher, Settings > Game > Online: Largest custom item (1 to 30 MB) and Most triangles in a custom item (1,000 to 200,000), what this player's game loads of others' items and characters (`online_custom_item_mb`, `online_custom_mesh_triangles`). A bigger one shows as the game's own item, or the default skater.
@@ -35,7 +35,7 @@ CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `onlin
 - NOT checked: a 30 MB item between two real PCs, several big ones at once, fps with many of them in view. The server's allowance (512 MB an hour and address, 40 GB a day) is spent by about 1,365 sends of 30 MB a day.
 
 NO PLAYER NAMES IN THE REPLAY EDITOR (2026-12-30, branch `replay-editor-names` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`, session "Online";
-  user: "when in replay editor hide all player names please too, and then renable when you exit"; not merged)
+  user: "when in replay editor hide all player names please too, and then renable when you exit"; merged into CE main 2026-12-31 with the entry above, not pushed)
 - In an online free skate, the only place the editor opens online: while it is open, no names over the other players, no player box and no "X joined" lines, whatever its
   HUD row says. All back as it closes. A round's scoreboard in a loaded demo stays (the HUD row turns that off). research/REPLAY_EDITOR.md section 8.
 - Checked, 2026-12-31: a hidden game in a free skate with a second player in view: name and player box there before, both gone in the instant replay and in the timeline, back after leaving.
