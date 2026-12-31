@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+A SKATER WITH A MISSING ITEM KEEPS ARMS AND LEGS (2026-12-31, branch `demo-skater-legs` on CE main 06fe525a, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
+  "CE New Mods"; user: "fix the missing legs bug")
+- A demo's skater wearing an item this PC lacks (a pack that is off or gone, a game that is not set up) stood without lower legs in shorts, in the editor, a re-run and a video.
+- Cause: `CasSession::profile_text_here` puts default parts for what is missing and corrects the outfit again, but the record it built for that had no colours and no body name.
+  TU3's GetLegForPants / GetArmForTorso look for a part in the skin's tone, found none, and took the arm and the leg away.
+- Now it reads the text's colours, and what is not in it comes from the body's own parts, by the code the saved skater always had (`colours_from_body`, moved out of ensure_loaded).
+- Online too: a player whose pack item is off here goes through the same function (`online_without_missing_items`).
+- Checked: `cas_dlc_tests` has a skater in short pants with one item missing; it fails on the old code. Full build, 297 of 297 tests. The Party Play demo's skater that showed it, built and
+  drawn as the game builds him (the waist test's software drawing): legs and arms there, the same two parts the demo names.
+- NOT checked: in a running game, and a player online with an item missing here.
+- State: NOT merged; waits for the user's word.
+
 RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-12-31, branch `render-from-frames` on CE main 17fab227, worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session "CE New Mods"; user: "when rendering out just do it how quick render does but have the options
   that normal render has just rerun the state frames ... and remove quick render"). research/REPLAY_STUDIO.md section 8, docs/DEMOS.md.
@@ -42,8 +54,7 @@ RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-1
   video's length (`EditorHost::video_rays`). His Skater row needs nothing: the video draws the skater the editor shows.
 - Checked on the joined code: full build, 297 of 297 tests; hidden renders again: the live ride from the menu, a Party Play demo with the replay's skater and with Mine, the same
   clip with Ray Tracing Ultra and Off (the glass mirrors, light under the roof; 3.6 to 10.1 s against 1.8 to 2.6 s for 1.8 s of 1080p60).
-- Seen, not from this branch (the hidden copy draws the same): the skater of a demo whose outfit has items this PC lacks can have no lower legs under shorts. Likely, not proven: `profile_text_here`
-  puts default parts for the missing ones, and then `leg_for_pants` finds no leg that fits (create_skater.cpp).
+- Seen, not from this branch (the hidden copy draws the same): the skater of a demo whose outfit has items this PC lacks can have no lower legs under shorts. Fixed after it, entry above.
 - NOT checked: by hand with a pad, AMD / Intel cards, Skate 1 / Skate 2 maps and their HUDs, keyed cameras and slow motion in a real video (tests only), a minimised window.
 - State: merged into CE main 2026-12-31, "Merge it"; not pushed.
 
