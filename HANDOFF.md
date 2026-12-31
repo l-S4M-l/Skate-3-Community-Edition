@@ -38,6 +38,12 @@ RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-1
   (720p60: 2.2 s, the hidden copy 18.8 s for the same clip, same moments and scores), World Only with both masks, 4K without the HUD, a cancel half way (no file left, the
   game's size and filter back), the Advanced Editor's Best Quality (56 s for 1 s of 1080p60: 32 renders a frame at 4 times the pixels), a Party Play demo ("Go!", timer and score
   right from the first frame).
+- CE main a3c78356 (Drifty's 95 commits) joined after that. His Ray Tracing row set the hidden copy's `--render-rays`; the running game now has `render::host_video_rays` for the
+  video's length (`EditorHost::video_rays`). His Skater row needs nothing: the video draws the skater the editor shows.
+- Checked on the joined code: full build, 297 of 297 tests; hidden renders again: the live ride from the menu, a Party Play demo with the replay's skater and with Mine, the same
+  clip with Ray Tracing Ultra and Off (the glass mirrors, light under the roof; 3.6 to 10.1 s against 1.8 to 2.6 s for 1.8 s of 1080p60).
+- Seen, not from this branch (the hidden copy draws the same): the skater of a demo whose outfit has items this PC lacks can have no lower legs under shorts. Likely, not proven: `profile_text_here`
+  puts default parts for the missing ones, and then `leg_for_pants` finds no leg that fits (create_skater.cpp).
 - NOT checked: by hand with a pad, AMD / Intel cards, Skate 1 / Skate 2 maps and their HUDs, keyed cameras and slow motion in a real video (tests only), a minimised window.
 - State: NOT merged; waits for the user's word.
 
