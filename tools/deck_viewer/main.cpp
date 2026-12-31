@@ -19684,18 +19684,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     |(test_pad_frames>0?test_pad_buttons:0);};
             {static auto log_flushed=now; // the log on disk every second (a game that crashes, or is closed on a hang, keeps it)
              if(now-log_flushed>=std::chrono::seconds(1)){log_flushed=now;std::cout.flush();}}
-            if(skate3::render::verbose_log()){ // ==== verbose log ====
-                // every 10 s a VERBOSE line: the time of day, the frame rate, the game's ticks, the memory left
-                static auto verbose_since=now;static std::uint64_t verbose_frames=0;
-                ++verbose_frames;
-                if(const double s=std::chrono::duration<double>(now-verbose_since).count();s>=10.){
+            { // ==== crash reports ==== every 10 s, in every log (a report of low fps held no fps): the time of day, the frame rate, the slowest
+              // frame, the game's ticks, the memory left
+                static auto speed_since=now;static std::uint64_t speed_frames=0;static double speed_slowest=0;
+                ++speed_frames;speed_slowest=std::max(speed_slowest,static_cast<double>(raw_frame_seconds));
+                if(const double s=std::chrono::duration<double>(now-speed_since).count();s>=10.){
                     MEMORYSTATUSEX memory{};memory.dwLength=sizeof(memory);GlobalMemoryStatusEx(&memory);
                     SYSTEMTIME t{};GetLocalTime(&t);
                     char line[200];
-                    std::snprintf(line,sizeof line,"VERBOSE %02u:%02u:%02u frame=%llu fps=%.1f tick=%llu free_ram_mb=%llu commit_free_mb=%llu\n",t.wHour,t.wMinute,t.wSecond,
-                                  static_cast<unsigned long long>(viewer.presented_frames()),static_cast<double>(verbose_frames)/s,static_cast<unsigned long long>(lab.ticks()),
+                    std::snprintf(line,sizeof line,"SPEED %02u:%02u:%02u fps=%.1f slowest_ms=%.1f frame=%llu tick=%llu free_ram_mb=%llu commit_free_mb=%llu\n",t.wHour,t.wMinute,t.wSecond,
+                                  static_cast<double>(speed_frames)/s,speed_slowest*1000.,static_cast<unsigned long long>(viewer.presented_frames()),static_cast<unsigned long long>(lab.ticks()),
                                   static_cast<unsigned long long>(memory.ullAvailPhys>>20),static_cast<unsigned long long>(memory.ullAvailPageFile>>20));
-                    std::cout<<line;verbose_since=now;verbose_frames=0;
+                    std::cout<<line;speed_since=now;speed_frames=0;speed_slowest=0;
                 }
             }
             if(g_pads){ // ==== controllers ==== the four slots' pad words (XInput pads unchanged; PS pads / RPCS3 configs mapped)
@@ -22093,7 +22093,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto online_first_char=online_typed.find_first_not_of(' ');
                         if(online_first_char==std::string::npos)return;
                         const std::string online_line=online_typed.substr(online_first_char,online_typed.find_last_not_of(' ')-online_first_char+1);
-                        std::cout<<(online_play::Session::instance().send_chat(online_line)?"ONLINE chat sent: ":"ONLINE chat line not sent: ")<<online_line<<'\n';};
+                        std::cout<<(online_play::Session::instance().send_chat(online_line)?"ONLINE chat sent\n":"ONLINE chat line not sent\n");};
                     if(menu->chat_typing()&&!online_chat.chat_enabled()){menu->close_chat();std::cout<<"ONLINE chat prompt closed (not in a game)\n";}
                     static const std::wstring online_chat_test=[]{wchar_t* e=nullptr;std::size_t n=0;std::wstring v;if(_wdupenv_s(&e,&n,L"SKATE3_ONLINE_TEST_CHAT")==0&&e)v=e;std::free(e);return v;}();
                     static const std::string online_chat_shots=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_SHOTS")==0&&e)v=e;std::free(e);return v;}();
