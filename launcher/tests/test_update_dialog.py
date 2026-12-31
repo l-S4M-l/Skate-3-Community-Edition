@@ -113,6 +113,6 @@ def test_launch_rows_keep_their_height(qtbot, services):
     window.navigate(window.SETTINGS_PAGE); window.ui.settingsTabs.setCurrentIndex(1)
     window.resize(1, 1); qtbot.wait(50)  # the smallest size the window allows
     rows = [row for row in window.ui.settingsTabs.currentWidget().findChildren(QWidget, "settingRow") if row.isVisible()]
-    assert len(rows) == 7
+    assert len(rows) == 8
     for row in rows:
         assert row.height() >= max(row.minimumSizeHint().height(), row.heightForWidth(row.width()))

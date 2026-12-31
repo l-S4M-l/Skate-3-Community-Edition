@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE LAUNCHER'S TRAY CAN BE TURNED OFF (2026-12-31, branch `launcher-tray-option` on CE main 921e0cf5, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
+  session bug shi; user: "make it so you can turn off the launcher from going to tray please"; merged into CE main 2026-12-31; not pushed)
+- Settings > Launch > Launcher > Keep running in the tray (`ui.tray` in the launcher's settings.json), on as before. On: Play hides the launcher in the
+  tray, and its X only ever hid it there too. Off: no icon, the window stays while the game runs, and the X really ends the launcher.
+- Off, and the X pressed while the game runs: play time stops counting until the launcher is open again (the game itself goes on).
+- A PC without a tray: the X ends the launcher as well (before, it stayed in memory with no way back to it).
+- Checked: the launcher's tests; the real launcher (main.py) on a desktop of its own, its X pressed: off = the process ends with code 0, on = it stays.
+  NOT checked: a packed launcher.exe, a real game started from it, the restart after an update with it off.
+
 PLAYTEST 955708 (2026-12-31, CE main 62d7f989; user: "put driiftys in the build playtest as fast as possible").
   Replaces 825969, which is release V.0.5.5.
 - Everything merged after 825969: the entries between this one and PLAYTEST 825969. Notes since V.0.5.5: build-dist\discord-955708.md.
