@@ -616,6 +616,16 @@ level. MESH holds every level's triangles in runs (cell, level, material); LODS 
   lod_merged -> render::lod_blocks (each block's box and distance), select_lod_blocks (each frame) and the scene cull. Not in it:
   blended runs (sorted triangle by triangle), a cell wider than a block (a huge plane would hold the block's box near), a block with
   nothing to merge. Nothing is written into the pack: maps packed before have it too. `SKATE3_FAR_BLOCKS=0` turns it off (A / B).
+  Measured 2026-12-31, hidden, 2560x1440, eight small cores, a made-up town of 2.8 million triangles in 4,678 cells (all boxes,
+  so its last level is as heavy as its first: the worst case). Block size, frames per second in a street / on a roof: off 357 /
+  376, 32 m 366 / 372, 64 m 448 / 449, 128 m 546 / 538, 128 m blocks from 256 m on 584 / 538. From high above: off 148-153, 128
+  m 287-303. Recording the frame falls from 2.4 to 0.5 ms (6.4 to 0.6 from high above).
+  The price: inside a block the cells are not drawn nearest first and are not culled one by one, so the graphics card does more
+  (street 1.1-1.5 -> 1.6-2.0 ms, 16 % more triangles). Where the card is the limit and the far cells cannot be simplified, that
+  can cost a little; 64 m blocks cost the card about nothing but win half as much.
+  On maps of ordinary size it makes no difference: Grind from up high (a copy, 1,687 cells) 377 frames per second with it and
+  370 without, snow sesh from above (a copy, 267 cells) 935 and 943 (medians of four runs each, in balanced order; other builds
+  were running beside it. Earlier runs that always started with it on showed it a little slower: that was the order).
 - snow sesh: 267 cells; 387,101 triangles, 69,566 at level 1, 32,416 at level 2; the pack 8.1 -> 8.5 MB, 5 s longer to pack. At the
   spawn (inside the tunnel) 104k -> 97k triangles drawn and the same picture (difference 0.0002); 927 clusters (the runs) instead
   of 4,286 HOST blocks, overdraw unchanged (1.71 per pixel).

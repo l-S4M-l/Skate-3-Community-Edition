@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+BIG CUSTOM MAPS: FAR BLOCKS DRAWN AS ONE RUN EACH (2026-12-31, branch `custom-map-lods` on CE main bae12203, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, session custom map LODs, started by the CE main session; user: "do build in a system for maps to have lods so if
+  we do anything less risky but large map we can do it"; NOT merged, not pushed)
+- Map packs already had three levels of detail per 32 m cell; on a big map the processor still paid for every far cell. Now 128 m blocks that are 128
+  m away or more are drawn as one run per kind of material: the same triangles, the same picture. Built when a pack is loaded: no new pack format, old
+  packs have it too. How, numbers and the price on the graphics card: research/CUSTOM_MAPS.md "The far level". `SKATE3_FAR_BLOCKS=0` = without it.
+- Checked: pictures with and without it are the same in nine views (a made-up town, copies of Grind and snow sesh; only the "Compiling shaders" bar
+  differs). On maps of ordinary size it makes no difference: Grind from up high (a copy, 1,687 cells) 377 frames per second with it and 370 without,
+  snow sesh from above (a copy, 267 cells) 935 and 943 (medians of four runs each, in balanced order; other builds were running beside it. Earlier
+  runs that always started with it on showed it a little slower: that was the order).
+- Full tests on this code (228b9f98): 291 pass, 3 skip (they need discs), `other_settings` failed twice, then passed 16 of 16: Windows now and then
+  refuses the rename in tools/deck_viewer/playtest_config.hpp (one try, no retry), so a setting is not saved. Not from this branch, not fixed.
+- NOT checked: riding a big map with it, a weak graphics card, the merge with a newer main. The whole map is still loaded at once: this helps the
+  frame rate, not memory or loading. A `.blend` opened without packing has no levels of detail.
+
 THE LAUNCHER CAN BE RESIZED FROM ANY EDGE OR CORNER (2026-12-30, branch `launcher-resize` on CE main bc3e7854, worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "allow the launcher to be resized btw"; merged into CE main 2026-12-30, "Merge it"; not pushed)
 - The window draws its own frame. It could be resized before, but no arrow ever showed, and a press only counted where it reached the window itself (not over a list or button).
