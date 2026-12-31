@@ -369,6 +369,58 @@ void item_limit_tests() {
     }
 }
 
+// A character cut into parts shares few points between them, whatever order its file lists its triangles in (scattered here).
+void character_parts_tests() {
+    namespace items = online::items;
+    constexpr std::uint32_t side = 60, line = side + 1;
+    std::vector<float> points, uvs;
+    std::vector<std::uint32_t> corners;
+    for (std::uint32_t y = 0; y < line; ++y)
+        for (std::uint32_t x = 0; x < line; ++x) {
+            points.insert(points.end(), {float(x) / side, 1.8f * float(y) / side, 0.f});
+            uvs.insert(uvs.end(), {float(x) / side, float(y) / side});
+        }
+    for (std::uint32_t i = 0; i < side * side; ++i) {
+        const auto q = i * 1009 % (side * side), a = q / side * line + q % side;
+        corners.insert(corners.end(), {a, a + 1, a + line, a + line, a + 1, a + line + 1});
+    }
+    const auto n = [](std::size_t v) { return std::to_string(v); };
+    std::string json = R"({"asset":{"version":"2.0"},"nodes":[{"name":"Hips","children":[1]},{"mesh":0}],"skins":[{"joints":[0]}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},"indices":2}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":)" + n(line * line) +
+        R"(,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":)" + n(line * line) + R"(,"type":"VEC2"},{"bufferView":2,"componentType":5125,"count":)" + n(corners.size()) +
+        R"(,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":)" + n(points.size() * 4) + R"(},{"buffer":0,"byteOffset":)" + n(points.size() * 4) +
+        R"(,"byteLength":)" + n(uvs.size() * 4) + R"(},{"buffer":0,"byteOffset":)" + n((points.size() + uvs.size()) * 4) + R"(,"byteLength":)" + n(corners.size() * 4) +
+        R"(}],"buffers":[{"byteLength":)" + n((points.size() + uvs.size() + corners.size()) * 4) + "}]}";
+    while (json.size() % 4) json += ' ';
+    const auto bytes = static_cast<std::uint32_t>((points.size() + uvs.size() + corners.size()) * 4), text = static_cast<std::uint32_t>(json.size());
+    const std::uint32_t head[] = {0x46546C67u, 2u, 28 + text + bytes, text, 0x4E4F534Au}, bin[] = {bytes, 0x004E4942u};
+    const auto file = std::filesystem::temp_directory_path() / "skate3_online_play_tests_character.glb";
+    {
+        skate3::io::ofstream out(file, std::ios::binary | std::ios::trunc);
+        const auto put = [&](const void* data, std::size_t size) { out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size)); };
+        put(head, sizeof head); put(json.data(), json.size()); put(bin, sizeof bin);
+        put(points.data(), points.size() * 4); put(uvs.data(), uvs.size() * 4); put(corners.data(), corners.size() * 4);
+    }
+    const auto id = assets::full_character_id("pack", "man");
+    assets::set_full_characters({{"pack", "Pack", "man", "Man", id, false, file, {}}});
+    items::Limits limits;
+    limits.indices = 6000; // 2000 triangles a part
+    std::string why;
+    const auto made = online_items::make_character_items(id, limits, why);
+    check(made && made->size() == 5, "7200 triangles go as a skeleton and four parts " + why);
+    if (made && made->size() == 5) {
+        std::vector<items::Item> got;
+        for (const auto& [key, item] : *made) got.push_back(items::decode_item(item));
+        const std::vector<const items::Item*> parts{&got[1], &got[2], &got[3], &got[4]};
+        const auto whole = online_items::assemble_character(got[0], parts);
+        std::size_t triangles = 0;
+        for (const auto& p : whole.primitives) triangles += p.indices.size() / 3;
+        check(triangles == 7200 && whole.vertex_count() < line * line * 5 / 4, "whole again, with " + n(whole.vertex_count()) + " points for its " + n(line * line));
+    }
+    assets::set_full_characters({});
+    std::filesystem::remove(file);
+}
+
 // ==== live rename ==== when the second connection, under the new name, takes over from the player's old self (user 7).
 void rename_tests() {
     using Next = op::Rename::Next;
@@ -458,6 +510,7 @@ int main(int argc, char** argv) {
         round_pace_tests();
         textures_off_tests();
     item_limit_tests();
+    character_parts_tests();
         afk_tests();
         rename_tests();
         auto bank = std::make_shared<anim::abin::Bank>(anim::abin::Bank::load(argv[1]));

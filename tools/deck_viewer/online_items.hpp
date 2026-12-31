@@ -438,6 +438,8 @@ inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_cha
             if (glb.primitives[p].material == m)
                 for (std::uint32_t t = 0; t + 2 < glb.primitives[p].indices.size(); t += 3) tris.emplace_back(p, t);
         if (tris.empty()) continue;
+        if (tris.size() * 3 > limits.indices || glb.vertex_count() > limits.vertices) // several parts: cut by height, so they share few points whatever order the file has
+            std::ranges::stable_sort(tris, {}, [&](const auto& t) { const auto& p = glb.primitives[t.first]; return p.positions[p.indices[t.second]][1]; });
         // the pictures, factors baked in (shared by the material's parts)
         std::vector<items::Item::Texture> textures;
         {
