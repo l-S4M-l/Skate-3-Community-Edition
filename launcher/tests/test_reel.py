@@ -144,12 +144,13 @@ def test_adding_copies_under_a_free_name_and_never_twice(folder, tmp_path: Path)
     with pytest.raises(ValidationError): reel.add(replays / "junk.s3replay", exe)
 
 
-def test_dropped_demos_are_added_and_the_last_is_picked(qtbot, services, folder, tmp_path: Path) -> None:
+def test_dropped_demos_are_added_and_the_last_is_picked(qtbot, services, folder, tmp_path: Path, monkeypatch) -> None:
     from conftest import make_sce
     from PyQt5.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
     from PyQt5.QtGui import QDragEnterEvent, QDropEvent
     from gui.main_window import MainWindow
     exe, demos, _ = folder
+    monkeypatch.setattr(MainWindow, "_ask", lambda *a: False)  # (the new mod stays off)
     window = MainWindow(services); qtbot.addWidget(window); page = window.reel
 
     def drop(*files: Path) -> None:
