@@ -3,9 +3,9 @@ dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:light
 fog_brightness	n:100
-fog_density	n:100
-fog_start	n:60
-fog_tint	n:2
+fog_density	n:60
+fog_start	n:150
+fog_tint	n:0
 foliage_season	s:original
 format	n:1
 god_ray_strength	n:8
@@ -19,10 +19,10 @@ live_reflections	b:1
 name	s:Big Sky
 neon_indicators	b:1
 scene_refinements	b:1
-sky	s:Big Sky.exr
+sky	s:Wide Sky.exr
 sky_brightness	n:-1
 sky_lighting	b:1
-sky_rotation	n:90
+sky_rotation	n:195
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:6

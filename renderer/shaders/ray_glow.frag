@@ -19,10 +19,23 @@ layout(push_constant) uniform Push {
     mat4 clip_to_world;
     vec4 camera;
     vec4 size;
-    uvec4 what; // y the frame's number, z the lights a pixel picks
+    uvec4 what; // y the frame's number, z the lights a pixel picks (the upper half: where the frames before have plenty)
 } pc;
 layout(location = 0) out vec4 result; // rgb the light, a the pixel's distance
 
+// A light with `share` of all the light so far takes the picks it wins from the ones before; what is left of each number is a new one. (Not a number at a time out of an array:
+// the card keeps those in memory. Most pixels pick one.)
+void take(int what, float share, bool one, inout vec4 pick, inout ivec4 chosen) {
+    if (one) {
+        const bool wins = pick.x < share;
+        pick.x = wins ? pick.x / share : (pick.x - share) / (1.0 - share);
+        if (wins) chosen.x = what;
+        return;
+    }
+    const bvec4 win = lessThan(pick, vec4(share));
+    pick = mix((pick - share) / (1.0 - share), pick / share, win);
+    chosen = mix(chosen, ivec4(what), win);
+}
 vec3 place_at(ivec2 px, out float distance) {
     // (outside the picture: as far as can be, or a border pixel would measure its slope against itself)
     const bool outside = any(lessThan(px, ivec2(0))) || any(greaterThanEqual(px, ivec2(pc.size.xy)));
@@ -60,44 +73,49 @@ void main() {
     const ivec2 own = ivec2(gl_FragCoord.xy);
     const float turn = ray_turn(own);
     // one pass over them all, for each of the picks: a light takes it from the ones before with its share of the light so far. Another pick every frame.
-    const int picks = clamp(int(pc.what.z), 1, 4);
+    int picks = clamp(int(pc.what.z & 0xffffu), 1, 4);
+    if (picks > int(pc.what.z >> 16) && ray_seen(vec3((vec2(px) + 0.5) / pc.size.xy * 2.0 - 1.0, texelFetch(scene_depth, px, 0).r), distance, true) >= RAY_PLENTY) picks = max(int(pc.what.z >> 16), 1);
     const float begin = turn + fract(52.9829189 * fract(dot(vec2(own >> 2), vec2(0.06711056, 0.00583715)))) + 9.8885438 * float(pc.what.y & 1023u); // (16 x the golden ratio's part)
-    float pick[4], total = 0.0;
-    int chosen[4]; // an emitter, or 1000000 + an arrow's point
-    for (int j = 0; j < 4; ++j) pick[j] = (float(j) + fract(begin / 16.0)) / float(picks), chosen[j] = -1;
+    const bool one = picks == 1;
+    vec4 pick = (vec4(0.0, 1.0, 2.0, 3.0) + fract(begin / 16.0)) / float(picks);
+    ivec4 chosen = ivec4(-1); // an emitter, or 1000000 + an arrow's point
+    float total = 0.0;
+    const float points = glow_points();
     for (int k = 0; first >= 0 && k < GLOW_KEPT; ++k) {
         const uint i = glow_in_cell(first, k);
         if (i == 0u) break;
-        const float w = glow_from(i - 1u, world, n);
+        const float w = glow_from(i - 1u, world, n, points);
         if (w <= 0.0) continue;
         total += w;
-        const float share = w / total;
-        for (int j = 0; j < picks; ++j)
-            if (pick[j] < share) chosen[j] = int(i - 1u), pick[j] /= share;
-            else pick[j] = (pick[j] - share) / (1.0 - share);
+        take(int(i - 1u), w / total, one, pick, chosen);
     }
     const float scale = arrow_scale();
-    for (int k = 0; k < arrows * 5; ++k) {
-        const float w = glow_from_arrow(k, world, n) * dot(s3_frame.host_neon_colours[k / 5].rgb, luma) * scale;
-        if (w <= 0.0) continue;
-        total += w;
-        const float share = w / total;
-        for (int j = 0; j < picks; ++j)
-            if (pick[j] < share) chosen[j] = 1000000 + k, pick[j] /= share;
-            else pick[j] = (pick[j] - share) / (1.0 - share);
+    for (int a = 0; a < arrows; ++a) {
+        const vec4 ball = s3_frame.host_neon_arrows[a]; // (none of its five points reaches further)
+        const vec3 off = ball.xyz - world;
+        if (dot(off, off) > ball.w * ball.w) continue;
+        const float bright = dot(s3_frame.host_neon_colours[a].rgb, luma) * scale;
+        for (int k = a * 5; k < a * 5 + 5; ++k) {
+            const float w = glow_from_arrow(k, world, n) * bright;
+            if (w <= 0.0) continue;
+            total += w;
+            take(1000000 + k, w / total, one, pick, chosen);
+        }
     }
-    if (total < 1e-5) return;
+    if (total < glow_unseen()) return;
     const vec3 at = world + n * (0.004 + 0.0012 * distance);
+    const vec4 over = pick; // (numbered through from here on: the walk's own stay out of memory)
+    const ivec4 which = chosen;
     for (int j = 0; j < picks; ++j) {
-        if (chosen[j] < 0) continue;
+        if (which[j] < 0) continue;
         vec3 goal, colour;
-        if (chosen[j] >= 1000000) {
-            const int k = chosen[j] - 1000000;
+        if (which[j] >= 1000000) {
+            const int k = which[j] - 1000000;
             goal = s3_frame.host_neon_points[k].xyz;
             colour = s3_frame.host_neon_colours[k / 5].rgb / max(dot(s3_frame.host_neon_colours[k / 5].rgb, luma), 1e-5);
         } else {
-            goal = glow_place(uint(chosen[j]), world, pick[j], (begin + 16.0 * float(j)) * 2.3999632);
-            colour = glow_colour(uint(chosen[j]));
+            goal = glow_place(uint(which[j]), world, over[j], (begin + 16.0 * float(j)) * 2.3999632);
+            colour = glow_colour(uint(which[j]));
         }
         const vec3 to = goal - at;
         const float far = length(to);

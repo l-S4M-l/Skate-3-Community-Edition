@@ -18,11 +18,12 @@ lamp_temperature_kelvin	n:0
 live_reflections	b:1
 name	s:Spring Morning
 neon_indicators	b:1
+rt_sun_temperature_kelvin	n:4800
 scene_refinements	b:1
 sky	s:Bright Morning.exr
 sky_brightness	n:-1
 sky_lighting	b:1
-sky_rotation	n:300
+sky_rotation	n:240
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:4

@@ -14,6 +14,7 @@
 //   footer   what the row under the mouse does, messages
 // F12 (the game) or the mod page's Open Settings Window opens it; F12, Esc or the close box shuts it. Everything goes through the running
 // mod (modding::realistic_control()): the settings are the mod's own (saved with it, in demos and TAS runs as before).
+#include "skate3/assets/list_glide.hpp"
 #include "skate3/assets/text_edit.hpp"
 #include "skate3/modding/realistic_mod.hpp"
 #include "skate3/render/ui.hpp"
@@ -101,6 +102,9 @@ private:
     rui::Rect panel_, header_, tabs_, groups_, body_, presets_, footer_;
     std::uint32_t active_ = 0;   // the button pressed (released over it = a click)
     int drag_row_ = -1;          // the slider being dragged
+    assets::BarDrag bar_;        // the list's scroll bar
+    assets::ListGlide glide_, preset_glide_; // ==== smooth scroll ==== the wheel's
+    std::string glide_list_;
     bool drag_changed_ = false;
     std::string hint_;           // the row under the mouse
     std::vector<PresetItem> items_;

@@ -18,6 +18,7 @@ add_executable(skate3_deck_viewer main.cpp graph_skater.cpp air_trajectory.cpp g
                realistic_screen.cpp # ==== Realistic Mod ==== the mod's settings window (realistic_screen.hpp)
                weather_sounds.cpp # ==== weather ==== the thunder / rain recordings (weather_sounds.hpp)
                plugin_host.cpp # ==== plugins ==== loading plugin mods (code from a .sce: plugin_host.hpp)
+               crash_report.cpp # ==== crash report ==== what a crash leaves behind (crash_report.hpp)
                alloc_report.cpp) # ==== memory ==== SKATE3_ALLOC_REPORT_MB: the live big allocations by call stack
 if(MSVC)
   target_sources(skate3_deck_viewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../long_paths/long_path_aware.manifest") # research/LONG_PATHS.md
@@ -178,7 +179,8 @@ target_link_libraries(skate3_deck_viewer PRIVATE skate3_online_release) # ==== o
 target_link_libraries(skate3_deck_viewer PRIVATE skate3_retail_cache)
 target_compile_definitions(skate3_deck_viewer PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 if(SKATE3_PLAYTEST_BUILD AND MSVC) # ==== iso playtest ==== no console window; Vulkan checked before it is needed (playtest_layout.hpp)
-  target_link_options(skate3_deck_viewer PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /DELAYLOAD:vulkan-1.dll)
+  target_link_options(skate3_deck_viewer PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /DELAYLOAD:vulkan-1.dll
+    "/MAP:$<TARGET_FILE_DIR:skate3_deck_viewer>/$<TARGET_FILE_BASE_NAME:skate3_deck_viewer>.map") # ==== crash report ==== the function at each address (tools/crash_names.py); the exe is the same
   target_link_libraries(skate3_deck_viewer PRIVATE delayimp)
   target_compile_definitions(skate3_deck_viewer PRIVATE SKATE3_PLAYTEST_BUILD=1)
 endif()
@@ -242,6 +244,13 @@ add_test(NAME particle_system_runtime COMMAND skate3_particle_system_tests)
 add_executable(skate3_trick_display_name_tests trick_display_manager_tests.cpp)
 target_link_libraries(skate3_trick_display_name_tests PRIVATE skate3_core)
 add_test(NAME trick_display_name COMMAND skate3_trick_display_name_tests)
+# The replay's trick display (demo_hud.hpp): scrubbing shows what playing up to the same tick shows.
+add_executable(skate3_demo_hud_tests demo_hud_tests.cpp)
+target_link_libraries(skate3_demo_hud_tests PRIVATE skate3_assets skate3_replay_demo)
+if(MSVC)
+  target_compile_options(skate3_demo_hud_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME demo_hud_tests COMMAND skate3_demo_hud_tests)
 # The deck viewer's console line filter (console_filter.hpp).
 add_executable(skate3_console_filter_tests console_filter_tests.cpp)
 target_compile_definitions(skate3_console_filter_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

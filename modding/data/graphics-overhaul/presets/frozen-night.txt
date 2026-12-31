@@ -18,6 +18,7 @@ lamp_temperature_kelvin	n:8000
 live_reflections	b:1
 name	s:Frozen Night
 neon_indicators	b:1
+rt_lamp_brightness	n:9
 scene_refinements	b:1
 sky	s:Blue Night.exr
 sky_brightness	n:-3

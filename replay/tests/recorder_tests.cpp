@@ -225,6 +225,110 @@ int main() {
         }
     }
 
+    // Between two samples a joint stays on its bone (user, 2026-12-31: a palm drawn at twice its length): the recorded matrices are skin
+    // matrices, whose translation is the model origin's and not the joint's, so blending them as they are carries a turning joint away.
+    {
+        using namespace skate3::replay;
+        using skate3::render::Mat4;
+        using At = std::array<float, 3>;
+        // a skin's joints, children before their parents as the retail tables have them; the last is a thigh helper; Jaw is a root that rides on Head
+        const std::vector<std::string> names{"LeftHandRing1", "LeftHand", "LeftArm", "Hips", "Jaw", "Head", "LeftUpLegHlp"};
+        const std::vector<std::int32_t> parents{1, 2, 3, -1, -1, 3, 3};
+        const std::vector<At> bind{{.596f, 1.001f, .109f}, {.513f, 1.042f, .1f}, {.18f, 1.43f, -.042f}, {0.f, .921f, 0.f}, {0.f, 1.588f, .008f}, {0.f, 1.585f, -.008f}, {.081f, .931f, 0.f}};
+        std::vector<Mat4> inverse_bind;
+        for (const auto& p : bind) inverse_bind.push_back({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -p[0], -p[1], -p[2], 1});
+        const auto place = [](const Mat4& m, const At& p) { At r{}; for (std::size_t k = 0; k < 3; ++k) r[k] = m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k]; return r; };
+        const auto apart = [](const At& p, const At& q) { return std::hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+        // the skin matrices of a pose: each joint turned about z on its parent, the Hips at `x`; the helper with a scale per axis and shear
+        const auto pose = [&](float x, float hips, float arm, float hand, float finger) {
+            std::vector<math::Bone> joint(names.size());
+            const auto on = [&](std::size_t j, const math::Bone& parent, const At& from, float turn) {
+                const double c = std::cos(turn), s = std::sin(turn);
+                joint[j] = parent * math::Bone{{c, s, 0, -s, c, 0, 0, 0, 1}, {bind[j][0] - from[0], bind[j][1] - from[1], bind[j][2] - from[2]}};
+            };
+            on(3, math::Bone{{1, 0, 0, 0, 1, 0, 0, 0, 1}, {x, 21.f, -410.f}}, bind[3], hips);
+            on(2, joint[3], bind[3], arm); on(1, joint[2], bind[2], hand); on(0, joint[1], bind[1], finger);
+            on(5, joint[3], bind[3], hand); on(6, joint[3], bind[3], 0.f);
+            joint[6] = joint[6] * math::Bone{{.62, .1, 0, .2, .76, 0, 0, .1, .88}, {}};
+            std::vector<Mat4> skin;
+            for (std::size_t j = 0; j < names.size(); ++j) {
+                const auto& b = joint[j == 4 ? 5 : j]; const At& p = bind[j == 4 ? 5 : j];
+                const auto m = b * math::Bone{{1, 0, 0, 0, 1, 0, 0, 0, 1}, {-p[0], -p[1], -p[2]}};
+                Mat4 out{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+                for (std::size_t k = 0; k < 3; ++k) { for (std::size_t c = 0; c < 3; ++c) out[4 * c + k] = static_cast<float>(m.m[3 * c + k]); out[12 + k] = static_cast<float>(m.t[k]); }
+                skin.push_back(out);
+            }
+            return skin;
+        };
+        const std::vector<std::vector<Mat4>> ticks{pose(300.f, 0.f, 0.f, 0.f, 0.f), pose(300.15f, .35f, .9f, -.7f, 1.2f), pose(300.3f, .5f, .2f, .9f, -.3f)};
+        Recorder rec2;
+        for (std::size_t t = 0; t < ticks.size(); ++t)
+            rec2.capture_with(static_cast<double>(t) * step, t == 0, snapshot, ticks[t], camera, {}, [&] { Actors x; x.recorded = true; x.shown = {math::pack_actor(1, ticks[t])}; return x; });
+        Rigs rigs;
+        rigs.skater = math::skin_rig(names, parents, inverse_bind);
+        rigs.actors = {{}, rigs.skater};
+        const auto stretch = [&](const std::vector<Mat4>& m) { // the worst change of a joint's distance from its parent
+            float worst = 0.f;
+            for (std::size_t j = 0; j < names.size(); ++j) {
+                if (parents[j] < 0) continue;
+                const auto p = static_cast<std::size_t>(parents[j]);
+                worst = std::max(worst, std::fabs(apart(place(m[j], bind[j]), place(m[p], bind[p])) - apart(bind[j], bind[p])));
+            }
+            return worst;
+        };
+        check(stretch(rec2.sample(.5 * step).joints) > .05f, "(blended about the model's origin the fast hand leaves its arm by over 5 cm)");
+        float worst = 0.f, actor = 0.f, jaw = 0.f, helper = 0.f;
+        for (const double t : {.1, .25, .5, .75, .9, 1.25, 1.5, 1.75}) {
+            const auto s = rec2.sample(t * step, rigs);
+            worst = std::max(worst, stretch(s.joints));
+            actor = std::max(actor, stretch(math::unpack_actor(s.actors.shown[0])));
+            jaw = std::max(jaw, apart(place(s.joints[4], bind[4]), place(s.joints[5], bind[4])));
+            const auto on_hips = *math::inverse(math::bone_of(s.joints[3], {})) * math::bone_of(s.joints[6], {}), want = *math::inverse(math::bone_of(ticks[0][3], {})) * math::bone_of(ticks[0][6], {});
+            for (std::size_t k = 0; k < 9; ++k) helper = std::max(helper, static_cast<float>(std::fabs(on_hips.m[k] - want.m[k])));
+        }
+        check(worst < 1e-3f, "between two samples every joint keeps its distance from its parent");
+        check(actor < 3e-3f, "a recorded actor's too");
+        check(jaw < 2e-4f, "a root drawn with the Head's matrices stays on the Head");
+        { // the same where the skin has the Jaw under the Head: drawn with its matrices on both ticks, so with its blended one too
+            auto under_head = parents;
+            under_head[4] = 5;
+            const auto m = math::blend_pose(ticks[0], ticks[1], .3f, math::skin_rig(names, under_head, inverse_bind));
+            float off = 0.f;
+            for (std::size_t k = 0; k < 16; ++k) off = std::max(off, std::fabs(m[4][k] - m[5][k]));
+            check(off < 1e-4f, "a face joint copied from the Head is the Head's between two ticks");
+        }
+        check(helper < 1e-3f, "a helper joint keeps its scale per axis and its shear");
+        check(rec2.sample(step, rigs).joints == ticks[1] && rec2.sample(0., rigs).joints == ticks[0] && rec2.sample(2 * step, rigs).joints == ticks[2], "on a tick the pose is the recorded one bit for bit");
+        const auto half = math::blend_pose(ticks[0], pose(300.f, 0.f, 0.f, 0.f, 1.2f), .5f, rigs.skater), turned = pose(300.f, 0.f, 0.f, 0.f, .6f);
+        check(apart(place(half[0], {.7f, 1.f, .1f}), place(turned[0], {.7f, 1.f, .1f})) < 1e-3f, "half way a joint has made half its turn");
+        // poses in another skater's joint order (a loaded demo): the rig by name, a joint this skin lacks (LeftArm) or has too many of
+        {
+            const std::vector<std::string> recorded{"HIPS", "Tail", "LEFTARM", "LEFTHAND", "LEFTHANDRING1"};
+            const std::vector<std::size_t> from{3, 3, 2, 1, 0};
+            std::vector<Mat4> x, y;
+            for (const auto j : from) { x.push_back(ticks[0][j]); y.push_back(ticks[1][j]); }
+            const auto rig = math::skin_rig(names, parents, inverse_bind, recorded);
+            check(rig.parents == std::vector<std::int32_t>{-1, -1, 0, 2, 3} && apart(rig.at[4], bind[0]) < 1e-6f, "the rig in the recorded order");
+            const auto m = math::blend_pose(x, y, .5f, rig);
+            check(std::fabs(apart(place(m[4], bind[0]), place(m[3], bind[1])) - apart(bind[0], bind[1])) < 1e-3f, "and the finger on its hand with it");
+            auto less = names; less[2] = "Other";
+            check(math::skin_rig(less, parents, inverse_bind, recorded).parents[3] == 0, "over a joint nobody recorded, on the next one up");
+            const auto short_pose = math::blend_pose({ticks[0].begin(), ticks[0].begin() + 4}, {ticks[1].begin(), ticks[1].begin() + 4}, .5f, rigs.skater);
+            check(short_pose.size() == 4 && std::fabs(apart(place(short_pose[0], bind[0]), place(short_pose[1], bind[1])) - apart(bind[0], bind[1])) < 1e-3f, "a pose recorded before the skin got more joints");
+        }
+        // a board: a wheel rolled by 140 degrees between two ticks turns about its axle, not about the board's origin
+        {
+            const auto rig = math::board_rig({{.05f, 0.f, .2f, .09f, .05f, .25f}, {-.1f, .08f, -.4f, .1f, .1f, .4f}});
+            check(rig.parents == std::vector<std::int32_t>{1, -1}, "the wheel on the deck");
+            const At axle{.07f, .025f, .225f};
+            const float c = std::cos(2.44f), s = std::sin(2.44f);
+            const Mat4 still{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1};
+            const Mat4 rolled{1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 5, 6 + axle[1] - c * axle[1] + s * axle[2], 7 + axle[2] - s * axle[1] - c * axle[2], 1};
+            const auto m = math::blend_pose({still, still}, {rolled, still}, .5f, rig);
+            check(apart(place(m[0], axle), place(still, axle)) < 1e-4f, "a rolling wheel stays on its axle");
+        }
+    }
+
     if (failures) { std::printf("replay_recorder_tests: %d failure(s)\n", failures); return EXIT_FAILURE; }
     std::printf("replay_recorder_tests: all passed\n");
     return EXIT_SUCCESS;

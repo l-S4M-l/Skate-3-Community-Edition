@@ -180,7 +180,7 @@ int main() {
             namespace vs = video_settings;
             const auto ini = dir / "video.ini";
             struct Game { // the running game's values, read from the file as main.cpp does
-                bool fullscreen = false, vsync = true, fps_counter = false, performance_mode = false, colour_grade = true, classic_effects = false, gpu_limit_on = true;
+                bool fullscreen = false, vsync = true, fps_counter = false, performance_mode = false, colour_grade = true, classic_effects = false, motion_blur = false, gpu_limit_on = true;
                 std::string resolution = "native", vulkan = "auto";
                 int resolution_scale = 100, fov = 100;
                 float exposure = 0.f, max_fps = 60.f, background = 30.f, gpu_limit = 100.f;
@@ -191,7 +191,7 @@ int main() {
                 const auto c = pc::load(ini);
                 Game g;
                 g.fullscreen = c.fullscreen.value(); g.vsync = c.vsync.value(); g.fps_counter = c.fps_counter.value(); g.performance_mode = c.performance_mode.value();
-                g.colour_grade = c.colour_grade.value(); g.classic_effects = c.classic_effects.value(); g.gpu_limit_on = c.gpu_limit_on.value(); g.resolution = c.resolution.value(); g.vulkan = c.vulkan.value();
+                g.colour_grade = c.colour_grade.value(); g.classic_effects = c.classic_effects.value(); g.motion_blur = c.motion_blur.value(); g.gpu_limit_on = c.gpu_limit_on.value(); g.resolution = c.resolution.value(); g.vulkan = c.vulkan.value();
                 g.resolution_scale = c.resolution_scale.value(); g.fov = c.fov_percent.value(); g.exposure = c.exposure_ev.value(); g.max_fps = c.max_fps.value();
                 g.background = c.background_fps.value(); g.gpu_limit = c.gpu_limit.value(); g.msaa = static_cast<std::uint32_t>(c.msaa.value());
                 return g;
@@ -201,7 +201,7 @@ int main() {
             std::uint32_t card = 8, renderer = 4;
             vs::Host h;
             h.fullscreen = field(&Game::fullscreen); h.vsync = field(&Game::vsync); h.fps_counter = field(&Game::fps_counter);
-            h.performance_mode = field(&Game::performance_mode); h.colour_grade = field(&Game::colour_grade); h.classic_effects = field(&Game::classic_effects); h.gpu_limit_on = field(&Game::gpu_limit_on);
+            h.performance_mode = field(&Game::performance_mode); h.colour_grade = field(&Game::colour_grade); h.classic_effects = field(&Game::classic_effects); h.motion_blur = field(&Game::motion_blur); h.gpu_limit_on = field(&Game::gpu_limit_on);
             h.resolution = field(&Game::resolution); h.vulkan = field(&Game::vulkan); h.resolution_scale = field(&Game::resolution_scale);
             h.fov_percent = field(&Game::fov); h.exposure_ev = field(&Game::exposure); h.max_fps = field(&Game::max_fps);
             h.background_fps = field(&Game::background); h.gpu_limit = field(&Game::gpu_limit); h.msaa = field(&Game::msaa);
@@ -223,7 +223,7 @@ int main() {
                 for (const auto& r : page.rows) order += " " + r.title + ",";
             }
             require(order == "Display: Fullscreen, Resolution, Resolution Scale, Field of View, Brightness,"
-                             "Graphics: Performance Mode, Anti-Aliasing, Colour Grade, Classic Effects, Vulkan Version,"
+                             "Graphics: Performance Mode, Anti-Aliasing, Colour Grade, Classic Effects, Motion Blur, Vulkan Version,"
                              "Frame Rate: Frame Rate Cap, VSync, FPS Counter, Background FPS, GPU Limit,", "the pages and their rows");
             struct Expected { const char* title; const char* key; const char* start; int choices; const char *first, *last, *first_value, *last_value; };
             for (const auto& e : std::vector<Expected>{
@@ -264,7 +264,7 @@ int main() {
                 require(lf(read_bytes(ini)) == expected, std::string(e.title) + ": only its own line changed");
             }
             for (const auto& [title, key, on] : std::vector<std::tuple<const char*, const char*, bool>>{{"Fullscreen", "fullscreen", false}, {"VSync", "vsync", true},
-                     {"FPS Counter", "fps_counter", false}, {"Performance Mode", "performance_mode", false}, {"Colour Grade", "colour_grade", true}, {"Classic Effects", "classic_effects", false}}) {
+                     {"FPS Counter", "fps_counter", false}, {"Performance Mode", "performance_mode", false}, {"Colour Grade", "colour_grade", true}, {"Classic Effects", "classic_effects", false}, {"Motion Blur", "motion_blur", false}}) {
                 std::filesystem::remove(ini);
                 game = Game{};
                 from_file();

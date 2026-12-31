@@ -46,7 +46,7 @@ def test_dropping_packages_shows_the_overlay_and_installs_each(qtbot, services, 
     files = [make_sce(tmp_path / f"drop{i}.sce", mod_id=f"drop_{i}") for i in range(3)]
     mime = QMimeData(); mime.setUrls([QUrl.fromLocalFile(str(f)) for f in files] + [QUrl.fromLocalFile(str(tmp_path / "notes.txt"))])
     window.dragEnterEvent(QDragEnterEvent(QPoint(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
-    assert window.drop_overlay.isVisibleTo(window) and window.drop_overlay.text() == "Drop files here to install"
+    assert window.drop_overlay.isVisibleTo(window) and window.drop_overlay.text() == "Drop mods, maps or demos here to add them"
     window.dropEvent(QDropEvent(QPointF(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
     assert not window.drop_overlay.isVisibleTo(window)
     qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
@@ -300,12 +300,14 @@ def test_grid_cards_share_out_the_row_and_list_rows_fill_it(qtbot, services, tmp
 
 
 def test_hud_options_is_one_card_with_a_switch_for_each(qtbot, services, tmp_path, monkeypatch) -> None:
-    # the game lists HUD Colours, HUD Style and Movable HUD as one card, HUD Options (user, 2026-12-09: "Group them")
+    # the game lists HUD Colours, Movable HUD and Classic Look as one card, HUD Options (user, 2026-12-09: "Group them"; 2026-12-31).
+    # HUD Style is a row of Classic Look: its switch, still in an older config.ini, is not listed
     from gui.main_window import HUD_OPTIONS_ID
     from gui.mod_cards import ROLE_SUBTITLE
     from gui.widgets import ToggleSwitch
     monkeypatch.setitem(globals(), "CONFIG", CONFIG + "# HUD Colours: recolour the HUD.\nhud_colours = on\n"
-                        "# HUD Style: Skate 3's, 2's or 1's HUD.\nhud_style = on\n# Movable HUD: move the HUD.\nmovable_hud = off\n")
+                        "# HUD Style: Skate 3's, 2's or 1's HUD.\nhud_style = on\n# Movable HUD: move the HUD.\nmovable_hud = off\n"
+                        "# Classic Look: the look of the map's game.\nclassic_look = on\n")
     window = _game_window(qtbot, services, tmp_path, monkeypatch)
     view = window.ui.modList
     assert _ids(window) == ["builtin:graphics_overhaul", "builtin:media_controls", HUD_OPTIONS_ID, "quick_toggle"]
@@ -316,7 +318,7 @@ def test_hud_options_is_one_card_with_a_switch_for_each(qtbot, services, tmp_pat
     assert window.selected_mod == HUD_OPTIONS_ID and window.ui.detailTitle.text() == "HUD Options"
     assert not window.hud_options_box.isHidden() and window.ui.toggleModButton.isHidden() and window.ui.removeModButton.isHidden()
     switches = {s.objectName(): s for s in window.hud_options_box.findChildren(ToggleSwitch) if not s.isHidden()}
-    assert sorted(switches) == ["hudOptionsSwitch_hud_colours", "hudOptionsSwitch_hud_style", "hudOptionsSwitch_movable_hud"]
+    assert sorted(switches) == ["hudOptionsSwitch_classic_look", "hudOptionsSwitch_hud_colours", "hudOptionsSwitch_movable_hud"]
     assert switches["hudOptionsSwitch_hud_colours"].isChecked() and not switches["hudOptionsSwitch_movable_hud"].isChecked()
     switches["hudOptionsSwitch_movable_hud"].click()
     config = tmp_path / "game" / "gamedata" / "config.ini"
@@ -386,3 +388,16 @@ def test_the_home_photo_can_be_changed_and_put_back(qtbot, services, tmp_path, m
     assert len(warned) == 1 and kept.read_bytes() == before  # a file that is no picture changes nothing
     window.reset_home_photo()
     assert not kept.exists()
+
+
+def test_a_folder_change_told_after_the_window_is_gone_does_no_harm(qtbot, services, monkeypatch) -> None:
+    """A mod folder put in by hand shows by itself; told just after the window was thrown away, the change crashed the launcher."""
+    import gc
+    told, refresh = [], MainWindow.refresh
+    monkeypatch.setattr(MainWindow, "refresh", lambda self: told.append(True) or refresh(self))
+    window = MainWindow(services); qtbot.addWidget(window); told.clear()
+    window._install_queue.append("a.sce"); (services.paths.mods / "one").mkdir(); qtbot.wait(300); assert not told  # a mod goes in
+    window._install_queue.clear(); (services.paths.mods / "two").mkdir(); qtbot.waitUntil(lambda: bool(told))
+    for n in range(3):
+        gone = MainWindow(services); QApplication.processEvents(); (services.paths.mods / f"late{n}").mkdir()
+        gone.deleteLater(); del gone; gc.collect(); QApplication.processEvents()

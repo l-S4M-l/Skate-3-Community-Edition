@@ -134,8 +134,7 @@ def read_packs_report(run: PacksRun, exit_code: int) -> tuple[list[str], int]:
         lines = []
     if "ok" not in lines:
         failed = next((line[len("failed: "):] for line in lines if line.startswith("failed: ")), "")
-        raise ValidationError(failed or f"The game closed (code {exit_code}) without naming the skater's packs. "
-                                        "Its log is gamedata\\last_run.log beside skate 3.exe.")
+        raise ValidationError(failed or f"The game closed (code {exit_code}) without naming the skater's packs.")
     packs = [line[5:].strip() for line in lines if line.startswith("pack ")]
     return packs, sum(1 for line in lines if line.startswith("unknown "))
 

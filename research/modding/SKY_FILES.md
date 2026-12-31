@@ -75,9 +75,9 @@ Checked against OpenEXR's own decode (Blender 5.2 reading the files):
 
 ## Shipped looks (2026-12-20)
 
-User: "make some graphics overhaul presets to ship using the hdris i got in my downloads". Fifteen built-in presets now (six at
+User: "make some graphics overhaul presets to ship using the hdris i got in my downloads". Twenty-five built-in presets now (six at
 first) in `modding/data/graphics-overhaul/presets/*.txt` (the same format 1 files Save New Preset writes), their skies in `skies/`:
-2048 x 1024 half-float `.exr`, DWAA (~0.6-1.7 MB each; Red Night 1024 x 512 ZIP 1.3 MB; 12.4 MB in all, 4.6 MB of it added 2026-12-24) averaged down by OpenCV INTER_AREA from Poly Haven's 4k-16k `.hdr`
+2048 x 1024 half-float `.exr`, DWAA (~0.6-1.7 MB each; Red Night 1024 x 512 ZIP 1.3 MB; 15.2 MB in all) averaged down by OpenCV INTER_AREA from Poly Haven's 4k-16k `.hdr`
 (values clipped at 65000 for half; the clear sun of Sunny Day peaked at 71 509 after averaging). Credits:
 `docs/licenses/PolyHaven-HDRIs-CC0.txt` (copied as `CREDITS.txt` beside them).
 
@@ -98,21 +98,31 @@ first) in `modding/data/graphics-overhaul/presets/*.txt` (the same format 1 file
   sun temperature (blank: the sky's own). God is God Rays' strength.
   | Preset | Sky | Rot | Bright | Sun | God | Fog | Other |
   | --- | --- | --- | --- | --- | --- | --- | --- |
-  | Sunny Day | Sunny Day | 0 | 0 | | 7 | light | |
-  | Bright Morning | Bright Morning | 90 | -1 | | 7 | light 80 % from 100 m | |
-  | Big Sky | Big Sky (side-lit) | 90 | -1 | | 8 | light blue | |
-  | Overcast | Overcast | 0 | 0 | | 4 | medium grey 130 % from 40 m | |
-  | Golden Hour | Golden Hour (sun in view at spawn) | 180 | -1 | 3500 K | 9 | medium smog | bloom 6 |
-  | Misty Dawn | Misty Dawn | 345 | -1 | 4500 K | 8 | medium 200 % from 10 m | bloom 6 |
-  | Summer Haze | Sunny Day | 300 | -1 | 4500 K | 8 | medium smog 200 % from 10 m | summer foliage, bloom 7 |
-  | Autumn Evening | Autumn Evening | 150 | -1 | 3500 K | 7 | medium smog 90 % from 50 m | autumn foliage, bloom 6 |
-  | Cherry Blossom | Sunny Day | 0 | 0 | 5500 K | 6 | light 60 % from 80 m | cherry blossom foliage, bloom 6 |
-  | Winter Day | Big Sky | 300 | 0 | 8000 K | 5 | light grey from 30 m, fog brightness 120 % | winter foliage (snow), bloom 6 |
-  | Moonlit Night | Moonlit Night | 0 | -5 | | 4 | medium night blue | lamps 6, bloom 7 |
-  | Blue Hour | Blue Hour | 0 | -3 | | 7 | medium night blue 90 % from 30 m | lamps 5 at 3000 K, bloom 7 |
-  | Purple Night | Purple Night | 0 | -5 | | 7 | heavy purple from 20 m | lamps 6 purple (hue 0.74, sat 0.85), bloom 7 |
-  | Red Night | Red Night | 0 | -6 | | 6 | heavy, sky colour, 160 % from 10 m | lamps 10 red (hue 0), bloom 6 |
-  | Driiftys Look | Moonlit Night | 0 | -7 | | 7 | heavy 250 % from 10 m | autumn foliage, lamps 7 at 2500 K, bloom 7 |
+  | Autumn Evening | Autumn Evening | 180 | -2 | 4200 K | 6 | medium smog 130 % from 30 m, brightness 80 % | autumn foliage, bloom 4 |
+  | Big Sky | Wide Sky | 195 | -1 |  | 8 | light 60 % from 150 m |  |
+  | Blue Hour | Blue Hour | 0 | -3 |  | 7 | medium night blue 90 % from 30 m, brightness 60 % | lamps 5 at 3000 K, bloom 7 |
+  | Bright Morning | Bright Morning | 90 | -1 |  | 7 | light 80 % from 100 m |  |
+  | Cherry Blossom | Sunny Day | 0 | -1 | 5500 K | 6 | light purple 100 % from 40 m | cherry blossom foliage, bloom 6 |
+  | City Dusk | Golden Hour | 195 | -3 | 3000 K | 6 | medium purple 120 % from 40 m, brightness 70 % | lamps 7 at 3000 K, bloom 7 |
+  | Driiftys Look | Moonlit Night | 0 | -7 |  | 7 | heavy 250 % from 10 m, brightness 90 % | autumn foliage, lamps 7 at 2500 K, bloom 7 |
+  | First Light | Misty Dawn | 195 | -3 | 4500 K | 8 | medium blue 220 % from 10 m, brightness 85 % | lamps 5 at 3000 K, bloom 7 |
+  | Foggy Night | Overcast | 315 | -4 |  | 9 | medium grey 350 % from 10 m | lamps 12 at 2800 K, bloom 10 |
+  | Frozen Night | Blue Night | 0 | -3 | 10000 K | 5 | heavy blue 120 % from 10 m, brightness 130 % | winter foliage, lamps 6 at 8000 K, bloom 7, traced: lamp_brightness 9 |
+  | Full Moon | Sunny Day | 150 | -5 | 11000 K | 6 | light night blue 100 % from 60 m, brightness 80 % | lamps 3 at 3200 K, bloom 6 |
+  | Golden Hour | Golden Hour | 210 | -1 | 3500 K | 9 | medium smog 70 % from 80 m | bloom 6 |
+  | Harvest Gold | Overcast | 195 | -1 | 2800 K | 9 | medium smog 170 % from 20 m, brightness 110 % | autumn foliage, bloom 6 |
+  | Misty Dawn | Misty Dawn | 345 | -1 | 4000 K | 8 | heavy 150 % from 5 m | bloom 6 |
+  | Moonlit Night | Blue Night | 165 | -4 |  | 5 | medium night blue 80 % from 40 m, brightness 90 % | lamps 7 at 2800 K, bloom 7 |
+  | Neon Night | Purple Night | 210 | -4 |  | 7 | medium blue 150 % from 15 m, brightness 140 % | lamps 9 (hue 0.53, sat 0.9), bloom 8 |
+  | Old Street Lamps | Autumn Evening | 30 | -5 |  | 8 | medium smog 130 % from 25 m, brightness 180 % | lamps 9 (hue 0.1, sat 0.9), bloom 8, traced: lamp_brightness 7 |
+  | Overcast | Overcast | 90 | -1 | 7000 K | 4 | medium grey 130 % from 40 m, brightness 90 % |  |
+  | Purple Night | Purple Night | 0 | -4 |  | 7 | heavy 100 % from 15 m, brightness 130 % | lamps 6 (hue 0.74, sat 0.85), bloom 7 |
+  | Red Night | Red Night | 0 | -6 |  | 6 | heavy 140 % from 10 m, brightness 150 % | lamps 10 (hue 0, sat 1), bloom 6 |
+  | Spring Morning | Bright Morning | 240 | -1 | 4300 K | 8 | medium 120 % from 20 m, brightness 85 % | spring foliage, traced: sun_temperature_kelvin 4800 |
+  | Summer Haze | Sunny Day | 195 | -1 | 4500 K | 8 | medium smog 200 % from 10 m | summer foliage, bloom 7 |
+  | Sunny Day | Sunny Day | 0 | -1 |  | 7 | light 50 % from 150 m |  |
+  | Toxic Green | Green Night | 0 | -5 |  | 7 | medium green 220 % from 10 m, brightness 180 % | lamps 8 (hue 0.27, sat 0.9), bloom 8, traced: sky_brightness -4 |
+  | Winter Day | Bright Morning | 0 | -1 | 8000 K | 5 | light grey 160 % from 30 m, brightness 120 % | winter foliage, bloom 6 |
   Red Night (2026-12-20, user: "a red night preset where all the lights are red and the sky is dark as fuck", "more red"): a
   grey sky with red lamps and red fog stayed grey-pink (the ambient is the sky's), the red sky is what turns it red. Driiftys
   Look (2026-12-20, user: "can u add my current graphics overhaul settings as a preset") is the user's storage.txt as is (his sky
@@ -121,6 +131,17 @@ first) in `modding/data/graphics-overhaul/presets/*.txt` (the same format 1 file
 - Skies added: Misty Dawn = citrus_orchard_road_puresky, Autumn Evening = citrus_orchard_puresky, Blue Hour =
   kloppenheim_07_puresky tinted (luminance x (0.22, 0.45, 1.15)), Purple Night = qwantani_night_puresky tinted (luminance x
   (0.55, 0.22, 1.0), made from the shipped Moonlit Night.exr). Same way as above: 2048 x 1024, DWAA from Blender.
+- 2026-12-29, user: "re work all the current presets in order to make them look good with rtx on and off but make it a toggle in the presets ray tracing on or off", "and make
+  more presets iyw and use qual checking agents to make them as good as pos". All were judged from pictures with ray tracing off and on, twice, and retuned; ten are new. Driiftys Look
+  and Bright Morning are as they were. What came out of it:
+  - Moonlit Night.exr is brown-grey, so every night on it looked the same. Blue Night and Green Night are tinted from it (luminance x (0.40, 0.78, 1.75) and (0.45, 1.05, 0.22)).
+  - Below sky brightness -5 the ground gets no darker, only sky and fog do; fog under about 70 % brightness is nearly black by night. Street Lamps Auto: off by day, about two thirds
+    at -3, full from -4.
+  - Sky Rotation turns the picture; it moves the sun's light with Sunny Day alone (the only sky whose sun is clear enough).
+  - Big Sky.exr had a red sun of six texels at its horizon, at about 1/36 of a sun's strength, and the scene was lit by it. Wide Sky.exr is the same sky with its brightest texels
+    clamped to 9 x the median: no sun of its own, so the game's lights the scene. (A new name: a player's copy of the old file would have stayed in use.)
+  - A preset's `rt_<key>` line takes the place of `<key>` while Path Tracing is on (not `rt_sky`). The Presets page's Ray Tracing row switches all of ray tracing and the shown
+    preset's look with it; what the player changed since loading it stays (builtin_mods.cpp other_look).
 - God Rays are not Sun Rays: they march the sun's shadow map for 50 m, so they give soft shafts and haze near the skater and no
   glow across the sky. Golden Hour (was Sun Rays 7) and Big Sky (6) lost that glow; more God Rays strength only partly makes up
   for it. At 9-10 on the day looks nothing washed out.

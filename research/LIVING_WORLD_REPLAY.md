@@ -51,7 +51,7 @@ It is created by a direct call, not from replay data, so **I** it is not in the 
   camera. `tools/deck_viewer/main.cpp` sets that callback to `lw::System::pose_replay`. It:
   - blends each pedestrian's two recorded local poses (`anim::blend_sample`, the counterpart of
     `AnimCommandSystem::Blend`);
-  - blends the two placements with the replay's matrix blend (`replay_math::joint_blend`: lerp + nlerp/slerp,
+  - blends the two placements with the replay's matrix blend (`replay::math::placement_blend`: lerp + nlerp/slerp,
     standing in for `rw::math::vpu::SLerp`);
   - computes the opacity from the editor camera with the recorded spawn fade;
   - draws pedestrians at LOD 0, hiding the LOD 2 instance (TU3 draws LOD 0 in replays, `RENDER_CULL_LOD.md` 1.4);

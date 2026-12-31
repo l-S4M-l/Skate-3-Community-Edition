@@ -41,6 +41,9 @@ struct ModInfo {
 std::vector<ModInfo> builtin_mods();
 // The id of the mod called `name` ("graphics-overhaul", "graphics_overhaul", any case), if there is one.
 std::optional<std::string> mod_id(const std::string& name);
+// ==== Classic Look ==== HUD Style was a mod of its own until 2026-12-31. Its saved pick, taken once: with `use` a Skate 2 / Skate 1 HUD
+// becomes Classic Look's HUD row, the other rows as the game was without that mod. True when one moved (Classic Look has to be on then).
+bool take_hud_style(const std::filesystem::path& data_dir, bool use);
 
 // What the game itself provides to the mods (main.cpp fills it; a missing function means "not available").
 struct ModPaintPick {

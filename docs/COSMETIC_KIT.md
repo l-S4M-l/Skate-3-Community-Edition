@@ -77,8 +77,10 @@ Every item is drawn with the game's PBR shading, under the scene's sun and sky.
 
 ## Limits
 
-- **Mesh size:** at most 65,535 points per item, as the game counts them (the panel warns). Items with their own mesh can't be
-  recoloured in Edit Skater: their colours are their texture's.
+- **Mesh size:** you always see your own item. Other players online see it up to **200,000 triangles** (the panel warns; at most 300,000
+  points as the game counts them) and 30 MB with its pictures; a bigger one shows as the game's own item. A server from before 2026-12-31
+  takes 65,536 triangles, 65,535 points and 8 MB. Each player can set a lower limit for what their game loads (launcher, Settings > Game >
+  Online). Items with their own mesh can't be recoloured in Edit Skater: their colours are their texture's.
 - **Picture size:** images are taken as they are, and the game scales them to at most 2048 pixels a side.
 
 ## Full characters
@@ -111,7 +113,8 @@ The rules the game checks (Check Character tells you before you export):
   count: Check counts it as the `.glb` will.
 - The skeleton and meshes must sit where the skater stands (the origin, facing -Y) with no location, rotation or scale of their own.
 
-Online: a character is sent to the other players only up to **50,000 points**. Above that, or if a player turned off Custom Meshes
+Online: a character is sent to the other players only up to **200,000 triangles** (players on a game from before 2026-12-31 see it up to
+50,000 points). Above that, above the limit a player set in the launcher (Settings > Game > Online), or if a player turned off Custom Meshes
 (Game Settings > Mods > Other) or Custom Textures (the online Player List), they see the default skater instead. You always see your own.
 
 ## Making the kit (maintainers)

@@ -27,6 +27,8 @@ public:
     ~TrickDisplayScreen() override;
     void publish(TrickDisplayInput,TrickDisplayEvents={});
     void jump(TrickDisplayInput next); // HOST: a replay was wound to another tick (Skate 1's movie only)
+    // The movie from its start, nothing published: its trick list is the movie's own, so another replay time starts it over
+    void reset();
     void update(double seconds);
     void render(std::vector<render::UiVertex>&,std::vector<render::UiBatch>&)const;
     AptPlayer* player()const{return player_.get();}
@@ -39,6 +41,7 @@ public:
     bool skate1()const{return skate1_;} // Skate 1's trick display (hudComponents/trickdisplay), driven its own way
     std::string_view source()const{return movie_&&movie_->asset?std::string_view(movie_->asset->source):std::string_view{};} // the movie's
 private:
+    void load();
     void call(std::string_view);
     void report();
     std::size_t reported_{};

@@ -29,12 +29,30 @@ inline constexpr std::array<std::uint8_t, 4> EXTENSION_MAGIC{'S', '3', 'C', 'E'}
 inline constexpr std::uint8_t EXTENSION_VERSION = 1;
 inline constexpr std::uint32_t FEATURE_ITEMS = 1;
 inline constexpr std::uint32_t FEATURE_TOURNAMENT = 2; // ==== tournament ==== the server has them (tournament.hpp)
+inline constexpr std::uint32_t FEATURE_BIG_ITEMS = 16; // items past SMALL_LIMITS (bits 4 and 8: the physics sets of branch skate1-2-physics)
 inline constexpr std::size_t EXTENSION_BYTES = 9; // magic, version, features
 inline constexpr std::size_t GRANT_BYTES = 21;    // magic, version, features, max item, max manifest, chunk
-inline constexpr std::uint32_t MAX_ITEM = 8u << 20;           // the most bytes of one item
+inline constexpr std::uint32_t MAX_ITEM = 30u << 20;          // the most bytes of one item (user 2026-12-30: "up the limit to 30mb and like 200k tris")
 inline constexpr std::size_t MAX_MANIFEST_ITEMS = 24;         // the most items one player announces
-inline constexpr std::uint64_t MAX_MANIFEST_BYTES = 32u << 20; // their sizes summed
+inline constexpr std::uint64_t MAX_MANIFEST_BYTES = 64u << 20; // their sizes summed
 inline constexpr std::uint32_t CHUNK = 16u << 10;             // the most bytes of one chunk
+inline constexpr std::size_t MAX_VERTICES = 300'000, MAX_INDICES = 600'000; // of one mesh
+// What a mesh costs those who see it, in fitting it to a skater and in drawing it: how far its points are from the middle (m), its
+// triangles' surface in all (m2) and the 2 cm cubes they lie in, a large one counted as 1024. The most of 171 real items: 1.5, 1 and 33,000
+inline constexpr float MAX_REACH = 2.5f;
+inline constexpr double MAX_SURFACE = 20, MAX_CUBES = 1'000'000;
+
+// What a player's own items may be on a connection. Every game and server before 2026-12-31 holds to SMALL_LIMITS: such a game leaves at a
+// manifest past them, such a server drops the player who sends one. So a player goes past them only on a server that granted
+// FEATURE_BIG_ITEMS, and that server tells an older game of the items within them only.
+struct Limits {
+    std::uint32_t item = MAX_ITEM;
+    std::uint64_t manifest = MAX_MANIFEST_BYTES;
+    std::size_t vertices = MAX_VERTICES, indices = MAX_INDICES;
+    double cubes = MAX_CUBES;
+    bool operator==(const Limits&) const = default;
+};
+inline constexpr Limits SMALL_LIMITS{8u << 20, 32u << 20, 65'535, 196'608, 300'000};
 
 // The bytes a connect carries after its proof to ask for `features`.
 Bytes connect_extension(std::uint32_t features);
@@ -45,6 +63,7 @@ struct Grant {
     std::uint32_t features = 0, max_item = 0, max_manifest = 0, chunk = 0;
     bool items() const { return (features & FEATURE_ITEMS) != 0; }
     bool tournaments() const { return (features & FEATURE_TOURNAMENT) != 0; }
+    Limits limits() const; // this game's items' on the connection
 };
 std::optional<Grant> read_grant(ByteSpan after_proof);
 Bytes grant_bytes(const Grant& grant); // (tests, and a local server)
@@ -125,15 +144,11 @@ struct Item {
     bool operator==(const Item&) const = default;
 };
 inline constexpr std::size_t MAX_STRING_PACK = 64, MAX_STRING_KEY = 128, MAX_STRING_NAME = 64, MAX_STRING_SLOT = 32, MAX_JOINT_NAME = 48;
-inline constexpr std::size_t MAX_TEXTURES = 6, MAX_MESHES = 2, MAX_TEXTURE_SIDE = 1024, MAX_VERTICES = 65535, MAX_INDICES = 196608;
-// What a mesh costs those who see it, in fitting it to a skater and in drawing it: how far its points are from the middle (m), its
-// triangles' surface in all (m2) and the 2 cm cubes they lie in, a large one counted as 1024. The most of 171 real items: 1.5, 1 and 33,000
-inline constexpr float MAX_REACH = 2.5f;
-inline constexpr double MAX_SURFACE = 20, MAX_CUBES = 300'000;
+inline constexpr std::size_t MAX_TEXTURES = 6, MAX_MESHES = 2, MAX_TEXTURE_SIDE = 1024;
 // The bytes a texture of this size and format has (BC1 8, BC3 16 per 4 x 4 block); 0 for a size or format not allowed.
 std::size_t texture_bytes(std::uint8_t format, std::uint16_t width, std::uint16_t height);
-// Throws std::invalid_argument naming the rule an item breaks (the same rules decode_item holds).
-Bytes encode_item(const Item& item);
+// Throws std::invalid_argument naming the rule an item breaks (the same rules decode_item holds, or a connection's smaller `limits`).
+Bytes encode_item(const Item& item, const Limits& limits = {});
 // Throws DecodeError naming the first rule the bytes break.
 Item decode_item(ByteSpan bytes);
 

@@ -16,12 +16,10 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <sstream>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace pb_ghost {
@@ -95,16 +93,7 @@ inline Track load(const std::filesystem::path& file, std::int64_t from, std::int
 // ancestor's), -1 when none does. No recorded table: the skin's own order.
 inline std::vector<int> joint_map(const std::vector<std::string>& recorded, const std::vector<std::string>& ghost, const std::vector<std::int32_t>& parents) {
     std::vector<int> out(ghost.size(), -1);
-    if (recorded.empty()) {
-        for (std::size_t j = 0; j < ghost.size(); ++j) out[j] = static_cast<int>(j);
-        return out;
-    }
-    const auto lower = [](std::string s) { for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
-    std::unordered_map<std::string, int> at;
-    for (std::size_t i = 0; i < recorded.size(); ++i) at.emplace(lower(recorded[i]), static_cast<int>(i));
-    std::vector<int> direct(ghost.size(), -1);
-    for (std::size_t j = 0; j < ghost.size(); ++j)
-        if (const auto it = at.find(lower(ghost[j])); it != at.end()) direct[j] = it->second;
+    const auto direct = skate3::replay::math::match_joints(ghost, recorded);
     for (std::size_t j = 0; j < ghost.size(); ++j) {
         if (direct[j] >= 0) { out[j] = direct[j]; continue; }
         if (parents.size() != ghost.size()) continue;
@@ -138,9 +127,9 @@ struct Pose {
     std::array<float, 3> hips{};
 };
 
-// The ghost at history tick `tick` (a real number: blended between the recorded frames around it). False before the track's first
-// frame or after its last, and when the recorded pose cannot pose the skin.
-inline bool pose_at(const Track& t, double tick, const std::vector<int>& map, Pose& out) {
+// The ghost at history tick `tick` (a real number: blended between the recorded frames around it, on `rig`: math::skin_rig of the
+// ghost's skin). False before the track's first frame or after its last, and when the recorded pose cannot pose the skin.
+inline bool pose_at(const Track& t, double tick, const std::vector<int>& map, const skate3::replay::math::Rig& rig, Pose& out) {
     using namespace skate3::replay::math;
     if (t.frames.size() < 2 || map.empty()) return false;
     if (tick < static_cast<double>(t.frames.front().tick) || tick > static_cast<double>(t.frames.back().tick)) return false;
@@ -150,7 +139,7 @@ inline bool pose_at(const Track& t, double tick, const std::vector<int>& map, Po
     float f = 1.f;
     if (&a != &b && !b.cut && b.tick > a.tick) f = static_cast<float>((tick - static_cast<double>(a.tick)) / static_cast<double>(b.tick - a.tick));
     f = std::clamp(f, 0.f, 1.f);
-    const auto recorded = &a == &b || f >= 1.f || a.pose.count() != b.pose.count() ? skate3::replay::math::unpack_actor(b.pose) : blend_actor(a.pose, b.pose, f);
+    const auto recorded = blend_actor(a.pose, b.pose, f, rig);
     if (recorded.empty()) return false;
     out.palette.resize(map.size());
     for (std::size_t j = 0; j < map.size(); ++j) {

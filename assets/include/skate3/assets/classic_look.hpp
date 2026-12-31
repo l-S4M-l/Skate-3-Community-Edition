@@ -5,7 +5,7 @@
 // the map's own game's, or a picked one's, with that game's camera. User, 2026-12-26: "depending on what map you're on, it will change to that HUD. and the
 // color settings that it doesn't already use, and the screen effects".
 //
-// The mod sets its rows, the game says which game the loaded map is from, HUD Style says its own pick; resolve_look puts them together.
+// The mod sets its rows, the game says which game the loaded map is from; resolve_look puts them together.
 // A game whose files the player has not set up falls back to Skate 3's, each part by itself.
 // The screen effects have a switch of their own, Video Settings > Classic Effects (user, 2026-12-27: "add the effects as a toggle in video
 // settings"): on, each map gets its own game's, or with the mod the row's; off, Skate 3's everywhere.
@@ -33,13 +33,12 @@ struct LookNow {
     bool operator==(const LookNow&) const = default;
 };
 
-// `hud_pick`: HUD Style's row, used while Classic Look is off. `has_skate1` / `has_skate2`: hud_game_available. `effects`: the switch.
-LookNow resolve_look(const ClassicLook&, HudGame map, HudGame hud_pick, bool has_skate1, bool has_skate2, bool effects);
+// `has_skate1` / `has_skate2`: hud_game_available. `effects`: the switch.
+LookNow resolve_look(const ClassicLook&, HudGame map, bool has_skate1, bool has_skate2, bool effects);
 
 void set_classic_look(const ClassicLook&); // the mod
 void set_classic_effects(bool);            // config.ini classic_effects, Video Settings
 void set_map_game(HudGame);                // the game, each time a world loads
-void set_hud_style_pick(HudGame);          // HUD Style
 const ClassicLook& classic_look();
 bool classic_effects();
 HudGame map_game();

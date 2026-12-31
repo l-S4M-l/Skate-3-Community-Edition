@@ -4,6 +4,7 @@
 #extension GL_EXT_buffer_reference_uvec2 : require
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_quad : require
 // SPDX-License-Identifier: GPL-3.0-only
 // HOST (Community Edition; not TU3) ==== ray tracing ==== (research/RAY_TRACING.md; vk_renderer.cpp record_rays) what light reaches each
 // pixel of the world's depth pre-pass, by ray queries, for the world pass that follows (map.frag s3_read_rays):
@@ -18,9 +19,9 @@ layout(push_constant) uniform Push {
     mat4 clip_to_world; // clip -> world round the camera
     vec4 camera;        // its place, w: the sun's half width (tangent)
     vec4 size;          // xy the picture in pixels, z the occlusion's reach (m), w unused
-    uvec4 what;         // x as s3_frame.host_rays.x, z the rays a pixel
+    uvec4 what;         // x as s3_frame.host_rays.x, y 1: the rays after a pixel's first only where they can say something else (perf_ray_same), z the rays a pixel
 } pc;
-layout(location = 0) out vec4 result;
+layout(location = 0) out vec4 result; // a: the three in one byte, for ray_blur.frag's looks at four pixels at once
 
 vec3 place_of(ivec2 px, float depth, out float distance) { // round the camera; distance: along the view, as gl_FragCoord.w has it
     const vec4 p = pc.clip_to_world * vec4((vec2(px) + 0.5) / pc.size.xy * 2.0 - 1.0, depth, 1.0);
@@ -38,13 +39,19 @@ vec2 disc(float k, float n) { // the k-th of n points spread evenly over a disc
     return r * vec2(cos(a), sin(a));
 }
 
+// Whether a pixel's other rays are worth sending: the four pixels of a 2 x 2 did not all find the same with their first (`open`: 1 through, 0 blocked, below 0 this pixel asked
+// nothing). In full light and in full shadow, nearly all of a picture, they would. All four pixels must come here together.
+bool ask_again(float open) {
+    const vec4 all = vec4(open, subgroupQuadSwapHorizontal(open), subgroupQuadSwapVertical(open), subgroupQuadSwapDiagonal(open));
+    return open >= 0.0 && (pc.what.y == 0u || (any(equal(all, vec4(0.0))) && any(equal(all, vec4(1.0)))));
+}
 void main() {
     result = vec4(1.0);
     const ivec2 px = ivec2(gl_FragCoord.xy);
     const float depth = texelFetch(scene_depth, px, 0).r;
-    if (depth <= 1e-6) return; // the sky (map.vert puts it at 1e-7)
+    const bool there = depth > 1e-6; // (else the sky: map.vert puts it at 1e-7)
     float distance;
-    const vec3 p = place_of(px, depth, distance);
+    const vec3 p = place_of(px, max(depth, 1e-7), distance);
     // the surface: of the two neighbours on each axis the nearer one, so no normal across an edge
     const vec3 right = place_at(px + ivec2(1, 0)) - p, left = p - place_at(px - ivec2(1, 0));
     const vec3 down = place_at(px + ivec2(0, 1)) - p, up = p - place_at(px - ivec2(0, 1));
@@ -63,52 +70,61 @@ void main() {
         const bool lightning = (pc.what.x & 64u) != 0u; // ==== weather ====
         if (lightning) sun = normalize(s3_frame.host_weather_flash.xyz);
         const bool moving_only = (pc.what.x & 128u) != 0u; // the lightmap has everything else's shadow: what moves, where the sun would reach
-        if (dot(n, sun) <= (moving_only ? 0.0 : -0.05)) result.r = moving_only ? 1.0 : 0.0;
-        else {
-            frame_of(sun, t, b);
-            result.r = 0.0;
-            for (int k = 0; k < rays; ++k) {
-                const vec2 d = disc(turn + 16.0 * float(k), 16.0 * float(rays)) * (lightning ? 0.004 : pc.camera.w);
-                const vec3 to = normalize(sun + t * d.x + b * d.y);
-                result.r += ray_blocked(at, to, 0.0, 2000.0, moving_only ? RAY_MOVING : RAY_ALL, lod) && !(moving_only && ray_blocked(at, to, 0.0, 2000.0, RAY_STILL, lod)) ? 0.0 : each;
-            }
+        const bool faces = there && dot(n, sun) > (moving_only ? 0.0 : -0.05);
+        frame_of(sun, t, b);
+        float open = -1.0;
+        for (int k = 0; k < rays; ++k) {
+            if (k == 1 && !ask_again(open)) break;
+            if (!faces) continue;
+            const vec2 d = disc(turn * float(rays) + float(k), 16.0 * float(rays)) * (lightning ? 0.004 : pc.camera.w);
+            const vec3 to = normalize(sun + t * d.x + b * d.y);
+            const float through = ray_blocked(at, to, 0.0, 2000.0, moving_only ? RAY_MOVING : RAY_ALL, lod) && !(moving_only && ray_blocked(at, to, 0.0, 2000.0, RAY_STILL, lod)) ? 0.0 : 1.0;
+            open = k == 0 ? through : (open * float(k) + through) / float(k + 1);
         }
+        if (there) result.r = faces ? open : moving_only ? 1.0 : 0.0;
     }
     if ((pc.what.x & 2u) != 0u) {
         // One of the lamps in reach, each as likely as the share of the light it gives here (as map.frag host_lamp_light has it): over the
         // block, how many of the picked ones are seen is the share of that light that arrives.
         const vec3 lamp_base = host_source_colour(vec3(1.0, 0.78, 0.52), s3_frame.host_lamp_temperature), world = pc.camera.xyz + p;
-        float total = 0.0;
-        const uvec2 mask = host_lamp_cell(world);
+        float total = 0.0, lights[64]; // each lamp's, for the pick below; -1: out of reach
+        int count = 0;
+        const uvec2 mask = there ? host_lamp_cell(world) : uvec2(0u);
         uvec2 lamps = mask;
         while ((lamps.x | lamps.y) != 0u) {
             const int i = host_next_light(lamps);
             vec3 l;
             const float reach = host_lamp_reach(i, world, l);
-            if (reach > 0.0) total += reach * max((dot(n, l) + 0.4) / 1.4, 0.0) * dot(host_lamp_colour(i, lamp_base), vec3(0.2126, 0.7152, 0.0722));
+            const float light = reach > 0.0 ? reach * max((dot(n, l) + 0.4) / 1.4, 0.0) * dot(host_lamp_colour(i, lamp_base), vec3(0.2126, 0.7152, 0.0722)) : -1.0;
+            total += max(light, 0.0);
+            lights[count++] = light;
         }
-        if (total > 0.0) result.g = 0.0;
-        for (int k = 0; total > 0.0 && k < rays; ++k) {
+        float open = -1.0;
+        for (int k = 0; k < rays; ++k) {
+            if (k == 1 && !ask_again(open)) break;
+            if (total <= 0.0) continue;
             float left_over = total * (mod(turn * 5.0 + 3.0, 16.0) + (float(k) + 0.5) * each) / 16.0;
             vec3 to = vec3(0.0);
             lamps = mask;
+            count = 0;
             while ((lamps.x | lamps.y) != 0u) {
                 const int i = host_next_light(lamps);
-                vec3 l;
-                const float reach = host_lamp_reach(i, world, l);
-                if (reach <= 0.0) continue;
-                left_over -= reach * max((dot(n, l) + 0.4) / 1.4, 0.0) * dot(host_lamp_colour(i, lamp_base), vec3(0.2126, 0.7152, 0.0722));
+                const float light = lights[count++];
+                if (light < 0.0) continue;
+                left_over -= light;
                 to = s3_frame.host_lamps[i].xyz - at;
                 if (left_over <= 0.0) break;
             }
             // (stops short of the lamp: its own housing and the top of its post stand there)
             const float far = length(to);
             frame_of(to / far, t, b);
-            const vec2 d = disc(turn + 16.0 * float(k), 16.0 * float(rays)) * 0.12;
-            result.g += far > 0.8 && ray_blocked(at, normalize(to + t * d.x + b * d.y), 0.0, far - 0.7, RAY_ALL, lod) ? 0.0 : each;
+            const vec2 d = disc(turn * float(rays) + float(k), 16.0 * float(rays)) * 0.12;
+            const float through = far > 0.8 && ray_blocked(at, normalize(to + t * d.x + b * d.y), 0.0, far - 0.7, RAY_ALL, lod) ? 0.0 : 1.0;
+            open = k == 0 ? through : (open * float(k) + through) / float(k + 1);
         }
+        if (open >= 0.0) result.g = open;
     }
-    if ((pc.what.x & 4u) != 0u) {
+    if (there && (pc.what.x & 4u) != 0u) {
         frame_of(n, t, b);
         float open = 0.0;
         for (int k = 0; k < 2 * rays; ++k) {
@@ -117,4 +133,5 @@ void main() {
         }
         result.b = open;
     }
+    result.a = dot(floor(result.rgb * vec3(4.0, 4.0, 8.0) + 0.5), vec3(1.0, 5.0, 25.0)) / 255.0; // (1, 2 or 4 rays a pixel: quarters, for b eighths; vk_renderer.cpp ray_qualities)
 }

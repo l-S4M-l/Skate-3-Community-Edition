@@ -699,8 +699,14 @@ it shows the cumulative score"; "add in the options menu to toggle UI on/off in 
   the round's HUD from the file; Party Play re-runs its own), and the Replay Editor with its new menu row **HUD: On / Off**
   (default On): the notes of the demo in the editor (Load Demo, a played demo's editor) or this run's history, at the editor's
   `shown_tick()`; the trick display from the `hud_trick` records through the score feed's watched display (as an online round
-  shows another player's), feeding each record between two frames or, after a jump (the editor opening, scrubbing), the records
-  from the one before the last trick event within 6 s of the tick (a trick's name comes with its event). In the editor the HUD
+  shows another player's), feeding each record between two frames or, after a jump (the editor opening, scrubbing), starting the
+  movie over (`TrickDisplayScreen::reset`) and feeding the sequence on screen again with the movie's clock moved on as the ticks
+  passed (`TrickPlayer::jump`, `demo_hud::apply`; ctest `demo_hud_tests`). The movie keeps its own list of the line's tricks, so a
+  jump without the reset stacked the name once per scrubbed frame ("Kickflip" three times; fixed 2026-12-24). The movie's clock only
+  runs forward, so every step back restarts it, also between two notes (else the names and score faded early while rewinding).
+  Leaving the editor resets it too. Measured in one hidden run: rewinding and playing put the movie within 1-2 of its frames of
+  each other at the same tick. Not changed: during fast forward the movie still runs on real time, so it fades later in ticks. The HUD row is HOST (our addition), so the reference is this editor's own playback; a retail console was not
+  checked. In the editor the HUD
   the run did not keep (career cards, the event log, the vote, chase arrows) stays off. With a party or online round still running
   live, the editor leaves the round's movies to it (they are set every frame) and shows the trick display alone from the notes.
   A demo playing with the row Off draws no HUD (PauseMenuHost::set_demo_playing).
@@ -910,6 +916,14 @@ a run cost ten minutes of simulation before its first frame.
   verify from the mark and from the load alike: Party Play with four LB + Up retries (16 s / 24 s), walking with the board between marker returns, a solo 1-Up.
   Mark 1 files: t7-marker, t7-long and t8-online from their mark, ewtstest from the load after its mark missed (58 s). With every teleport taken as a mark 2, six
   sessions (1,250 to 62,800 ticks after it) were the same on every tick. A spoiled file (t7-online) is still refused.
+
+## Validate names an older version (2026-12-31, branch demo-older-version; user: "if its on a older build say was on older build version x")
+- A demo of V.0.3.4 (build 372339, sealed) was "not verified" from tick 53718 of 61080 on 825969. V.0.3.4's own exe verifies all 61,080 ticks. The bodies are the same
+  up to tick 28 and differ on tick 29, the landing after the spawn's drop: the physics corrections since (PHYSICS_PARITY.md, v.0.4.0 and v.0.5.0).
+- `replay::demo::other_version` (demo_file.hpp) names the version: the releases by build number, "an older version (build N)" for a build from before
+  `set scoring` (2026-12-30), "another version (build N)" for any other number, nothing for this build's own. **A new release needs its line there.**
+- Words only: the verdict stays "DEMO NOT VERIFIED" and the exit code 2. With no seal it says "its file says it was recorded on ..."; with a broken seal nothing.
+- Shown in the editor's Validate, the exit box of `--demo-verify`, the end notice of a re-run and the score verdict.
 
 ## Validate checks the score (2026-12-26, branch validate-score; user: "Add it")
 - Why: the checksums hold the skater, not the score. Tried on copies: a 1-Up score changed from 505 to 905 in the HUD notes with the seal line cut

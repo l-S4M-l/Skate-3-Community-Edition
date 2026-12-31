@@ -107,6 +107,11 @@ def character_test(out_dir):
     # an unweighted mesh is reported
     cube.vertex_groups.clear()
     check(any("no bone weight" in e for e in character.check(arm)[0]), "points with no bone weight are reported")
+    # past what goes online
+    limit, export.ONLINE_TRIANGLES = export.ONLINE_TRIANGLES, 11
+    check(any("past 11" in w for w in character.check(arm)[1]), "a character past the online limit is reported")
+    export.ONLINE_TRIANGLES = limit
+    check(export.triangles(cube.data) == 12, "a cube has 12 triangles")
     cube.vertex_groups.new(name="TailBase").add(list(range(len(cube.data.vertices))), 1.0, "REPLACE")
     # export
     scene.s3_char.name = "Test Robot"

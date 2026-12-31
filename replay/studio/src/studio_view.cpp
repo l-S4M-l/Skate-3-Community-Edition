@@ -189,7 +189,8 @@ void StudioScreen::draw_inspector() {
     const ui::Rect body = r;
     float& scroll = scroll_[static_cast<std::size_t>(tab_)];
     canvas_.push_clip(body);
-    ui::Rect rows{body.x, body.y - scroll, body.w, 4000.f};
+    if (std::exchange(glide_tab_, tab_) != tab_) glide_ = {}, bar_ = {};
+    ui::Rect rows{body.x, body.y - glide_.follow(scroll), body.w, 4000.f};
     const float top = rows.y;
     switch (tab_) {
     case 0: inspector_camera(rows); break;
@@ -205,6 +206,8 @@ void StudioScreen::draw_inspector() {
     scroll = std::clamp(scroll, 0.f, max_scroll);
     if (max_scroll > 0.f) {
         const float bar_h = body.h * body.h / content;
+        if (in_.pointer)
+            if (const auto to = bar_.move(in_.left_pressed, in_.left, hovered({body.right(), body.y, 9.f, body.h}), in_.y(), body.y, body.h, bar_h, scroll, max_scroll)) scroll = *to;
         canvas_.rect({body.right() + 3.f, body.y + (body.h - bar_h) * (scroll / max_scroll), 3.f, bar_h}, theme::edge);
     }
 }
@@ -344,6 +347,17 @@ void StudioScreen::inspector_camera(ui::Rect& r) {
 }
 
 void StudioScreen::inspector_look(ui::Rect& r) {
+    if (const auto pick = links.skater && links.set_skater ? links.skater() : std::nullopt) { // the whole ride's, not keyed
+        section(r, "SKATER");
+        ui::Rect row = r.take_top(theme::row);
+        const float w = (row.w - 4.f) / 2.f;
+        if (button("skater-replay", row.take_left(w), "Replay", !pick->mine, pick->problem.empty()) && pick->mine) links.set_skater(false);
+        row.take_left(4.f);
+        if (button("skater-mine", row, "Mine", pick->mine) && !pick->mine) links.set_skater(true);
+        r.take_top(6.f);
+        if (!pick->problem.empty()) { canvas_.text_fit(pick->problem, r.x, r.y, theme::small_text, r.w, theme::text_faint); r.take_top(18.f); }
+        r.take_top(4.f);
+    }
     const Look here = evaluate_look(project_.look, t_);
     const auto* key = project_.look.key_near(t_, kFrame * .5);
     {
@@ -1265,6 +1279,10 @@ void StudioScreen::draw_timeline() {
         const double total = std::max(hi - lo, 1e-3);
         const float a = static_cast<float>((view_start_ - lo) / total), b = static_cast<float>(view_len_ / total);
         canvas_.rect({bar.x + bar.w * a, bar.y, std::max(bar.w * b, 8.f), bar.h}, theme::edge);
+        if (in_.pointer)
+            if (const auto to = view_bar_.move(in_.left_pressed, in_.left, hovered({bar.x, bar.y - 3.f, bar.w, bar.h + 6.f}), in_.x(), bar.x, bar.w, std::max(bar.w * b, 8.f),
+                                               static_cast<float>(view_start_ - lo), static_cast<float>(total - view_len_)))
+                view_start_ = lo + *to;
     }
     // ---- the line under the viewport: what just happened, or what to do next
     const ui::Rect status{12.f, timeline_.y - 24.f, inspector_.x - 24.f, 20.f};

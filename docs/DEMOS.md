@@ -99,6 +99,9 @@ skate 3.exe -demo-verify clip.s3demo
 
 Nothing to watch: it runs as fast as the PC can, says what it found, and ends with exit code 0 (the run reproduces the
 recording bit for bit) or 2 (it does not; the first tick that differs is in the message and in `gamedata\last_run.log`).
+A demo replays exactly only in a game that skates the same way, so an honest one from an older version can come out differently in
+a newer one. The message then names the version that recorded it ("it was recorded on an older version, V.0.3.4 (build 372339)"):
+check it on that version. It still counts as not verified.
 With `--hidden` it shows nothing at all, for scripts.
 
 **Seals.** An official Community Edition build seals every clip of a run you play on your pad: a line at the end of the
@@ -131,7 +134,7 @@ nothing is re-run or reloaded. Leave the editor (Quit) and you are back exactly 
 first ("Go there and watch it?"), then takes you to that map as Free Skate's Locations do (your own skater, the map's loading
 screen) and the editor shows the demo there; leave it and you are skating on that map, at its start. An older file without
 recorded frames asks first and then re-runs it (your game loads again). A demo of another
-skater (someone else's) shows his recorded moves on your skater (the joints matched by name).
+skater (someone else's) shows the skater it was recorded with, or your own (**Skater**, below).
 
 In a demo's editor the menu also has **Check Demo...** (B in any of the menu's short lists goes back to the menu):
 - **Validate**: the game re-runs the demo out of sight, with the same black screen, bar and list of steps as Render (Esc, or B / Back,
@@ -149,8 +152,18 @@ Every Replay Editor's menu (a demo's or your own game's) also has **HUD: On / Of
 moment on screen (scrubbing too): the trick display with its score, and in a challenge the score bar (a Session Spot's
 cumulative score), timer, leaderboard and the rest. On by default; Off for clean footage. It is the HUD of the run the editor
 shows: a demo's from its file, your own game's from this map's run (with a Party Play or online round still going on, that
-round's HUD stays as it is now). A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
+round's HUD stays as it is now). In an online free skate the other players' names are never in the editor's
+picture. A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
 Render Video has its own choice (Show, below).
+
+A demo or saved replay of another skater also has **Skater: Replay / Mine**: the skater it was recorded with, or your own as you
+have him on now, doing the same moves. It changes at once and the replay stays where it is. In the Advanced Editor it is at the top
+of the **Look** tab. Quick Export, Render Video and Export to Blender use the skater you picked, and the next demo you open in the
+same game starts with him too. Each skater brings the deck, trucks and wheels he has on. Your own skater is back when you leave the
+editor, and nothing in the file changes.
+- No row: the replay was recorded with the skater you have on.
+- "Mine (Replay's not available)": the replay's skater cannot be shown, so yours is. Left or right says why: the demo was recorded
+  with a pro and does not say which, online play is off in your settings, or a Party Play game is running.
 
 Every Replay Editor's menu also has **Quick Export** (under **Export...** when there is more to export to): the clip between the two heads, played once inside the game and written
 into `videos\` as an .mp4, as you see it when you play it (your cameras, speeds, shake and effects; the HUD and the controller
@@ -235,6 +248,11 @@ For a demo or saved replay:
 - **Export Demo...**: a copy of the demo anywhere (a saved replay's ride, as a `.s3demo`);
 - **Rename...**: by the game's Rename Demo rule (no `\ / : * ? " < > |`, no CON / NUL ..., not a name another one has);
 - **Delete...**: after asking, to the Recycle Bin.
+
+**To add a demo somebody sent you** (since 2026-12-31), drag its `.s3demo` file from Explorer (or several at once) onto the launcher's window,
+whatever page is open. It is copied into the `demos` folder (your file stays where it was) and the Reel page opens with it picked, at the top of
+the list; the game lists it the next time you open My Replays. Nothing is replaced: another demo of that name gets a number, and one you have
+already is only picked. A file that is no demo, or a download cut short, is refused. Saved replays (`.s3replay`) go the same way.
 
 For a video: **Play** (or a double click) plays it right there in the launcher, with **Pause** (Space), a bar to jump along, its volume,
 **Open in Player** (your PC's own video player) and **Back** (Esc); **Export Copy...** (a copy of it anywhere), **Rename...** and **Delete...** as above.

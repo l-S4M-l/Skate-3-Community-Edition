@@ -118,6 +118,10 @@ std::vector<LodBlock> lod_blocks(std::span<const DrawCluster>);
 void select_lod_blocks(std::span<const LodBlock>, Vec3 eye, std::vector<std::uint8_t>& far);
 // Also fills each cluster's centre / extent.
 std::vector<ClusterGroup> group_clusters(std::span<DrawCluster>);
+// HOST ==== ray tracing ==== how many of the six faces of the sky's cube (what a reflection's ray that meets nothing shows) this frame draws. One: the sky
+// changes slowly. All: before the first use (`whole` false), in a picture that is kept (`kept`: a rendered video goes frame by frame) and while lightning
+// lights the sky. None in one more draw of the same frame (`again`).
+constexpr std::uint32_t sky_cube_faces(bool whole, bool kept, bool lightning, bool again) { return !whole ? 6u : again ? 0u : kept || lightning ? 6u : 1u; }
 
 // HOST stand-in for TU3's islands: consecutive triangles of [first, first + count) of `indices`, cut where `cull_back(t)` changes, where
 // the vertex material changes, at `max_triangles`, or when the box would grow past `max_extent` metres on any axis.

@@ -59,6 +59,17 @@ int main() {
     row("Show").change(-1);
     expect(c.show == demo::RenderShow::hud, "left from the first: HUD only");
     row("Show").change(1);
+    // ==== ray tracing ==== as the game has it unless one is picked; Ultra is the video's own
+    expect(c.rays == -1 && row("Ray Tracing").text() == "As in Game" && row("Ray Tracing").enabled(), "ray tracing as in the game by default");
+    for (const char* name : {"Off", "Low", "Medium", "High", "Ultra"}) { row("Ray Tracing").change(1); expect(row("Ray Tracing").text() == name, std::string("ray tracing right: ") + name); }
+    expect(std::string(demo::render_ray_names[static_cast<std::size_t>(c.rays)]) == "ultra", "Ultra is --render-rays ultra");
+    row("Ray Tracing").change(1);
+    expect(c.rays == -1, "past the last: as in the game");
+    row("Ray Tracing").change(-1);
+    expect(c.rays == 4, "left from the first: Ultra");
+    demo::RenderChoice none;
+    const auto without = demo::render_settings_screen(none, [] {}, false, [] { return std::string("Not on this graphics card or driver"); });
+    for (const auto& r : without.rows) if (r.title == "Ray Tracing") expect(!r.enabled() && r.text() == "Not Available", "grey on a card without ray tracing");
     row("Sound").change(-1);
     expect(!c.sound && row("Sound").text() == "Off", "sound off");
     expect(row("File Name").typed && !row("File Name").activate && row("File Name").max_length == 64, "the file name is typed");
