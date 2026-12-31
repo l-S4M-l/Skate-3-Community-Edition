@@ -42,8 +42,8 @@ struct VulkanCompat {
 
     // ---- picking: what the card offers instead of 1.3. The extensions go into `extensions`; the result is the feature chain for
     // vkCreateDevice (it lives in this object). SKATE3_VULKAN_WITHOUT="VK_KHR_dynamic_rendering ..." (tests): as a card without them.
-    // `render_passes`: without dynamic rendering, though the card offers it (dynamic_rendering_crashes).
-    void* choose_vulkan_1_2(VkPhysicalDevice physical, VulkanMode mode, std::uint32_t api, std::vector<const char*>& extensions, bool render_passes) {
+    // `broken_rendering`: without dynamic rendering, though the card offers it (dynamic_rendering_crashes).
+    void* choose_vulkan_1_2(VkPhysicalDevice physical, VulkanMode mode, std::uint32_t api, std::vector<const char*>& extensions, bool broken_rendering) {
         struct Offer { const char* name; void* features; const VkBool32* on; };
         const Offer offers[] = {{VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, &rendering_features, &rendering_features.dynamicRendering},
                                 {VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME, &sync_features, &sync_features.synchronization2},
@@ -61,7 +61,7 @@ struct VulkanCompat {
         const auto chain = [](void*& head, void* features) { static_cast<VkBaseOutStructure*>(features)->pNext = static_cast<VkBaseOutStructure*>(head); head = features; };
         for (const Offer& o : offers)
             for (const auto& e : available)
-                if (std::strcmp(e.extensionName, o.name) == 0 && !(without && std::strstr(without, o.name)) && !(render_passes && o.features == &rendering_features))
+                if (std::strcmp(e.extensionName, o.name) == 0 && !(without && std::strstr(without, o.name)) && !(broken_rendering && o.features == &rendering_features))
                     chain(have.pNext, o.features);
         std::free(without);
         vkGetPhysicalDeviceFeatures2(physical, &have);
