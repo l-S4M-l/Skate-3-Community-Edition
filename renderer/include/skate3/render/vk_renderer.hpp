@@ -321,6 +321,9 @@ struct FrameParams {
     // cut. has_motion_previous false: the previous drawn frame's view_projection (HOST fallback for hosts without a camera sim).
     bool has_motion_previous = false;
     Mat4 motion_previous_view_projection{};
+    // ==== motion blur ==== (HOST; motion_blur.frag) Video Settings > Motion Blur: the share of the way from that camera to this one that is
+    // smeared (viewer/classic_view.hpp motion_blur_share); 0 = none
+    float motion_blur = 0.f;
     // ==== mirrored world ==== (HOST) the finished 3D picture is flipped left to right, before the lens, the replay looks and `ui`.
     bool mirrored = false;
     // ==== map bend ==== (HOST; map_bend.hpp, research/MAP_BEND.md) the picture's world bent round; off: curve 0

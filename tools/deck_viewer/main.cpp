@@ -4789,6 +4789,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // ==== Classic Look ==== Video Settings > Classic Effects; written once, so the launcher lists it (after the two paths: the games are looked up once)
                 assets::set_classic_effects(g_session_config.classic_effects.value_or(config.classic_effects.value_or(false)));
                 if (!config.classic_effects) playtest_config::save_setting(argv[i], "classic_effects", "off", playtest_config::classic_effects_description);
+                // ==== motion blur ==== a choice made in play wins over the file; written once, so the launcher lists it
+                if (!g_session_config.motion_blur) g_session_config.motion_blur = config.motion_blur;
+                if (!config.motion_blur) playtest_config::save_setting(argv[i], "motion_blur", "off", playtest_config::motion_blur_description);
                 if(config.skate_it_data&&!config.skate_it_data->empty())_putenv_s("SKATE_IT_DATA",config.skate_it_data->c_str()); // ==== skate it world ==== the decrypted Skate It image / Dolphin extract assets::find_skate_it_data reads
                 { // ==== foreign cosmetics ==== Edit Skater's Y filter: the sources shown (config.ini cosmetics_sources), saved when it changes
                     auto& cas_filter=viewer::host::PauseMenuHost::cas_session();
@@ -7308,6 +7311,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         "Game Settings > Mods shows the mods as a list (list) or a grid of their icons (icons); Y switches it in the game.");
             });
         viewer.set_colour_grade(g_session_colour_grade.value_or(colour_grade_setting)); // ==== colour grade toggle ====
+        viewer.set_motion_blur(g_session_config.motion_blur.value_or(false)&&g_render_blur.renders<2); // ==== motion blur ==== (a video with its own, of several exposures, has that one)
         const auto win32 = std::static_pointer_cast<viewer::Win32Window>(viewer.share_window());
         viewer::host::CustomLogoDrop logo_drop(!options.hidden && win32 ? static_cast<HWND>(win32->native().hwnd) : nullptr);
         viewer::host::MouseLock mouse_lock(!options.hidden && win32 ? static_cast<HWND>(win32->native().hwnd) : nullptr); // click to keep the cursor in the game
@@ -7692,6 +7696,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 g_session_colour_grade=on;viewer.set_colour_grade(on);std::cout<<"COLOUR_GRADE "<<(on?"on":"off")<<" (Video Settings)\n";}};
             video.classic_effects={assets::classic_effects,[](bool on){ // ==== Classic Look ====
                 g_session_config.classic_effects=on;assets::set_classic_effects(on);std::cout<<"CLASSIC_EFFECTS "<<(on?"on":"off")<<" (Video Settings)\n";}};
+            video.motion_blur={[]{return g_session_config.motion_blur.value_or(false);},[&](bool on){ // ==== motion blur ====
+                g_session_config.motion_blur=on;viewer.set_motion_blur(on);std::cout<<"MOTION_BLUR "<<(on?"on":"off")<<" (Video Settings)\n";}};
             const auto vulkan_word=[](render::VulkanMode m){return std::string(m==render::VulkanMode::v1_3?"vulkan_1_3":m==render::VulkanMode::v1_2?"vulkan_1_2":"auto");};
             video.vulkan={[&,vulkan_word]{return g_session_config.vulkan.value_or(vulkan_word(options.vulkan));},[&,vulkan_word](std::string v){
                 g_session_config.vulkan=v;std::cout<<"VIDEO vulkan "<<v<<" (this renderer was made with "<<vulkan_word(vulkan_running)<<")\n";}};
@@ -25185,7 +25191,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             viewer.set_presentation_motion({held?0.f:static_cast<float>(frame_seconds*(tas_run?tas_speed:1.0)),std::hypot(f(body[8]),f(body[9]),f(body[10])),
                 hud_input.available?hud_input.multiplier:1.f,(flags_2472&0x0080'0000u)==0u,reset_since_snapshot,
                 scene_picker||(menu&&(menu->replay_active()||menu->cas_open()||menu->photo_index()))||(story_nis&&story_nis->hold), // (hold: the career's photo scene)
-                online_spectate_camera||caster_cam||plugin_view?static_cast<float>(frame_seconds):1.f/60.f, // (those views pass the last frame's camera, not the last tick's)
+                online_spectate_camera||caster_cam||plugin_view||debug_cam?static_cast<float>(frame_seconds):1.f/60.f, // (those views pass the last frame's camera, not the last tick's)
                 online_spectate_camera||caster_cam?std::nullopt:classic_bail});
             TransformSnapshot snapshot;
             snapshot.sim_tick = lab.ticks();

@@ -143,6 +143,7 @@ LB / RB go to another tab, up / down to another setting, left / right change it 
 | | Anti-Aliasing | `msaa` | next map; greyed out under Performance Mode |
 | | Colour Grade | `colour_grade` | at once |
 | | Classic Effects | `classic_effects` | at once: Skate 1's and Skate 2's maps with their own game's screen effects, see [Classic Look](#classic-look) |
+| | Motion Blur | `motion_blur` | at once: the world is smeared as the camera moves, the skater stays sharp. Not in the Replay Editor; videos have their own, in the render settings |
 | | Vulkan Version | `vulkan` | next start |
 | Frame Rate | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | | VSync | `vsync` | at once |

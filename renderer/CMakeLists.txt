@@ -34,6 +34,7 @@ set(SKATE3_SHADER_SOURCES
   shaders/park_mask.frag shaders/park_edge.frag shaders/blur_masked.frag shaders/fisheye.frag shaders/replay_fx.frag
   shaders/skate2_post.frag shaders/skate1_post.frag
   shaders/picture_bloom.frag # ==== picture bloom ====
+  shaders/motion_blur.frag # ==== motion blur ====
   shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/lamp_volume.frag shaders/lamp_volume.vert shaders/map_depth.frag
   shaders/shadow_caster_alpha.vert shaders/shadow_caster_alpha.frag
   shaders/hom_bones.vert shaders/hom_bones.frag shaders/hdr_output.frag shaders/ray_light.frag shaders/ray_blur.frag shaders/ray_bounce.frag shaders/ray_smooth.frag shaders/ray_mirror.frag shaders/ray_glow.frag shaders/ray_history.frag)

@@ -2706,7 +2706,7 @@ int main() {
         // real movie: their one entry after its own rows, the pages its tabs, a row that does nothing now greyed out and passed, the question of a new picture
         {
             namespace vs = video_settings;
-            bool on[7] = {false, true, false, false, true, true, false};
+            bool on[8] = {false, true, false, false, true, true, false, false};
             std::string resolution = "native", vulkan = "auto";
             int scale = 100, fov = 100;
             float exposure = 0.f, cap = 60.f, background = 30.f, gpu = 100.f;
@@ -2715,7 +2715,7 @@ int main() {
             const auto value = [](auto& v) { using T = std::remove_reference_t<decltype(v)>; return vs::Value<T>{[&v] { return v; }, [&v](T n) { v = std::move(n); }}; };
             vs::Confirm confirm;
             vs::Host h;
-            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]); h.classic_effects = value(on[6]);
+            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]); h.classic_effects = value(on[6]); h.motion_blur = value(on[7]);
             h.resolution = value(resolution); h.vulkan = value(vulkan); h.resolution_scale = value(scale); h.fov_percent = value(fov); h.exposure_ev = value(exposure);
             h.max_fps = value(cap); h.background_fps = value(background); h.gpu_limit = value(gpu); h.msaa = value(msaa);
             h.window = [] { return std::array<std::uint32_t, 2>{2560, 1440}; };
