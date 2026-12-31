@@ -11,7 +11,7 @@ const Key32 demo_owner_public_key = *key_from_hex("22df89ab8ba179596c6d30659c9a9
 
 namespace {
 
-constexpr std::uint8_t payload_version = 1;
+constexpr std::uint8_t payload_version = 2;
 constexpr std::size_t max_name = 64;
 constexpr std::string_view info = "skate3 demo owner 1";
 
@@ -27,7 +27,7 @@ Key32 box_key(const Key32& shared, const Key32& ephemeral_public, const Key32& r
 } // namespace
 
 Bytes seal_demo_owner(const DemoOwner& owner, const Key32& recipient) {
-    Bytes payload{payload_version};
+    Bytes payload{payload_version, static_cast<std::uint8_t>(owner.code_changed ? 1 : 0)};
     const auto name = std::string_view(owner.name).substr(0, max_name);
     payload.push_back(static_cast<std::uint8_t>(name.size()));
     payload.insert(payload.end(), name.begin(), name.end());
@@ -59,8 +59,14 @@ std::optional<DemoOwner> open_demo_owner(ByteSpan box, const Key32& secret) {
     // the payload (sealed by a game, so well formed; still read with every length checked)
     std::size_t at = 0;
     const auto byte = [&]() -> std::optional<std::uint8_t> { if (at >= payload.size()) return std::nullopt; return payload[at++]; };
-    if (byte() != payload_version) return std::nullopt;
+    const auto version = byte();
+    if (version != 1 && version != payload_version) return std::nullopt;
     DemoOwner owner;
+    if (version == payload_version) {
+        const auto flags = byte();
+        if (!flags) return std::nullopt;
+        owner.code_changed = (*flags & 1) != 0;
+    }
     const auto name_size = byte();
     if (!name_size || at + *name_size > payload.size()) return std::nullopt;
     owner.name.assign(reinterpret_cast<const char*>(payload.data() + at), *name_size);

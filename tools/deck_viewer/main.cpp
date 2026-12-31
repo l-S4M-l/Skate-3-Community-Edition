@@ -98,6 +98,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "online_play.hpp" // ==== online ==== online play on the Skate 2 Rust port's servers
 #include "update_check.hpp" // ==== update check ==== Options > Check for Updates
 #include "skate3/online/spectate_cycle.hpp" // ==== online ==== LB + B spectate cycling
+#include "code_watch.hpp"
 #include "skate3/online/demo_owner.hpp" // ==== demo owner ==== who recorded a demo, sealed
 #include "board_wheel_spin.hpp" // ==== online ==== the other players' boards roll their wheels
 #include "online_boundary_files.hpp" // ==== online ==== an online game's play-area boundary (static near its edge, sent back outside)
@@ -17430,7 +17431,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(const wchar_t* v=env;*v;v+=std::wcslen(v)+1)if(_wcsnicmp(v,L"SKATE3_TEST_",12)==0){test_aid=true;break;}
                 FreeEnvironmentStringsW(env);}
             return !test_aid;}();
-        lw::Settings history_lw_start;bool history_v10_start=false;std::uint64_t history_quick_change_start=0;std::size_t history_physics_start=0;
+        lw::Settings history_lw_start;bool history_v10_start=false,history_code_same=true;std::uint64_t history_quick_change_start=0;std::size_t history_physics_start=0;
         // ==== demo files v2 ==== THE LAST RUN OF A CHALLENGE (user, 2026-11-30: "if you're in a challenge either online or party play and
         // you click f10 after its your round make it save the full last run instead of saving the flashback length"): F10 saves this
         // player's last run of the challenge, not the last two minutes (replay/challenge_run.hpp: what a run is, how long it is kept).
@@ -17528,6 +17529,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // machine's hardware IDs, read only by tools/demo_id; every clip of the run carries it, and a re-saved demo keeps its own
             h.owner=skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local()});
             dropper_live::moved_since_load=false;demo_props_noted=demo_props_now(); // ==== demo start ====
+            viewer::code_watch().restart();history_code_same=true;
             history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;history_physics_start=physics_mode;
             demo_round_noted=DemoRound{}; // ==== round events ==== a new run notes from a free skater with nothing of a round's
             demo_round_noted.options=mod_options_now(); // (the header's)
@@ -17543,6 +17545,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         // What a re-run from the load cannot repeat (not recorded yet): the first such tick marks every clip that reaches it unverifiable.
         const auto history_watch=[&]{
+            // (0.4 s, after a teleport, is the longest the game ever sets this timer)
+            if(const bool same=viewer::code_watch().step()&&(!wipeout||wipeout->requests.cooldown<=.4f);history_code_same&&!same){
+                history_code_same=false;history.set_owner(skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local(),true}));}
             if(dropper_live::city_touched){ // ==== city layer ==== the player built or cleared something before this tick: clips from here on show the map as it is now
                 history.taint(demo_tick-1,"what is built on the map was changed");history.change_world(demo_tick-1,demo_world_lines());}
             if(history.tainted())return;
@@ -29659,6 +29664,7 @@ int main(int argc,char** argv){
     auto given=plain_arguments();std::vector<char*> given_argv;for(auto& a:given)given_argv.push_back(a.data());
     if(!given.empty()){argc=static_cast<int>(given.size());given_argv.push_back(nullptr);argv=given_argv.data();}
     skate3::viewer::set_map_pack_key(skate3::online::map_pack_secret()); // ==== map packs ==== the key packs are sealed and opened with
+    skate3::viewer::code_watch(); // (its first look is the code as loaded)
     skate3::replay::demo::set_seal_key(skate3::online::demo_seal_secret()); // ==== demo seals ==== the key demos are sealed and checked with
     if(argc>=3&&std::string_view(argv[1])=="--pack-map")return pack_map_command(argc,argv);
     // ==== controller config ==== `skate 3.exe -controller` (the playtest's "controller config.bat"; user 2026-11-18: "make it so
