@@ -366,6 +366,7 @@ endif()
 if(BUILD_TESTING AND SKATE3_PYTHON)
   add_test(NAME setup_readers COMMAND "${SKATE3_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/setup/test_setup_readers.py")
   add_test(NAME no_new_private_reads COMMAND "${SKATE3_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/setup/check_private_reads.py")
+  add_test(NAME crash_names COMMAND "${SKATE3_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_crash_names.py") # ==== crash report ====
 endif()
 
 # ==== tools by hand ==== No test, script or other target uses these (one in eight of the programs a full build made):

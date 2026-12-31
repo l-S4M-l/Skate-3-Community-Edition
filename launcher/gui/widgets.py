@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import logging
 import textwrap
+import time
+from pathlib import Path
 from typing import Callable
 
 from PyQt5.QtCore import QBuffer, QEasingCurve, QEvent, QIODevice, QObject, QPoint, QProcess, QRectF, QSize, QTimer, Qt, QVariantAnimation
 from PyQt5.QtGui import QColor, QFocusEvent, QImage, QImageReader, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox,
                              QComboBox, QFrame, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+
+from backend import crash_report
 
 ACCENT = QColor("#ff7400")
 SCROLLBAR_WIDTH = 10  # main.qss QScrollBar:vertical
@@ -259,8 +264,23 @@ def start_hidden_game(process: QProcess, run: object, finished: Callable[[int], 
     never says finished: it ends here at once, and `status` says why."""
     def failed(error: QProcess.ProcessError) -> None:
         if error == QProcess.FailedToStart: finished(-1); status.setText("skate 3.exe could not be started.")
-    process.finished.connect(lambda code, _status: finished(code)); process.errorOccurred.connect(failed)
+    started = time.time()
+    def ended(code: int, _status: QProcess.ExitStatus) -> None:
+        finished(code)
+        if crash_report.is_crash(code): hidden_game_crashed(Path(run.command[0]), code, started, status)
+    process.finished.connect(ended); process.errorOccurred.connect(failed)
     process.setWorkingDirectory(str(run.cwd)); process.start(run.command[0], run.command[1:])
+
+
+def hidden_game_crashed(executable: Path, code: int, started: float, status: QLabel) -> None:
+    """==== crash report ==== What happened, under what the page says already, and the crash window (gui/main_window.py show_crash)."""
+    try: report = crash_report.finish(crash_report.of_run(executable, code, started, hidden=True))
+    except OSError as exc:
+        logging.getLogger("launcher.crash").warning("No crash report: %s", exc)
+        status.setText(f"{status.text()}\nSkate 3 crashed. {crash_report.in_words(code)}"); return
+    status.setText(f"{status.text()}\nSkate 3 crashed. {report.what}")
+    window = status.window()
+    if hasattr(window, "show_crash"): QTimer.singleShot(0, lambda: window.show_crash(report.path))  # (it stays open: not in the process's slot)
 
 
 def filter_setting_rows(root: QWidget, query: str) -> int:

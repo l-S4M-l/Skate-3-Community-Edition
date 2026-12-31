@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+A CRASH LEAVES A REPORT AND OPENS A WINDOW (2026-12-30, branch `crash-report`, on CE main 33f8ca94). docs/CRASH_REPORTS.md.
+- Before: the window vanished, the log had one CRASH line, and the next start wrote over it. Now the game writes gamedata\crash-reports\crash-<time>.txt
+  (what, when, every thread's stack, registers, loaded files with versions) and the launcher shows it in its own look, with the log, less names, chat, codes
+  and folders. An error the game can name (a lost card, no memory) opens the same window in place of the message box.
+- Nothing is sent: a report leaves the PC only when the player copies or attaches it. The Send Report button is hooked to nothing until the developers
+  decide where reports go (`send` in launcher/gui/crash_report_dialog.py). The report says what was added to the game.
+- `tools/crash_names.py` turns a report's addresses into function names with the build's map (local/crash-maps, kept by tools/make_playtest.py): keep that
+  folder, a release's reports cannot be read without it.
+
 LAUNCHER SETTINGS PAGE: THE GAME'S FIRST CHANGE TO AN OLDER config.ini SHOWS (2026-12-30, branch `launcher-old-value` on CE main c441bbfa; worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix it"; merged into CE main, "Merge it"; not pushed)
 - The first time the page opens a file that lacks keys it adds them. That save came before the watch, so nobody told it, and `_own_write` stayed set and swallowed the game's next

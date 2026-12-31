@@ -62,6 +62,21 @@ void make_exe_v2(const fs::path& exe, const std::vector<Stored>& files, const st
     bytes.append(reinterpret_cast<const char*>(&zero), 8);
     write(exe, bytes);
 }
+// This program as a game that writes its log (--log below): its exit code
+DWORD run_log(const fs::path& log, const std::string& way) {
+    std::wstring command = L"\"" + pl::executable_path().wstring() + L"\" --log \"" + log.wstring() + L"\" " + fs::path(way).wstring();
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    DWORD code = 99;
+    if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, 20000);
+        GetExitCodeProcess(pi.hProcess, &code);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+    return code;
+}
 // zlib.compress(b"compressed " * 20, 9) (Python): 22 bytes for 220.
 const std::string deflated_sample("\x78\xda\x4b\xce\xcf\x2d\x28\x4a\x2d\x2e\x4e\x4d\x51\x48\x1e\x6e\x4c\x00\x87\xc1\x56\xa5", 22);
 } // namespace
@@ -84,6 +99,23 @@ int main(int argc, char** argv) {
         std::cout << "pack: " << (pack ? std::to_string(pack->files.size()) + " files, build " + pack->build_id : std::string("none")) << "\n";
         return 0;
     }
+    if (argc > 3 && std::string_view(argv[1]) == "--log") { // (a process of its own: it has no output to a file or a pipe, as a played game)
+        pl::Layout l;
+        l.log = argv[2];
+        const fs::path first = l.log;
+        const std::string way = argv[3];
+        pl::redirect_output(l);
+        std::cout << "a line of the " << way << std::endl;
+        std::cerr << "an error" << std::endl;
+        std::printf("and more\n");
+        std::fflush(stdout);
+        if (way == "none") return l.log.empty() ? 0 : 1; // (it lives on, without a log)
+        if (read(l.log) != "a line of the " + way + "\r\nan error\r\nand more\r\n") return 2;
+        if (way == "second") return l.log == first.parent_path() / "last_run-2.log" ? 0 : 3;
+        if (l.log != first) return 4;
+        if (run_log(first, "second") != 0) return 5; // another copy of the game, while this one runs
+        return read(l.log) == "a line of the first\r\nan error\r\nand more\r\n" ? 0 : 6;
+    }
     const fs::path tmp = fs::temp_directory_path() / ("skate3-playtest-layout-tests-" + std::to_string(std::random_device{}()));
     try {
         pl::Layout l;
@@ -92,6 +124,16 @@ int main(int argc, char** argv) {
         l.cache = l.gamedata / "cache";
         l.files = l.cache / "files";
         check(!pl::read_pack(tmp / "missing.exe"), "no pack on a missing exe");
+        { // ==== crash report ==== the log can be read while the game writes to it
+            fs::create_directories(tmp);
+            const fs::path log = tmp / "last_run.log";
+            check(run_log(log, "first") == 0, "the run's log can be read while it is written, and a second copy of the game has one of its own");
+            check(run_log(log, "first") == 0, "the next run writes over it");
+            SetFileAttributesW(log.c_str(), FILE_ATTRIBUTE_READONLY);
+            check(run_log(log, "second") == 0, "a log that cannot be written: the next name");
+            SetFileAttributesW(log.c_str(), FILE_ATTRIBUTE_NORMAL);
+            check(run_log(tmp / "no such folder" / "last_run.log", "none") == 0, "no log can be written: the game goes on without");
+        }
         write(tmp / "plain.exe", "MZ just a program");
         check(!pl::read_pack(tmp / "plain.exe"), "no pack on a plain exe");
 

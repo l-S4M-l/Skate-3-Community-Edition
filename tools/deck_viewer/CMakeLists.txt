@@ -18,6 +18,7 @@ add_executable(skate3_deck_viewer main.cpp graph_skater.cpp air_trajectory.cpp g
                realistic_screen.cpp # ==== Realistic Mod ==== the mod's settings window (realistic_screen.hpp)
                weather_sounds.cpp # ==== weather ==== the thunder / rain recordings (weather_sounds.hpp)
                plugin_host.cpp # ==== plugins ==== loading plugin mods (code from a .sce: plugin_host.hpp)
+               crash_report.cpp # ==== crash report ==== what a crash leaves behind (crash_report.hpp)
                alloc_report.cpp) # ==== memory ==== SKATE3_ALLOC_REPORT_MB: the live big allocations by call stack
 if(MSVC)
   target_sources(skate3_deck_viewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../long_paths/long_path_aware.manifest") # research/LONG_PATHS.md
@@ -273,6 +274,17 @@ add_test(NAME mirror_world COMMAND skate3_mirror_world_tests)
 add_executable(skate3_discord_presence_tests discord_presence_tests.cpp)
 target_compile_definitions(skate3_discord_presence_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_test(NAME discord_presence COMMAND skate3_discord_presence_tests)
+# ==== crash report ==== the test crashes copies of itself in every way it knows and reads what each one left (crash_report.hpp)
+if(MSVC)
+  add_executable(skate3_crash_report_tests crash_report_tests.cpp crash_report.cpp)
+  target_compile_definitions(skate3_crash_report_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  # (a plugin for it to crash in, with a C runtime of its own as a downloaded one has)
+  add_library(skate3_crash_report_test_plugin MODULE crash_report_tests.cpp)
+  target_compile_definitions(skate3_crash_report_test_plugin PRIVATE CRASH_REPORT_TEST_PLUGIN UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  set_target_properties(skate3_crash_report_test_plugin PROPERTIES OUTPUT_NAME crash_report_test_plugin MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  add_dependencies(skate3_crash_report_tests skate3_crash_report_test_plugin)
+  add_test(NAME crash_report COMMAND skate3_crash_report_tests)
+endif()
 # ==== iso playtest ==== the pack on the end of skate 3.exe and its unpacking (playtest_layout.hpp); --where diagnoses a start.
 add_executable(skate3_playtest_layout_tests playtest_layout_tests.cpp)
 target_link_libraries(skate3_playtest_layout_tests PRIVATE skate3_assets skate3_xex)
@@ -1027,6 +1039,8 @@ if(MSVC)
   # 1 MB main-thread stack a few KB short (Party Play 2026-11-15: a stack overflow, or an access violation past the guard page, while
   # loading a free-play scene). 16 MB is reserved, and committed only as it is used.
   target_link_options(skate3_deck_viewer PRIVATE /STACK:16777216)
+  # ==== crash report ==== skate 3.map beside the exe: the function at each address (tools/crash_names.py puts the names into a report)
+  target_link_options(skate3_deck_viewer PRIVATE "/MAP:$<TARGET_FILE_DIR:skate3_deck_viewer>/$<TARGET_FILE_BASE_NAME:skate3_deck_viewer>.map")
   # Windows N has no Media Foundation until the player installs the Media Feature Pack: only Render Video and the video pictures need
   # it (both look for it first), so its DLLs load on first use and the game starts without them (research/GPU_COMPATIBILITY.md).
   target_link_options(skate3_deck_viewer PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)

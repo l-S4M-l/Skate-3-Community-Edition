@@ -56,6 +56,7 @@
 #include "other_settings.hpp" // ==== Game Settings > Mods > Other ==== the rows' widgets and value lists
 #include "skate3/assets/hotkeys.hpp" // ==== hotkeys ==== the keys of play the player can change (config.ini hotkeys)
 #include "playtest_config.hpp" // ==== playtest ==== config.ini (max_fps, online_speed, [dev] online_speed_percent / debug_camera)
+#include "crash_report.hpp" // ==== crash report ====
 #include "playtest_layout.hpp" // ==== iso playtest ==== skate 3.exe + gamedata (the ISO, the DLC packages), the packed files
 static bool open_controller_settings(const std::filesystem::path& input_configs,bool dry_run=false); // ==== iso playtest ==== F8 / -controller (end of file)
 #include "skate3/replay/video_writer.hpp" // ==== demo render ==== a demo played back into a video file (replay/demo)
@@ -7339,6 +7340,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // only while its pack is installed, its rows handed to its code
         static viewer::map_bend_play::State map_bend_play; // ==== map bend ==== (kept over map loads)
         const auto& plugin_mods=viewer::plugins::load(viewer::plugins::roots(plugin_dirs,playtest_layout::executable_path().parent_path()),"local");
+        crash_report::keep_filter(); // ==== crash report ==== (a plugin or an overlay can have put its own there)
         std::string plugin_animation;viewer::plugins::skater()={}; // (this scene's skater: plugin_host.hpp)
         for(const auto& p:plugin_mods){
             skate3::modding::PackMod pack;
@@ -29016,7 +29018,7 @@ static int deck_viewer_main(int argc,char** argv){
     // with the lines before it: the log is buffered, and a crash used to lose the last of them. (Not every end comes here: one that
     // Windows or the C++ runtime forces, a damaged heap say, only leaves the log of a second before.)
     ULONG crash_stack=65536;SetThreadStackGuarantee(&crash_stack); // (what the lines below need after a stack overflow)
-    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* crash)->LONG{
+    crash_report::set_filter([](EXCEPTION_POINTERS* crash)->LONG{ // ==== crash report ==== (SetUnhandledExceptionFilter, remembered)
         if(const HWND c=GetConsoleWindow())ShowWindow(c,SW_SHOW);
         const void* const at=crash->ExceptionRecord->ExceptionAddress;
         HMODULE module=nullptr;char file[MAX_PATH]="?";
@@ -29027,6 +29029,8 @@ static int deck_viewer_main(int argc,char** argv){
         std::fflush(stdout);
         // (not the game's own code, nor an error of its own nobody caught, 0xE06D7363: the driver, if it was compiling)
         if(module!=GetModuleHandleW(nullptr)&&crash->ExceptionRecord->ExceptionCode!=0xE06D7363)skate3::render::mark_compile_fault();
+        skate3::render::close_watchdog_hold(true); // (a crash while closing: the watchdog waits for the report)
+        crash_report::write(crash); // ==== crash report ==== the report and its window (a dev run has none: main installs it for the game)
         return EXCEPTION_CONTINUE_SEARCH;});
     FreePlaySession session;
     std::vector<std::string> arguments(argv,argv+argc);std::optional<MapTravelRequest> arrival;std::vector<std::string> saved_arguments;std::shared_ptr<void> carried_window,carried_renderer;std::unique_ptr<viewer::host::PauseMenuHost> carried_loader;
@@ -29583,6 +29587,7 @@ static std::vector<std::string> plain_arguments(){
 }
 
 int main(int argc,char** argv){
+    crash_report::watch(argc,argv); // ==== crash report ==== the second start of this exe, which waits for the game to end, stays in here
     auto given=plain_arguments();std::vector<char*> given_argv;for(auto& a:given)given_argv.push_back(a.data());
     if(!given.empty()){argc=static_cast<int>(given.size());given_argv.push_back(nullptr);argv=given_argv.data();}
     skate3::viewer::set_map_pack_key(skate3::online::map_pack_secret()); // ==== map packs ==== the key packs are sealed and opened with
@@ -29627,6 +29632,8 @@ int main(int argc,char** argv){
         return 1;
     }
     playtest_layout::redirect_output(*layout);
+    // ==== crash report ==== a crash leaves a report in gamedata\crash-reports and opens the launcher's crash window (crash_report.hpp)
+    crash_report::install({layout->gamedata/"crash-reports",layout->log,layout->root/"launcher.exe",!hidden});
     std::vector<std::string> args;
     try{
         if(!playtest_layout::vulkan_available())
@@ -29653,6 +29660,7 @@ int main(int argc,char** argv){
         return 1;
     }
     const std::string build=layout->pack?layout->pack->build_id:std::string("dev");
+    crash_report::set_build(build);
     std::cout<<"Skate 3 Native playtest build "<<build<<'\n';
     for(const auto& note:layout->notes)std::cout<<"PLAYTEST "<<note<<'\n';
     std::cout<<"PLAYTEST arguments:";
@@ -29676,9 +29684,10 @@ int main(int argc,char** argv){
     if(!code&&!g_demo_restart_arguments.empty())code=demo_restart_process(g_demo_restart_arguments,hidden,true); // ==== demo files ==== F9
     if(!hidden&&!code&&!g_exit_note.empty())playtest_layout::message_box(g_exit_note,false); // ==== demo render ==== the video is ready
     if(!hidden&&code&&!g_exit_problem.empty())playtest_layout::message_box(g_exit_problem,true);
-    else if(code!=0&&!hidden)
+    else if(code!=0&&!hidden&&!crash_report::closed_with_error(g_exit_error,code)) // ==== crash report ==== its window instead, where there is a launcher
         playtest_layout::message_box("The game closed with an error (code "+std::to_string(code)+")"+(g_exit_error.empty()?std::string("."):":\n\n"+g_exit_error)+
                                      "\n\nSend the build number ("+build+") and this file to whoever gave you this build:\n"+layout->log.string(),true);
     skate3::render::close_watchdog_hold(false);
+    crash_report::ended(); // ==== crash report ====
     return skate3::render::end_process_if_compiles_left(code); // ==== closing ==== a compile left running ends with the process
 }

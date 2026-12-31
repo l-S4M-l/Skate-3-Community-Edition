@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import hashlib
 import os
 import random
@@ -432,6 +433,10 @@ def main() -> int:
         say(f"warning: no controller settings window at {a.controller_config} (F8 in the game will do nothing)")
     say(f"packing {len(files)} files into skate 3.exe (build {build_id}) ...")
     n, total = write_exe(a.exe, files, build_id, out / "skate 3.exe")
+    if (names := a.exe.with_suffix(".map")).is_file():  # ==== crash report ==== what a crash report's addresses mean in this build (tools/crash_names.py)
+        kept = REPO / "local/crash-maps" / f"{build_id}.map.gz"
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        with names.open("rb") as i, gzip.open(kept, "wb") as o: shutil.copyfileobj(i, o)
     say(f"  skate 3.exe: {a.exe.stat().st_size / 1e6:.1f} MB program + {total / 1e6:.0f} MB packed ({n} files)")
 
     for line in migrate_layout(out):
