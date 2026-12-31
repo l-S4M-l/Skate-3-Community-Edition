@@ -455,15 +455,21 @@ void graphics() {
     CHECK(blur_plan(q).renders == 8);
     q.shutter = 90.f;
     CHECK(blur_plan(q).renders == 32);
-    // sizes: 4x of 1080p is 7680 x 4320 (33 M pixels: fits), 4x of 4K does not (down to 2x); MSAA 8 at 2x 4K is lowered to 4
+    // sizes: 4x of 1080p is 7680 x 4320 (33 M pixels: fits), 4x of 4K does not (down to 2x), nor 2x of 4K in a game at 8x MSAA
     RenderQuality big;
+    CHECK(render_supersample(big, 1920, 1080, 4) == 1);
     big.supersample = 4;
-    CHECK(render_plan(big, 1920, 1080).supersample == 4);
-    CHECK(render_plan(big, 3840, 2160).supersample == 2);
-    big.msaa = 8;
-    CHECK(render_plan(big, 3840, 2160).msaa == 4);
+    CHECK(render_supersample(big, 1920, 1080, 4) == 4);
+    CHECK(render_supersample(big, 3840, 2160, 4) == 2);
+    CHECK(render_supersample(big, 3840, 2160, 8) == 1);
+    // anti-aliasing: what the game has is enough, else drawn larger until each pixel has as many samples
     big.supersample = 1;
-    CHECK(render_plan(big, 1920, 1080).msaa == 8);
+    big.msaa = 4;
+    CHECK(render_supersample(big, 1920, 1080, 4) == 1 && render_supersample(big, 1920, 1080, 8) == 1);
+    big.msaa = 8;
+    CHECK(render_supersample(big, 1920, 1080, 4) == 2 && render_supersample(big, 1920, 1080, 1) == 3);
+    big.supersample = 2;
+    CHECK(render_supersample(big, 1920, 1080, 4) == 2);
     // the blender: 2x2 boxes of black and white average to the linear middle grey (sRGB 188), not 128
     FrameBlender box(2);
     std::vector<std::uint8_t> img(4 * 4 * 4, 0);

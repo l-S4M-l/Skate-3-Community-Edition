@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-12-31, branch `render-from-frames` on CE main 17fab227, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session "CE New Mods"; user: "when rendering out just do it how quick render does but have the options
+  that normal render has just rerun the state frames ... and remove quick render"). research/REPLAY_STUDIO.md section 8, docs/DEMOS.md.
+- Both replay editors: Render Video (now also for the game's own recording in the regular editor) opens the same settings as before, then the running
+  game draws the clip frame by frame as the editor plays it. No hidden copy, no re-run, so no run-up and no drift. Quick Export and Name Video are out.
+- One writer: `EditorHost::render_video`. The picture's size, the texture filter and vsync are the video's while it runs, the player's again after.
+- The Advanced Editor's MSAA choice is "at least" now: a running game cannot change its MSAA, so more than it has is drawn with supersampling.
+- Different from the old Render Video: no music or city ambience in the sound (as Quick Export); the regular editor's slow motion and colours ARE in it.
+- The hidden copy stays for Export to Blender, Validate, a loaded file's missing sound, `--render` on the command line and the launcher's Reel page.
+- State: not merged; checks follow.
 CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `online-item-limits` on top of `replay-editor-names`, CE main bae12203 in it, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`; server: Rust port branch `item-limits` on Wispp's 4e1edbf, worktree `.CLAUDE WORKSPACES\skate2-item-limits`; session "Online";
   user: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher"; merged into CE main 2026-12-31 on the user's word, not pushed; the server branch: not pushed, no PR yet)
 - An item: 30 MiB (was 8), a mesh 200,000 triangles and 300,000 points (65,536 and 65,535), a player's items 64 MiB (32). A full character: 200,000 triangles (was 50,000 points). research/ONLINE.md "Bigger custom items".

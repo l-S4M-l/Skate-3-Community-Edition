@@ -400,13 +400,8 @@ int main() {
         const auto named = demo::History::rename_clip(one, "My Line");
         check(named == std::pair(dir / "My Line.s3demo", std::string()) && fs::exists(named.first) && !fs::exists(one), "renamed");
         check(demo::History::rename_clip(named.first, "my line").second.empty() && fs::exists(dir / "my line.s3demo"), "only the case changed");
-        // ==== quick export ==== a video by the same rules, its ending kept whether it is typed or not
-        const auto video = dir / "replay-1.mp4";
-        { skate3::io::ofstream(video) << "1"; skate3::io::ofstream(dir / "other.mp4") << "2"; }
-        check(demo::History::rename_clip(video, "other.MP4", "video") == std::pair(video, std::string("A video named other already exists")) && fs::exists(video),
-              "a name another video has is refused");
-        check(demo::History::rename_clip(video, "My Line.mp4", "video") == std::pair(dir / "My Line.mp4", std::string()) && fs::exists(dir / "My Line.mp4") &&
-                  !fs::exists(video) && fs::exists(dir / "my line.s3demo"), "a video renamed");
+        check(demo::History::rename_clip(two, "My Other.S3DEMO") == std::pair(dir / "My Other.s3demo", std::string()) && fs::exists(dir / "My Other.s3demo"),
+              "its ending kept, typed or not");
     } catch (const std::exception& e) {
         std::cout << "  FAIL exception: " << e.what() << '\n';
         ++failures;

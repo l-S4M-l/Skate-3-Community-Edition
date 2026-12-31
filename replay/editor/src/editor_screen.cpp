@@ -6,7 +6,6 @@
 #include "skate3/assets/create_skater.hpp" // ConfirmPopup
 #include "skate3/assets/hotkeys.hpp"
 #include "skate3/assets/pause_submenus.hpp" // TextEntryPopup
-#include "skate3/replay/render_settings.hpp" // Quick Export's frame rates
 
 #include <algorithm>
 #include <cmath>
@@ -209,8 +208,8 @@ void EditorScreen::on_open() {
     contrast_ = 10;
     tint_ = {};
     tint_row_ = 0;
-    export_fps_ = 0; // ==== quick export ====
-    export_lead_ = export_complete_ = export_cancelled_ = export_silent_ok_ = false;
+    export_rate_ = export_lead_ = 0; // ==== render video ====
+    export_complete_ = export_cancelled_ = false;
     // replay_mode_ is not reset: RenderMan keeps the three flags across editor sessions (EditorOn / EditorOff / 0x82508228 leave them).
     instant_ = true;
     ready_ = input_active_ = pending_orbit_edit_ = orbit_active_ = exiting_ = false;
@@ -1317,17 +1316,13 @@ std::vector<std::pair<std::string, std::function<void(int step)>>> EditorScreen:
         on_off("Fisheye Border", model_.fisheye_border, model_.set_fisheye_border);
     return rows;
 }
-// ==== quick export ==== (HOST) Quick Export: the clip as RB plays it, from the trim's start to its end, one video frame a step.
+// ==== render video ==== (HOST) the clip as RB plays it, from the trim's start to its end, one drawn frame a step.
 double EditorScreen::speed_at(double param) const { return std::clamp(take_.time.value(param).scale * 0.01f, 0.01f, 1.f); }
-bool EditorScreen::can_export() const { return model_.quick_export && take_.length > 0.0 && (take_.end_head - take_.start_head) * take_.length >= 0.1; }
+bool EditorScreen::can_export() const { return take_.length > 0.0 && (take_.end_head - take_.start_head) * take_.length >= 0.1; }
 void EditorScreen::save_and_name(const char* prompt, const std::function<std::string()>& save, std::string& saved,
                                  const std::function<std::string(const std::string&)>& rename) {
     saved.clear();
     const std::string line = save();
-    name_saved(prompt, line, saved, rename);
-}
-void EditorScreen::name_saved(const char* prompt, const std::string& line, const std::string& saved,
-                              const std::function<std::string(const std::string&)>& rename) {
     // the naming box on the saved file's name, as a demo's Rename Demo: A / Enter names it, B / Esc keeps it; the line once it closes
     if (name_popup && rename && !saved.empty()) {
         name_line_ = line;
@@ -1339,63 +1334,38 @@ void EditorScreen::name_saved(const char* prompt, const std::string& line, const
     } else if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
 }
 
-void EditorScreen::export_popup() {
-    const auto rows = [] {
-        return std::vector<std::string>{"#Export", "#Frame Rate: " + std::to_string(export_last_fps_) + " fps", std::string("#Quality: ") + (export_quality_ ? "High" : "Normal"), "#Cancel"};
-    };
-    open_popup(rows(), "#Quick Export", [this](int picked) { if (picked == 0) start_export(export_last_fps_); }, true, [this, rows](int row, int step) {
-        if (row == 1) export_last_fps_ = static_cast<int>(demo::step_choice(demo::render_rates(), static_cast<std::uint32_t>(export_last_fps_), step));
-        else if (row == 2) export_quality_ = export_quality_ ? 0 : 85; // (85: the Advanced Editor's High)
-        else return false;
-        popup_screen->options = rows();
-        return true;
-    });
-}
-void EditorScreen::start_export(int fps) {
-    if (model_.sound_pending && model_.sound_pending() && !export_silent_ok_) {
-        export_silent_ok_ = true;
-        open_popup({"ID_COMMON_OK"}, "#This replay's sound is still being made. Export again now for a video without it, or wait until it says ready.", nullptr, false);
-        return;
-    }
-    export_silent_ok_ = false;
-    if (!can_export()) return;
-    if (const std::string problem = model_.quick_export(fps, export_quality_); !problem.empty()) {
-        open_popup({"ID_COMMON_OK"}, "#" + problem, nullptr, false);
-        return;
-    }
+void EditorScreen::start_export(int rate) {
     end_orbit(); // as RB (play): the instant replay's follow camera ends first
     export_back_ = take_.param;
-    export_fps_ = fps;
-    export_lead_ = true; // one step later the host's screen of this frame is without this editor, and the video starts there
+    export_rate_ = std::max(rate, 1);
+    export_lead_ = 2; // one for the picture's new size, one for the host's screen laid out on it with the HUD of this tick
     export_complete_ = export_cancelled_ = false;
     take_.param = take_.start_head;
     camera_edit_active_ = false; // as in play: no camera collision, which moves keys
     collide_first_ = true;
-    events.push_back("ReplayEditor: Quick Export " + std::to_string(fps) + " fps, quality " + (export_quality_ ? "High" : "Normal"));
+    events.push_back("ReplayEditor: Render Video at " + std::to_string(rate) + " frames a second");
 }
-double EditorScreen::export_next_param() const { return take_.param + speed_at(take_.param) / take_.length / std::max(export_fps_, 1); }
+double EditorScreen::export_next_param() const { return take_.param + speed_at(take_.param) / take_.length / std::max(export_rate_, 1); }
 double EditorScreen::export_progress() const {
     return std::clamp((take_.param - take_.start_head) / std::max(take_.end_head - take_.start_head, 1e-9), 0.0, 1.0);
 }
-void EditorScreen::end_export(const std::string& line, const std::string& saved) {
+void EditorScreen::end_export(const std::string& line) {
     if (!exporting()) return;
-    export_fps_ = 0;
-    export_lead_ = export_complete_ = export_cancelled_ = false;
+    export_rate_ = export_lead_ = 0;
+    export_complete_ = export_cancelled_ = false;
     take_.param = export_back_;
     collide_first_ = true;
     if (!is_open()) return;
     refresh_cursor();
-    name_video(line, saved);
+    if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
 }
-void EditorScreen::name_video(const std::string& line, const std::string& saved) { name_saved("#Name Video", line, saved, model_.rename_video); }
-std::string EditorScreen::take_name_line() { return name_popup && name_popup->is_open() ? std::string() : std::exchange(name_line_, {}); }
 
 void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, description "#", cancellable, callback 0x82616270)
     // Option ids (dword_830672C0; labels 0x8302732C..): 1 Upload / 2 Save Replay need a signed-in saved profile (CanSaveMedia; the
     // port has none, HOST), 3 Take Photo the same; Skate.Create adds (offline) 4 Replay Mode, 5 Reset Current Channel, 6 Reset
     // Timeline; the stock editor ends with 7 Exit, or shows the quit popup when it has nothing else to offer.
-    // HOST (Community Edition): rows of the port's own first: Render Video while the editor shows a played demo
-    // (model_.render_video), Load Demo (model_.demo_list / load_demo); the stock editor then ends with Exit (the quit popup).
+    // HOST (Community Edition): rows of the port's own first: Render Video (model_.render_video), Load Demo (model_.demo_list /
+    // load_demo) ...; the stock editor then ends with Exit (the quit popup).
     std::vector<std::pair<std::string, std::function<void()>>> host, group;
     // HOST (user 2026-12-26: "make the ui for the X menu cleaner", picked from pictures): what is alike is one row that opens a short list, B
     // back to the menu. A group of one is that row itself.
@@ -1426,8 +1396,7 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
     if (model_.replay_list && model_.load_replay) group.emplace_back("#Load Replay", [this] { replay_list_popup(0); });
     if (model_.demo_list && model_.load_demo) group.emplace_back("#Load Demo", [this] { if (model_.open_demo_folder) model_.open_demo_folder(-1); demo_list_popup(0); });
     grouped("Load");
-    if (can_export()) group.emplace_back("#Quick Export", [this] { export_popup(); }); // ==== quick export ==== (not listed with nothing to write)
-    if (model_.render_video) group.emplace_back("#Render Video", [this] { events.push_back("ReplayEditor: Render Video"); model_.render_video(); });
+    if (model_.render_video && can_export()) group.emplace_back("#Render Video", [this] { events.push_back("ReplayEditor: Render Video"); model_.render_video(); });
     if (model_.export_blend) group.emplace_back("#Export to Blender", [this] { events.push_back("ReplayEditor: Export to Blender"); model_.export_blend(); });
     grouped("Export");
     if (model_.validate) group.emplace_back("#Validate", [this] { events.push_back("ReplayEditor: Validate"); model_.validate(); });
@@ -1518,16 +1487,16 @@ void EditorScreen::pad(const Pad& p, double seconds) {
         if (tick_clock_ > kTick) tick_clock_ = 0.0;
         return;
     }
-    if (exporting()) { // ==== quick export ==== B cancels; no other button does anything, and none is a new press afterwards
+    if (exporting()) { // ==== render video ==== B cancels; no other button does anything, and none is a new press afterwards
         if (take(0x2000)) export_cancelled_ = true;
         previous_ = p;
         tick_clock_ += seconds;
         for (int n = 0; tick_clock_ >= kTick && n < 8; ++n) { tick_clock_ -= kTick; (void)update_buttons(p); }
         if (tick_clock_ > kTick) tick_clock_ = 0.0;
-        if (export_cancelled_ || export_complete_) return;
-        if (export_lead_) export_lead_ = false;                                                    // the first frame stays up
+        if (export_cancelled_ || export_complete_ || export_hold) return;
+        if (export_lead_) --export_lead_;                                                          // the first frame stays up
         else if (const double next = export_next_param(); next > take_.end_head + 1e-9) export_complete_ = true; // (seconds is not used:
-        else take_.param = std::min(next, take_.end_head);                                        //  a video frame is 1 / fps of the clip)
+        else take_.param = std::min(next, take_.end_head);                                        //  a drawn frame is 1 / rate of the video)
         return;
     }
     const bool popup_open = popup_screen && popup_screen->is_open();
@@ -1761,11 +1730,8 @@ void EditorScreen::update(double seconds) {
 }
 
 void EditorScreen::render(std::vector<render::UiVertex>& v, std::vector<render::UiBatch>& b) const {
-    if (exporting()) return; // ==== quick export ==== no menus in the video
-    if (suppressed_) { // ==== replay studio ==== the Advanced Editor is over it (editor_host.hpp), but not over the box that names its video
-        if (name_popup && name_popup->is_open()) name_popup->render(v, b);
-        return;
-    }
+    if (exporting()) return; // ==== render video ==== no menus in the video
+    if (suppressed_) return; // ==== replay studio ==== the Advanced Editor is over it (editor_host.hpp)
     std::array<AptInstance*, 2> hidden_clips{};
     if (clean_overlay_hidden() && player()) {
         auto& root = player()->root();

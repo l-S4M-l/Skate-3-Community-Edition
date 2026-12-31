@@ -68,7 +68,7 @@ const char* overhaul_mode_name(OverhaulMode);
 // Render Video only (the editor's picture is the game's).
 struct RenderQuality {
     int supersample = 1;    // 1 (off), 2, 3, 4: each frame rendered this many times wider and taller, averaged down
-    int msaa = 0;           // 0 = the game's (4x), else 1 (off), 2, 4, 8 (the graphics card may allow fewer)
+    int msaa = 0;           // samples a pixel at least: 0 = the game's, else 2, 4, 8 (render_supersample)
     int anisotropy = 0;     // 0 = the game's (8x), 16
     int blur_samples = 0;   // motion blur: exposures inside the shutter (0 = off, 2..64)
     float shutter = 180.f;  // degrees of the frame the shutter is open (10..360; 180 = a film camera)
@@ -91,13 +91,10 @@ struct BlurPlan {
     int exposures = 1;
 };
 BlurPlan blur_plan(const RenderQuality&);
-// How the render's internal size and MSAA come out for a video of width x height: the supersampling factor and samples lowered
-// until the frame fits (each side at most 16384, at most 64 M pixels, at most 134 M samples).
-struct RenderPlan {
-    int supersample = 1;
-    int msaa = 0; // as RenderQuality::msaa (0 = the game's)
-};
-RenderPlan render_plan(const RenderQuality&, std::uint32_t width, std::uint32_t height, int game_msaa = 4);
+// The supersampling factor a video of width x height is drawn with. The video is drawn by the running game, whose MSAA stays what it is
+// until the next map: more anti-aliasing than that (RenderQuality::msaa) is a larger factor. Lowered until the frame fits (each side at
+// most 16384, at most 64 M pixels, at most 134 M samples).
+int render_supersample(const RenderQuality&, std::uint32_t width, std::uint32_t height, int game_msaa);
 
 // Turns the rendered images into video frames: each image (RGBA8) averaged down by `factor` (a box of factor x factor pixels), the
 // first `exposures` of every `renders` images averaged together, in linear light. factor 1 and one render: the image as it is.
@@ -111,6 +108,7 @@ public:
     std::uint32_t height() const { return oh_; }
     int factor() const { return factor_; }
     BlurPlan plan() const { return plan_; }
+    bool first() const { return count_ % static_cast<std::uint64_t>(plan_.renders) == 0; } // the next image is a video frame's first
     void reset() { count_ = 0; }
 
 private:

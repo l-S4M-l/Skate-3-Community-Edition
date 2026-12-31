@@ -4,7 +4,7 @@
 // are written; a hold stops the clock and drops what is written meanwhile, and the sound after any number of them is in its place; a
 // new scene's history starts it afresh; outside the recording reads silence; the pace and the slider a tick was recorded at. A loaded
 // ride's sound: through its file and back (a demo's at 4 bits a sample), played at the editor's speed (slow motion slower and deeper), silent when the editor stands,
-// and Quick Export's sound track, each sound at its video frame.
+// and Render Video's sound track, each sound at its video frame.
 #include "../../viewer/src/replay_sound.hpp"
 
 #include <cstdio>
@@ -186,7 +186,7 @@ int main() {
         sound.follow(212.0, 1.0, false);
         sound.pull(out.data(), 4800);
         expect(!loud(out), "the game's own recording does not play the loaded ride's sound");
-        // Quick Export at 24, 30 and 60 frames a second, as recorded and at a quarter: the click is at its tick's time in the video, the tone steady
+        // Render Video at 24, 30 and 60 frames a second, as recorded and at a quarter: the click is at its tick's time in the video, the tone steady
         sound.follow(std::nullopt, 0.0, true);
         for (const int fps : {24, 30, 60})
             for (const double speed : {1.0, 0.25}) {

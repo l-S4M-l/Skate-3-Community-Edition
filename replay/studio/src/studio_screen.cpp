@@ -195,7 +195,6 @@ void StudioScreen::set_recording(std::uint64_t id, double seconds) {
         const bool edited = !project_.camera.empty() || !project_.look.empty() || !project_.fx.empty() || !project_.speed.empty() || !project_.shake.empty();
         if (edited) last_project_ = project_;
         project_ = Project{};
-        export_silent_ok_ = false;
         if (pending_project_) { // an opened project's clip is the recording now: its edit
             project_ = std::move(*pending_project_);
             pending_project_.reset();
@@ -563,48 +562,27 @@ void StudioScreen::toggle_preset(const FxPreset& p) {
     selected_ = std::set<std::uint32_t>(those.begin(), those.end());
 }
 
-// ------------------------------------------------------------------ Export Video
-std::filesystem::path export_file(const std::filesystem::path& videos_dir) {
-    const auto dir = videos_dir.empty() ? std::filesystem::path("videos") : videos_dir;
-    std::error_code ec;
-    skate3::io::create_directories(dir, ec);
-    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm local{};
-    localtime_s(&local, &now);
-    char name[64];
-    std::strftime(name, sizeof name, "replay-%Y-%m-%d_%H-%M-%S", &local);
-    auto file = dir / (std::string(name) + ".mp4");
-    for (int n = 2; skate3::io::exists(file, ec); ++n) file = dir / (std::string(name) + " (" + std::to_string(n) + ").mp4");
-    return file;
-}
-std::optional<ExportSettings> StudioScreen::take_export_start() { return std::exchange(export_start_, std::nullopt); }
-
-void StudioScreen::begin_export() {
-    popup_ = Popup::none; // (a refusal's line shows with no popup over it)
-    if (project_.out_point() - project_.in_point() < .1) { message("The trim is too short to export"); return; }
-    if (links.sound_pending && links.sound_pending() && !std::exchange(export_silent_ok_, true)) {
-        message("This replay's sound is still being made. Export again now for a video without it, or wait until it says ready.", 7.0);
-        return;
-    }
-    export_silent_ok_ = false;
-    export_settings_.file = export_file(links.videos_dir);
-    export_start_ = export_settings_;
-    exporting_ = true;
+// ------------------------------------------------------------------ Render Video
+void StudioScreen::start_export(int rate) {
+    popup_ = Popup::none;
+    export_rate_ = std::max(rate, 1);
+    export_lead_ = 2; // as EditorScreen::start_export
     export_complete_ = export_cancel_ = false;
-    export_t_ = project_.in_point();
-    t_ = export_t_; // this frame is the video's first (its capture starts with it)
-    export_frames_ = 1;
+    export_back_ = t_;
+    t_ = project_.in_point();
     playing_ = false;
     live_dirty_ = false;
-    popup_ = Popup::exporting;
-    std::cout << "STUDIO export " << export_settings_.file.string() << " at " << export_settings_.fps << " fps, " << theme::clock(project_.in_point())
-              << " to " << theme::clock(project_.out_point()) << '\n';
 }
-
-void StudioScreen::export_done(std::string text) {
-    exporting_ = false;
+double StudioScreen::export_next_time() const { return advance(project_, t_, 1.0 / std::max(export_rate_, 1)); }
+double StudioScreen::export_progress() const {
+    const double a = project_.in_point(), b = project_.out_point();
+    return std::clamp((t_ - a) / std::max(b - a, 1e-6), 0.0, 1.0);
+}
+void StudioScreen::end_export(std::string text) {
+    if (!exporting()) return;
+    export_rate_ = export_lead_ = 0;
     export_complete_ = export_cancel_ = false;
-    if (popup_ == Popup::exporting) popup_ = Popup::none;
+    t_ = export_back_;
     message(std::move(text), 8.0);
 }
 
@@ -759,8 +737,8 @@ std::string StudioScreen::open_project_file(const std::filesystem::path& file) {
 }
 
 void StudioScreen::render_video() {
-    if (!links.render_video) { popup_ = Popup::export_settings; message("Render Video needs the game's demo renderer: Quick Export instead"); return; }
-    const auto problem = links.render_video(json::write(project_json(project_)), extra_fx_roots_);
+    if (!can_export()) { message("The trim is too short to render"); return; }
+    const auto problem = links.render_video ? links.render_video() : std::string("Videos cannot be rendered here");
     if (!problem.empty()) message(problem, 8.0);
 }
 
@@ -809,19 +787,18 @@ void StudioScreen::frame(const ui::Input& input, const PadState& pad, double sec
     if (std::exchange(script_double_, false)) in_.double_click = true;
     if (!open_) return;
     if (links.host_message) if (auto m = links.host_message(); !m.empty()) message(std::move(m), 6.0);
-    if (exporting_) { // the trim at a fixed frame rate, whatever this frame took to draw; Esc cancels
-        if (export_frames_ > 0 && !export_complete_) {
-            export_t_ = advance(project_, export_t_, 1.0 / std::max(export_settings_.fps, 1));
-            if (export_t_ > project_.out_point() + 1e-6) export_complete_ = true;
-        }
-        if (!export_complete_) { t_ = export_t_; ++export_frames_; }
-        if (in_.hit(VK_ESCAPE) || (pad.buttons & kB)) export_cancel_ = true;
+    if (exporting()) { // the trim at a fixed frame rate, whatever this frame took to draw; Esc cancels
+        if (export_hold) {}
+        else if (export_lead_) --export_lead_; // the first frame stays up
+        else if (const double next = export_next_time(); next > project_.out_point() + 1e-6) export_complete_ = true;
+        else t_ = next;
+        if (in_.hit(VK_ESCAPE) || ((pad.buttons & kB) && !(pad_prev_.buttons & kB))) export_cancel_ = true;
         in_ = ui::Input{}; // no other input while exporting
     }
     const auto stage = assets::apt_screen();
     w_ = stage.height ? 720.f * static_cast<float>(stage.width) / static_cast<float>(stage.height) : 1280.f;
     layout();
-    if (!covered_) {
+    if (!covered_ && !exporting()) {
         handle_keys(in_, seconds);
         handle_pad(pad, seconds);
     }
@@ -834,7 +811,7 @@ void StudioScreen::frame(const ui::Input& input, const PadState& pad, double sec
         const float target = flying ? .12f : 1.f;
         panel_opacity_ += (target - panel_opacity_) * std::min(1.f, static_cast<float>(seconds) * (flying ? 10.f : 6.f));
     }
-    if (!covered_) {
+    if (!covered_ && !exporting()) {
         if (!ui_hidden_) draw_camera_path();
         canvas_.set_opacity(panel_opacity_);
         if (!ui_hidden_) {
@@ -847,7 +824,7 @@ void StudioScreen::frame(const ui::Input& input, const PadState& pad, double sec
     }
 
     // playback (the speed track sets the rate), the live camera, this frame's camera and look
-    if (playing_ && !exporting_) {
+    if (playing_) {
         double nt = advance(project_, t_, seconds);
         const double a = project_.in_point(), b = project_.out_point();
         if (nt >= b) {
@@ -857,7 +834,7 @@ void StudioScreen::frame(const ui::Input& input, const PadState& pad, double sec
         if (nt < a) nt = a;
         t_ = nt;
     }
-    if (!exporting_) pilot(in_, pad, seconds);
+    if (!exporting()) pilot(in_, pad, seconds);
     sync_live();
     const SubjectSource source = [this](double t, float smoothing) { return subject(t, smoothing); };
     const PresetLookup lookup = [this](std::string_view id) { return preset(id); };
@@ -890,11 +867,9 @@ void StudioScreen::sync_live() {
 
 void StudioScreen::handle_keys(const ui::Input& in, double seconds) {
     if (popup_ != Popup::none) {
-        if (popup_ == Popup::exporting) return;
         if (in.hit(VK_ESCAPE)) popup_ = Popup::none;
         if (popup_ == Popup::exit && in.hit(VK_RETURN)) { popup_ = Popup::none; if (links.exit) links.exit(); }
         if (popup_ == Popup::travel && in.hit(VK_RETURN)) travel();
-        if (popup_ == Popup::export_settings && in.hit(VK_RETURN)) begin_export();
         return;
     }
     const bool ctrl = in.ctrl, shift = in.shift;
@@ -950,7 +925,6 @@ void StudioScreen::handle_keys(const ui::Input& in, double seconds) {
     if (ctrl && in.hit('A')) select_all();
     if (ctrl && in.hit('S')) save_project();
     if (ctrl && in.hit('R')) render_video();
-    if (ctrl && in.hit('E')) popup_ = Popup::export_settings;
     if (ctrl && in.hit('O')) open_load_list();
     if (ctrl && in.hit('N')) {
         edit();
@@ -1001,8 +975,6 @@ void StudioScreen::handle_keys(const ui::Input& in, double seconds) {
 void StudioScreen::handle_pad(const PadState& pad, double seconds) {
     const auto pressed = [&](std::uint16_t bit) { return (pad.buttons & bit) && !(pad_prev_.buttons & bit); };
     if (popup_ != Popup::none) {
-        if (popup_ == Popup::exporting) return;
-        if (popup_ == Popup::export_settings && pressed(kA)) begin_export();
         if (pressed(kB)) popup_ = Popup::none;
         if (popup_ == Popup::exit && pressed(kA)) { popup_ = Popup::none; if (links.exit) links.exit(); }
         if (popup_ == Popup::travel && pressed(kA)) travel();

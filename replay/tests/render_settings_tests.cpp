@@ -62,7 +62,7 @@ int main() {
     row("Sound").change(-1);
     expect(!c.sound && row("Sound").text() == "Off", "sound off");
     expect(row("File Name").typed && !row("File Name").activate && row("File Name").max_length == 64, "the file name is typed");
-    expect(row("File Name").text() == "(the demo's name)", "no name: the demo's");
+    expect(row("File Name").text() == "(automatic)", "no name: the demo's, or the ride's date");
     row("File Name").typed("  my kickflip line!.MP4 ");
     expect(c.name == "my kickflip line", "a typed name is cleaned (" + c.name + ")");
     expect(row("Videos go to the videos folder beside skate 3.exe").label, "the folder is a label");

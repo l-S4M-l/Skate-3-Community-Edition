@@ -2258,6 +2258,38 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // (words, spec): the shader and its specialisation (the lean world pipeline's differs from the set's: mp_world_lean)
     struct MapFragmentLibrary { const std::uint32_t* words = nullptr; std::shared_future<PipelineLibrary> library; const VkSpecializationInfo* spec = nullptr; };
     static inline thread_local const std::vector<MapFragmentLibrary>* map_fragment_libraries = nullptr; // compile_map_pipelines' workers
+    // The map textures' samplers (0: repeat, 3: the decals', clamped) at options.max_anisotropy; the first one's description back.
+    VkSamplerCreateInfo make_texture_samplers() {
+        // Basic sampling: repeat, trilinear, 8x anisotropic. Original sampler state is not recovered.
+        VkSamplerCreateInfo s{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        s.magFilter = s.minFilter = VK_FILTER_LINEAR;
+        s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        s.anisotropyEnable = VK_TRUE;
+        s.maxAnisotropy = std::min(options.max_anisotropy > 0.f ? options.max_anisotropy : 8.f, limits.maxSamplerAnisotropy);
+        s.maxLod = VK_LOD_CLAMP_NONE;
+        check(vkCreateSampler(device, &s, nullptr, &samplers[0]), "vkCreateSampler(base)");
+        auto decal_sampler = s;
+        decal_sampler.addressModeU = decal_sampler.addressModeV = decal_sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        check(vkCreateSampler(device, &decal_sampler, nullptr, &samplers[3]), "vkCreateSampler(decal clamp)");
+        return s;
+    }
+    // ==== demo render ==== the shown map's textures at another anisotropy (Render Video's Texture Filter), and back
+    void set_max_anisotropy(float most) {
+        if (most == options.max_anisotropy) return;
+        options.max_anisotropy = most;
+        if (!map_pool) return; // (the next map makes its samplers with it)
+        vkDeviceWaitIdle(device);
+        for (const std::size_t i : {std::size_t{0}, std::size_t{3}}) vkDestroySampler(device, samplers[i], nullptr);
+        make_texture_samplers();
+        for (const auto set : map_sets)
+            for (const std::uint32_t i : {0u, 3u}) {
+                const VkDescriptorImageInfo info{samplers[i], VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+                const VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 2, i, 1, VK_DESCRIPTOR_TYPE_SAMPLER, &info, nullptr, nullptr};
+                vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+            }
+        std::cout << "TEXTURE_FILTER " << (most > 0.f ? most : 8.f) << "x\n";
+    }
     struct LinkedPipeline { PipelineLibrary fragment, rest; VkBool32 depth_write = VK_TRUE; VkCompareOp depth_compare = VK_COMPARE_OP_GREATER_OR_EQUAL; };
     std::mutex linked_lock;
     std::unordered_map<VkPipeline, LinkedPipeline> linked_pipelines;
@@ -12453,17 +12485,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         }
 
         stage("descriptors");
-        // Basic sampling: repeat, trilinear, 8x anisotropic. Original sampler state is not recovered.
-        VkSamplerCreateInfo s{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-        s.magFilter = s.minFilter = VK_FILTER_LINEAR;
-        s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        s.anisotropyEnable = VK_TRUE;
-        s.maxAnisotropy = std::min(options.max_anisotropy > 0.f ? options.max_anisotropy : 8.f, limits.maxSamplerAnisotropy);
-        s.maxLod = VK_LOD_CLAMP_NONE;
-        check(vkCreateSampler(device, &s, nullptr, &samplers[0]), "vkCreateSampler(base)");
-        auto decal_sampler=s;decal_sampler.addressModeU=decal_sampler.addressModeV=decal_sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        check(vkCreateSampler(device,&decal_sampler,nullptr,&samplers[3]),"vkCreateSampler(decal clamp)");
+        const VkSamplerCreateInfo s = make_texture_samplers();
         // Lightmap atlas: clamped, bilinear, mip 0, no anisotropy (recomp scene.hlsl's recorded fetch).
         VkSamplerCreateInfo lm = s;
         lm.addressModeU = lm.addressModeV = lm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -17700,6 +17722,7 @@ const std::string& VulkanRenderer::device_name() const { return impl_->device_na
 std::uint32_t VulkanRenderer::width() const { return impl_->extent.width; }
 std::uint32_t VulkanRenderer::height() const { return impl_->extent.height; }
 void VulkanRenderer::set_resolution(const RenderResolution& r) { impl_->options.resolution = r; }
+void VulkanRenderer::set_max_anisotropy(float most) { impl_->set_max_anisotropy(most); }
 UpscaleFilter VulkanRenderer::upscale() const { return impl_->options.upscale; }
 const RenderResolution& VulkanRenderer::resolution() const { return impl_->options.resolution; }
 double VulkanRenderer::last_frame_gpu_ms() const { return impl_->budget_gpu_ms.load(std::memory_order_relaxed); } // ==== gpu load ====

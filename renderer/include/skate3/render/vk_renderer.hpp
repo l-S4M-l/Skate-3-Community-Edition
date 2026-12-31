@@ -587,6 +587,7 @@ public:
     bool vsync() const;
     // Takes effect on the next frame; render targets are rebuilt as needed.
     void set_resolution(const RenderResolution&);
+    void set_max_anisotropy(float); // Options::max_anisotropy, of the map that is up too (it waits for the frames in flight)
     UpscaleFilter upscale() const;
     // Returns false when nothing was presented (zero-size or out-of-date
     // swapchain). With `capture`, the INTERNAL render image (unscaled, before

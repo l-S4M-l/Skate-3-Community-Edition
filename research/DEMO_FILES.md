@@ -475,6 +475,8 @@ rendered video. `SKATE3_REC_MARKER_XY=dot_x,dot_y,time_x,time_y,dot_scale` moves
   played demo (`EditorModel::render_video`; stock editor: Render Video / Exit, Skate.Create: first in its menu).
 - Render Video opens the export settings over the editor (Game Settings' host screen `core:demo/render`, opened straight on
   it: `OptionsScreen::open_on`; B closes it back to the editor; the editor gets no pad meanwhile).
+- SINCE 2026-12-31 Render draws the editor's recorded frames in the running game, for any recording (REPLAY_STUDIO.md section 8); the render by
+  a hidden copy below is Export to Blender's, the command line's and the launcher's.
 - Render: the run ends and the main loop runs the demo again IN THIS PROCESS with `--render WxH --fps N --quality Q --output
   <videos>\<name>.mp4 --render-in-game --render-trim FROM,TO [--no-hud] [--no-sound]` (the CLI render, unchanged), then
   plays the demo again (the editor at its end, the result as a notice). The trim = the editor's heads mapped onto the clip's

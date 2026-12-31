@@ -7,14 +7,15 @@
 // rest of what it did for the editor.
 #include "skate3/replay/capture.hpp"
 #include "skate3/replay/editor_screen.hpp"
-#include "skate3/replay/history.hpp"               // ==== quick export ==== a file named by a demo's rules
+#include "skate3/replay/render_settings.hpp"       // ==== render video ==== RenderChoice
 #include "skate3/replay/studio/studio_screen.hpp" // ==== replay studio ==== the Advanced Editor
 #include "skate3/replay/studio_play.hpp"           // ==== replay studio ==== its camera, look and the skater's path in the game
-#include "skate3/replay/video_writer.hpp"            // ==== replay studio ==== Export Video
+#include "skate3/replay/video_writer.hpp"            // ==== render video ====
 
 #include "skate3/assets/create_skater.hpp" // ConfirmPopup
 #include "skate3/assets/pause_submenus.hpp" // TextEntryPopup
 #include "skate3/camera_sweep.hpp"
+#include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
 #include "skate3/viewer/debug_viewer.hpp"
 
@@ -29,7 +30,6 @@
 #include <memory>
 #include <sstream>
 #include <string>
-#include <tuple>
 #include <vector>
 
 namespace skate3::replay {
@@ -121,6 +121,16 @@ inline void apply_lens_fisheye(viewer::DebugViewer& viewer, render::FreeFlyCamer
     viewer.set_replay_fx(fx);
 }
 
+// ==== render video ==== (HOST; user 2026-12-31: "just rerun the state frames ... cause we dont gotta rerun the inputs to render") a video of
+// what either editor plays: the settings screen's choice, the file (made here, its folder is there) and the edit's quality.
+struct RenderAsk {
+    demo::RenderChoice choice;
+    std::filesystem::path file;
+    int supersample = 1;      // studio::render_supersample
+    studio::BlurPlan blur;    // studio::blur_plan
+    float anisotropy = 0.f;   // the map textures' filtering, 0 = the game's
+};
+
 class EditorHost {
 public:
     Recorder recorder;                           // the game's recording (DataSysMan)
@@ -143,10 +153,27 @@ public:
     // The host draws the other recorded presentation systems for the editor's frame: the sample at the playhead and its camera.
     std::function<void(viewer::DebugViewer&, const Sample&, const render::FreeFlyCamera&)> extras;
 
-    // ==== replay sound ==== Quick Export's sound: what the ride sounded like from history tick `from` to `to`, as `frames` stereo samples
+    // ==== replay sound ==== a video's sound: what the ride sounded like from history tick `from` to `to`, as `frames` stereo samples
     // False, and silence, where there is none (viewer/src/replay_sound.hpp between).
     std::function<bool(double from, double to, std::int16_t* lr, std::size_t frames)> export_sound;
-    std::function<bool()> sound_pending; // ==== quick export ==== a loaded ride's sound is still being made (the regular editor's Quick Export)
+    std::function<bool()> sound_pending; // a loaded ride's sound is still being made (a video now would be silent)
+    // ==== render video ==== Renders the trim as the open editor plays it, the recorded frames one by one, from the next frame on; the editor
+    // says how it ended. "" = it starts, else why not.
+    std::string render_video(RenderAsk ask) {
+        if (!active() || recorder.empty() || render_now_) return "There is nothing to render";
+        if (!(studio_active() ? studio->can_export() : screen->can_export())) return "The trim is too short to render";
+        if (ask.choice.sound && sound_pending && sound_pending() && !std::exchange(told_sound_pending_, true))
+            return "This replay's sound is still being made. Render again now for a video without it, or wait until it says ready.";
+        told_sound_pending_ = render_begun_ = false;
+        render_error_.clear();
+        render_now_ = std::move(ask);
+        return {};
+    }
+    bool told_sound_pending() const { return told_sound_pending_; } // the player waits for it
+    bool rendering() const { return render_now_.has_value(); }
+    bool render_shows_hud() const { return render_now_ && render_now_->choice.show != demo::RenderShow::no_hud; }
+    double render_progress() const { return !render_begun_ ? 0.0 : studio_active() ? studio->export_progress() : screen->export_progress(); } // 0..1
+    double render_step() const { return render_begun_ && !render_drawn_ ? 0.0 : 1.0 / render_rate(); } // the video's seconds since the last pass
 
     bool active() const { return screen && screen->is_open(); }
     bool studio_active() const { return active() && studio && studio->is_open(); }
@@ -154,10 +181,10 @@ public:
     std::uint64_t shown_tick() const { return shown_tick_; }
     // The same with the blend between the two frames around the playhead (Recorder::tick_at): the weather's clock.
     double shown_at() const { return shown_at_; }
-    // How fast the open editor plays (1 = as recorded); 0 while it does not: paused, scrubbing, exporting.
+    // How fast the open editor plays (1 = as recorded); 0 while it does not: paused, scrubbing, rendering.
     double play_speed() const {
         if (!studio_active()) return active() ? screen->play_speed() : 0.0;
-        return studio->playing() && !studio->exporting() ? studio::speed_at(studio->project(), studio->time()) * .01 : 0.0;
+        return studio->playing() ? studio::speed_at(studio->project(), studio->time()) * .01 : 0.0;
     }
     // One sample of the presentation (Recorder::capture); the take's length follows the recording.
     void capture(double time, bool cut, const render::TransformSnapshot& snapshot, const std::vector<render::Mat4>& joints,
@@ -182,21 +209,6 @@ public:
         model.set_other_fisheye = [this](bool on) { other_fisheye = on; std::cout << "REPLAY_EDITOR other fisheye " << (on ? "on" : "off") << '\n'; };
         model.fisheye_border = [this] { return fisheye_border; };
         model.set_fisheye_border = [this](bool on) { fisheye_border = on; std::cout << "REPLAY_EDITOR fisheye border " << (on ? "on" : "off") << '\n'; };
-        model.quick_export = [this](int fps, int quality) -> std::string { // ==== quick export ==== into the Advanced Editor's videos folder
-            studio::ExportSettings s;
-            s.fps = fps;
-            s.quality = quality;
-            s.file = studio::export_file(studio ? studio->links.videos_dir : std::filesystem::path());
-            normal_export_ = s;
-            return {};
-        };
-        model.rename_video = [this](const std::string& typed) -> std::string { // ==== quick export ==== Name Video, after either editor's
-            std::string problem;
-            std::tie(saved_video_, problem) = demo::History::rename_clip(saved_video_, typed, "video");
-            std::cout << "REPLAY video " << (problem.empty() ? "named " + io::name_text(saved_video_.filename()) : "keeps its name: " + problem) << '\n';
-            return (problem.empty() ? std::string() : problem + ". ") + saved_line();
-        };
-        model.sound_pending = [this] { return sound_pending && sound_pending(); };
         if (studio) model.open_advanced = [this] { to_advanced_ = true; };
         if (studio) {
             char* script = nullptr;
@@ -206,10 +218,7 @@ public:
             studio->links.subject = [this](double t, float smoothing) { return subjects_.subject(t, smoothing); };
             studio->links.exit = [this] { exit_ = true; };
             studio->links.normal_editor = [this] { to_normal_ = true; };
-            studio->links.host_message = [this]() -> std::string {
-                if (auto line = screen->take_name_line(); !line.empty()) return line; // ==== quick export ==== Name Video has closed
-                return model.take_message ? model.take_message() : std::string();
-            };
+            studio->links.host_message = [this] { return !rendering() && model.take_message ? model.take_message() : std::string(); };
             studio->links.game_overhaul = [this] { return studio_play::game_overhaul_settings(graphics_.game()); };
         }
     }
@@ -218,7 +227,8 @@ public:
     void sync_studio() { if (studio && !recorder.empty()) studio->set_recording(recording_id(), recorder.seconds()); }
     // While the editor is closed: the next opening hands it the pad it opened with.
     void closed() {
-        abort_export(); // ==== quick export ==== the editor left under it (an online round): no half file
+        abort_render(); // the editor left under it (an online round): no half file
+        told_sound_pending_ = false;
         pad_seeded_ = false;
         if (studio && studio->is_open()) { studio->close(); if (screen) screen->set_suppressed(false); }
         graphics_.restore(); // ==== replay studio ==== the game's own graphics again
@@ -252,10 +262,11 @@ public:
         if (studio_active()) return studio_frame(viewer, pad, seconds, trace);
         viewer_ = &viewer;
         if (!pad_seeded_) { screen->hold_buttons(pad); pad_seeded_ = true; } // the button that opened it (Back / A) is still down
+        screen->export_hold = render_begun_ && !std::exchange(render_drawn_, false);
         screen->pad(pad, seconds);
         if (exit_) { exit_ = false; recorder.restore(); model.seconds = recorder.seconds(); return true; }
         if (recorder.empty()) return false;
-        normal_export(viewer); // ==== quick export ==== (before this frame is drawn: the sink takes it, or the file is closed)
+        render_frame(viewer); // (before this frame is drawn: the sink takes it, or the file is closed)
         const auto& take = screen->take();
         const auto s = recorder.sample(recorder.first() + take.param * take.length);
         shown_tick_ = s.tick;
@@ -316,9 +327,7 @@ public:
         if (recorder.empty()) return false;
         subjects();
         st.set_recording(recording_id(), recorder.seconds());
-        // ==== quick export ==== Name Video (the game's naming box, EditorScreen draws it) is over this editor: no panels, the pad is the box's
-        const bool naming = screen->name_popup && screen->name_popup->is_open();
-        st.set_covered(covered || naming);
+        st.set_covered(covered);
         // this frame's input: the viewer's mouse and keys (UI units), the pad
         const auto mouse = viewer.mouse_input();
         studio::ui::Input in;
@@ -346,10 +355,9 @@ public:
         const studio::PadState p{pad.buttons, pad.left_trigger, pad.right_trigger, pad.lx, pad.ly, pad.rx, pad.ry};
         if (!pad_seeded_) { st.hold_pad(p); pad_seeded_ = true; in.left_pressed = in.right_pressed = in.middle_pressed = false; in.pressed.fill(false); }
         mouse_prev_ = mouse;
-        if (naming) screen->pad(pad, seconds);
-        st.frame(in, naming ? studio::PadState{} : p, seconds);
-        if (naming) st.hold_pad(p); // (the A or B that answers the box is no press in this editor)
-        studio_export(viewer, pad);
+        st.export_hold = render_begun_ && !std::exchange(render_drawn_, false);
+        st.frame(in, p, seconds);
+        render_frame(viewer);
         if (exit_) { exit_ = false; recorder.restore(); model.seconds = recorder.seconds(); viewer.set_replay_fx(std::nullopt); graphics_.restore(); st.close(); screen->set_suppressed(false); return true; }
         const double t = st.time();
         const auto s = recorder.sample(recorder.first() + t);
@@ -386,120 +394,166 @@ private:
     viewer::DebugViewer::MouseInput mouse_prev_{};
     studio_play::LookPictures pictures_;
     studio_play::GraphicsOverride graphics_; // ==== replay studio ==== the edit's Graphics Overhaul over the game's while the editor is open
-    // ==== replay studio ==== Quick Export: the scene of each drawn frame (no UI) at the export's rate into the writer
-    // ==== quick export ==== one writer for both editors: the offline render hands its frames to it, and `span` says which part of the
-    // recording (seconds from its start) the frame being written covers: that is the frame's sound.
-    std::unique_ptr<video::Writer> export_writer_;
-    std::optional<studio::ExportSettings> export_now_;
-    std::function<std::pair<double, double>()> export_span_;
-    viewer::DebugViewer* export_viewer_ = nullptr;
-    std::string export_error_;
-    std::uint64_t export_written_ = 0;
-    bool export_heard_ = false; // some of it had sound
-    std::optional<studio::ExportSettings> normal_export_; // the regular editor asked for one
-    std::filesystem::path saved_video_; // the last export's file ("" = it made none), for the player's line and Name Video
-    std::string saved_line() const {
-        std::error_code ec;
-        return "Video saved: " + io::name_text(saved_video_.filename()) + " in " + io::name_text(std::filesystem::absolute(saved_video_, ec).parent_path()) +
-               (export_heard_ ? "" : ". No sound: this ride's is not there or not ready yet.");
+    // ==== render video ==== The offline render hands each drawn frame to the writer; `span` says which part of the recording (seconds from its
+    // start) the drawn frame covers: that is its sound. The picture is the size asked for (times the supersampling), whatever the window's,
+    // and the game's own size, texture filter and vsync are back when it ends.
+    std::optional<RenderAsk> render_now_;
+    bool told_sound_pending_ = false;
+    std::unique_ptr<video::Writer> render_writer_;
+    std::array<std::unique_ptr<video::Writer>, 2> render_masks_; // ==== render layers ==== the skater's, the HUD's: as long as the video, no sound
+    studio::FrameBlender render_blender_;
+    std::array<studio::FrameBlender, 2> mask_blenders_;
+    viewer::DebugViewer* render_viewer_ = nullptr; // set while the picture has the video's size
+    render::RenderResolution game_resolution_;
+    float game_anisotropy_ = 0.f;
+    bool game_vsync_ = true;
+    bool render_begun_ = false; // the frames go into the file
+    bool render_drawn_ = false; // the one shown now is in it
+    std::string render_error_;
+    std::uint64_t render_written_ = 0;
+    double render_from_ = 0.0;  // where the video frame being drawn began (its first exposure)
+    bool render_heard_ = false; // some of it had sound
+    int render_rate() const { return render_now_ ? static_cast<int>(std::max(render_now_->choice.fps, 1u)) * std::max(render_now_->blur.renders, 1) : 1; }
+    std::pair<double, double> render_span() const {
+        if (studio_active()) return {studio->time(), studio->export_next_time()}; // (the speed track's slow motion is in the step)
+        const double length = screen->take().length;
+        return {screen->take().param * length, screen->export_next_param() * length};
     }
-    void export_begin(viewer::DebugViewer& viewer, const studio::ExportSettings& settings, std::function<std::pair<double, double>()> span, bool without_ui) {
-        export_now_ = settings;
-        export_span_ = std::move(span);
-        export_viewer_ = &viewer;
-        export_writer_.reset();
-        export_error_.clear();
-        export_written_ = 0;
-        export_heard_ = false;
-        viewer.set_offline_render(1.0 / std::max(settings.fps, 1), [this](const render::Capture& c) {
-            if (!export_now_ || !export_error_.empty()) return;
-            try {
-                const int fps = std::max(export_now_->fps, 1);
-                if (!export_writer_) {
-                    video::Settings vs;
-                    vs.file = export_now_->file;
-                    vs.width = c.width;
-                    vs.height = c.height;
-                    vs.fps = static_cast<std::uint32_t>(fps);
-                    vs.quality = export_now_->quality;
-                    vs.sound = static_cast<bool>(export_sound);
-                    export_writer_ = std::make_unique<video::Writer>(vs);
-                    std::cout << "REPLAY export: " << export_writer_->width() << 'x' << export_writer_->height() << ", " << export_writer_->encoder() << '\n';
-                }
-                export_writer_->frame(c.rgba.data(), c.width, c.height);
-                if (export_writer_->has_sound()) { // from this frame's playhead to the next one's (slow motion is in it)
-                    const auto [from, to] = export_span_();
-                    const auto at = [&](std::uint64_t n) { return n * video::sound_rate / static_cast<std::uint64_t>(fps); }; // (by the frame count: no drift)
-                    std::vector<std::int16_t> lr(static_cast<std::size_t>(at(export_written_ + 1) - at(export_written_)) * 2);
-                    export_heard_ |= export_sound(recorder.tick_at(recorder.first() + from), recorder.tick_at(recorder.first() + to), lr.data(), lr.size() / 2);
-                    export_writer_->sound(lr.data(), lr.size() / 2);
-                }
-                ++export_written_;
-            } catch (const std::exception& e) { export_error_ = e.what(); }
-        }, without_ui);
+    std::filesystem::path mask_file(std::size_t i) const { return demo::mask_path(render_now_->file, render_now_->choice.show, i ? "hud" : "skater"); }
+    video::Settings video_settings(const std::filesystem::path& file, std::uint32_t width, std::uint32_t height) const {
+        video::Settings vs;
+        vs.file = file;
+        vs.width = width;
+        vs.height = height;
+        vs.fps = render_now_->choice.fps;
+        vs.quality = render_now_->choice.quality;
+        return vs;
     }
-    // Ends the export: finishes the file, or removes it (cancelled, or it could not be written). What to tell the player.
-    std::string export_end(bool cancelled) {
-        export_viewer_->set_offline_render(0.0, {});
-        saved_video_.clear();
+    // One drawn frame; the video's frame is there once its last exposure is in.
+    void take_frame(const render::Capture& c) {
+        const auto [from, to] = render_span();
+        if (render_blender_.first()) render_from_ = from;
+        if (!render_blender_.add(c.rgba.data(), c.width, c.height)) return;
+        if (!render_writer_) {
+            auto vs = video_settings(render_now_->file, render_blender_.width(), render_blender_.height());
+            vs.sound = export_sound && render_now_->choice.sound;
+            render_writer_ = std::make_unique<video::Writer>(vs);
+            std::cout << "REPLAY render: " << render_writer_->width() << 'x' << render_writer_->height() << ", " << render_writer_->encoder() << '\n';
+        }
+        render_writer_->frame(render_blender_.frame().data(), render_blender_.width(), render_blender_.height());
+        if (render_writer_->has_sound()) { // from this video frame's first playhead to the next one's
+            const auto at = [&](std::uint64_t n) { return n * video::sound_rate / std::max(render_now_->choice.fps, 1u); }; // (by the frame count: no drift)
+            std::vector<std::int16_t> lr(static_cast<std::size_t>(at(render_written_ + 1) - at(render_written_)) * 2);
+            render_heard_ |= export_sound(recorder.tick_at(recorder.first() + render_from_), recorder.tick_at(recorder.first() + to), lr.data(), lr.size() / 2);
+            render_writer_->sound(lr.data(), lr.size() / 2);
+        }
+        ++render_written_;
+    }
+    void take_masks(const std::array<const render::Capture*, 2>& drawn) {
+        for (std::size_t i = 0; i < drawn.size(); ++i) {
+            auto& b = mask_blenders_[i];
+            if (!b.add(drawn[i]->rgba.data(), drawn[i]->width, drawn[i]->height)) continue;
+            if (!render_masks_[i]) {
+                auto vs = video_settings(mask_file(i), b.width(), b.height());
+                vs.quality = 100; // (flat pictures: clean edges cost little)
+                vs.sound = false;
+                render_masks_[i] = std::make_unique<video::Writer>(vs);
+            }
+            render_masks_[i]->frame(b.frame().data(), b.width(), b.height());
+        }
+    }
+    void render_begin(viewer::DebugViewer& viewer) {
+        render_viewer_ = &viewer;
+        render_blender_ = studio::FrameBlender(render_now_->supersample, render_now_->blur);
+        mask_blenders_ = {render_blender_, render_blender_};
+        render_written_ = 0;
+        render_heard_ = false;
+        render_drawn_ = false;
+        const auto guarded = [this](const auto& take) {
+            render_drawn_ = true;
+            if (!render_error_.empty()) return;
+            try { take(); } catch (const std::exception& e) { render_error_ = e.what(); }
+        };
+        const auto show = render_now_->choice.show;
+        viewer.set_offline_render(1.0 / render_rate(), [this, guarded](const render::Capture& c) { guarded([&] { take_frame(c); }); }, false,
+                                  show == demo::RenderShow::world ? render::Layer::world : show == demo::RenderShow::skater ? render::Layer::skater
+                                  : show == demo::RenderShow::hud ? render::Layer::hud : render::Layer::all,
+                                  [this, guarded](const render::Capture& skater, const render::Capture& hud) { guarded([&] { take_masks({&skater, &hud}); }); });
+    }
+    // Ends the render: finishes the files, or removes them (cancelled, or they could not be written). What to tell the player.
+    std::string render_end(bool cancelled) {
+        if (render_viewer_) {
+            render_viewer_->set_offline_render(0.0, {});
+            render_viewer_->set_render_resolution(game_resolution_);
+            render_viewer_->set_max_anisotropy(game_anisotropy_);
+            render_viewer_->set_vsync(game_vsync_);
+        }
         std::string line;
+        std::array<video::Writer*, 3> files{render_masks_[0].get(), render_masks_[1].get(), render_writer_.get()};
+        const bool layered = render_masks_[0] || render_masks_[1];
         try {
-            if (!export_error_.empty()) { if (export_writer_) export_writer_->abandon(); line = "The video could not be written: " + export_error_; }
-            else if (cancelled) { if (export_writer_) export_writer_->abandon(); line = "Export cancelled"; }
-            else if (export_writer_) { export_writer_->close(); saved_video_ = export_now_->file; line = saved_line(); }
-            else line = "No frame was drawn: nothing exported";
+            if (cancelled) line = "Render cancelled: nothing was kept";
+            else if (!render_error_.empty()) line = "The video could not be written: " + render_error_;
+            else if (!render_writer_) line = "No frame was drawn: nothing rendered";
+            else {
+                for (auto* f : files) if (f) f->close();
+                std::error_code ec;
+                line = "Video saved: " + io::name_text(render_now_->file.filename()) + " in " +
+                       io::name_text(std::filesystem::absolute(render_now_->file, ec).parent_path()) + (layered ? ", with a skater mask and a HUD mask" : "") +
+                       (render_now_->choice.sound && !render_heard_ ? ". No sound: this ride's is not there or not ready yet." : "");
+                files = {};
+            }
         } catch (const std::exception& e) { line = std::string("The video could not be finished: ") + e.what(); }
-        std::cout << "REPLAY export done: " << line << " (" << export_written_ << " frames)\n";
-        export_writer_.reset();
-        export_now_.reset();
-        export_span_ = {};
+        for (auto* f : files) if (f) f->abandon();
+        if (layered && files[2]) // (a finished one too: a mask is no use without its video)
+            for (std::size_t i = 0; i < render_masks_.size(); ++i) { std::error_code ec; io::remove(mask_file(i), ec); }
+        std::cout << "REPLAY render done: " << line << " (" << render_written_ << " frames)\n";
+        render_writer_.reset();
+        render_masks_ = {};
+        render_now_.reset();
+        render_viewer_ = nullptr;
+        render_begun_ = false;
         return line;
     }
-    void studio_export(viewer::DebugViewer& viewer, const Pad& pad) {
-        auto& st = *studio;
-        if (auto start = st.take_export_start()) {
-            export_begin(viewer, *start, [this] {
-                const double t = studio->time(); // (the speed track's slow motion is in the step)
-                return std::pair<double, double>(t, studio::advance(studio->project(), t, 1.0 / std::max(export_now_->fps, 1)));
-            }, true);
+    // Each editor frame while a render is asked or runs, after the editor's own step.
+    void render_frame(viewer::DebugViewer& viewer) {
+        if (!render_now_) return;
+        const auto editor = [&](const auto& on) { return studio_active() ? on(*studio) : on(*screen); };
+        if (!editor([](const auto& e) { return e.exporting(); })) { // asked: the playhead to the trim's start, the picture to the video's size
+            const auto& ask = *render_now_;
+            render_viewer_ = &viewer;
+            game_resolution_ = viewer.render_resolution();
+            game_anisotropy_ = viewer.max_anisotropy();
+            game_vsync_ = viewer.vsync();
+            const auto factor = static_cast<std::uint32_t>(std::max(ask.supersample, 1));
+            render::RenderResolution size;
+            size.mode = render::RenderResolution::Mode::fixed;
+            size.fixed_extent = {ask.choice.width * factor, ask.choice.height * factor};
+            viewer.set_render_resolution(size);
+            if (ask.anisotropy > 0.f) viewer.set_max_anisotropy(ask.anisotropy);
+            viewer.set_vsync(false); // (no wait for the monitor between two frames)
+            editor([this](auto& e) { e.start_export(render_rate()); return true; });
+            std::cout << "REPLAY render " << io::name_text(ask.file) << ": " << ask.choice.width << 'x' << ask.choice.height << " at " << ask.choice.fps
+                      << " frames a second, quality " << ask.choice.quality << ", shows " << demo::render_show_names[static_cast<std::size_t>(ask.choice.show)]
+                      << ", sound " << (ask.choice.sound ? "on" : "off") << ", " << factor << "x supersampling, " << ask.blur.renders << " exposure(s) a frame\n";
             return;
         }
-        if (!export_now_ || !(st.export_cancelled() || st.export_complete() || !export_error_.empty())) return;
-        const std::string line = export_end(st.export_cancelled());
-        st.export_done(line);
-        if (saved_video_.empty() || !screen->name_popup) return;
-        screen->hold_buttons(pad); // (a button that is down now does not answer the box)
-        screen->name_video(line, io::name_text(saved_video_.stem()));
-    }
-    // The regular editor's Quick Export: the take as it plays it (EditorScreen steps it one video frame at a time). Without the menus:
-    // the editor draws nothing meanwhile, and what is drawn in playback itself (the HUD row, the controller overlay) is kept.
-    void normal_export(viewer::DebugViewer& viewer) {
-        if (normal_export_) {
-            const auto settings = *normal_export_;
-            normal_export_.reset();
-            if (screen->export_ready())
-                export_begin(viewer, settings, [this] {
-                    const double length = screen->take().length;
-                    return std::pair<double, double>(screen->take().param * length, screen->export_next_param() * length);
-                }, false);
-            else normal_export_ = settings; // (its first step has not been made yet)
+        const bool cancelled = editor([](const auto& e) { return e.export_cancelled(); });
+        if (!cancelled && !render_begun_) {
+            if (editor([](const auto& e) { return e.export_ready(); })) { render_begin(viewer); render_begun_ = true; }
             return;
         }
-        if (!screen->exporting() || !export_now_) return;
-        if (!screen->export_complete() && !screen->export_cancelled() && export_error_.empty()) return;
-        const bool cancelled = screen->export_cancelled();
-        const std::string line = export_end(cancelled);
-        screen->end_export(cancelled ? std::string() : line, io::name_text(saved_video_.stem())); // (cancelled: back in the editor, nothing to say)
+        if (!cancelled && render_error_.empty() && !editor([](const auto& e) { return e.export_complete(); })) return;
+        const std::string line = render_end(cancelled);
+        editor([&](auto& e) { e.end_export(line); return true; });
     }
 public:
-    // The editor or the game closes under an export: the half file goes (it would not open), and the editor is as before.
-    void abort_export() {
-        normal_export_.reset();
-        if (export_now_) {
-            const std::string line = export_end(true);
-            if (studio && studio->exporting()) studio->export_done(line);
-        }
-        if (screen && screen->exporting()) screen->end_export({});
+    // The editor or the game closes under a render: the half file goes (it would not open), and the editor is as before.
+    void abort_render() {
+        if (!render_now_) return;
+        const std::string line = render_end(true);
+        if (studio) studio->end_export(line);
+        if (screen) screen->end_export({});
     }
 private:
     bool to_advanced_ = false, to_normal_ = false;

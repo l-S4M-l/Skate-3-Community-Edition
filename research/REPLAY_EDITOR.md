@@ -348,7 +348,7 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   on its first row. `EditorScreen::value_rows` is the list. Other Fisheye brings and takes the Fisheye Border row while the menu is up, so
   the game's own rows (Exit; Skate.Create: Replay Mode and the two resets) are picked counted from the end.
 - The editor menu's HOST rows are grouped since 2026-12-26 (user: "make the ui for the X menu cleaner"; picked from pictures): Advanced Editor,
-  Save... (Save Replay, Save Demo), Load... (Load Replay, Load Demo), Export... (Quick Export, Render Video, Export to Blender), Check Demo...
+  Save... (Save Replay, Save Demo), Load... (Load Replay, Load Demo), Export... (Render Video, Export to Blender), Check Demo...
   (Validate, View Inputs), the value rows, then the game's own rows. B in a short list goes back to the menu; a group of one is that row itself.
 - Save Replay / Load Replay (the editor menu, Save... / Load...): .s3replay files with the ride, this take (take.txt) and the
   Advanced Editor's edit; Load Replay reopens one with its take (heads, cameras) as the edit timeline. Section 6 "saved replays".
