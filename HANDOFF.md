@@ -55,12 +55,14 @@ A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (202
   and long_paths_check leaves crash_report.cpp's Windows calls out for that reason.
 - Each part of a report stands on its own (`part` in crash_report.cpp): with memory gone one that fails costs only itself. A report without a place takes it from the game's own CRASH line.
 - Checked in the real, hidden, silent game (packed build 111111): memory ripped out at 0.1, 2, 25 and 100 % and an end from outside: the window opened 5 of 5 (test_real_crash.py); of the
-  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance; all four name the place). Started without a launcher the
+  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance). Started without a launcher the
   game opened the packed launcher.exe's crash window by itself, once, after a memory crash (3 of 3) and after a freeze of 25 s ended as Task Manager does. crash_names.py names the functions of a report. No
   Windows user name or drive path in any of the reports. test_report.py 10 of 10; the launcher's other tests passed after the join (window sizes on a desktop of their own).
 - Tests on the final build: ctest 296, 0 failed, 3 skipped for want of the discs (foreign_pro_skaters, collar_fit, waist_fit). Launcher: 448 passed, 5 skipped, 4 window size tests failed without a
   screen (test_ui_scale 3, test_cosmetic_builder 1); the four passed on a desktop of their own.
-- Those checks ran on CE main e6f34009; the merged code (main 6cef07b3 in it) is built and tested after the merge, see the next commit.
+- The merged code (1eaa33fe, main 6cef07b3 in it) built and tested again, 2026-12-31: ctest 296, 0 failed, the same 3 skipped; launcher 449 passed, the same 4 need a screen; five real crashes 5 of 5
+  (three written by the game with stack and place, two by the watcher). HUD Options (9eb0e930) came into main after that and is NOT in these runs.
+- Open, a limit: with all of its memory gone (2.2 GB) the game can end before it or Windows writes anything; that report has the log and the error code but no place (1 of 2 such runs).
 - NOT checked: Send on GitHub up to a real issue (it would be public), AMD or Intel cards, Windows 10, a crash while online, a crash of a player's own PC.
 
 CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `online-item-limits` on top of `replay-editor-names`, CE main bae12203 in it, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`; server: Rust port branch `item-limits` on Wispp's 4e1edbf, worktree `.CLAUDE WORKSPACES\skate2-item-limits`; session "Online";
