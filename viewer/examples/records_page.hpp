@@ -146,6 +146,11 @@ public:
         const int to = std::clamp(at + rows, 0, std::max(0, count() - 1));
         return std::exchange(at, to) != to;
     }
+    void scroll_to(int top) { // the scroll bar; the lit row stays among the ten
+        (board_open_ ? run_scroll_ : row_scroll_) = top;
+        int& at = board_open_ ? run_ : row_;
+        at = std::clamp(at, top, top + kRows - 1);
+    }
     bool turn(int by) { // left / right: the kind of spot in the list, the next spot on a board
         if (board_open_) {
             if (rows_.size() < 2) return false;
@@ -221,6 +226,7 @@ public:
     // What the mouse can use, as last drawn (menu_mouse.hpp's part names): UI units; `button` a prompt's picture.
     struct Part { std::string path; std::uint32_t frame; std::array<float, 4> box; std::string button; };
     const std::vector<Part>& parts() const { return parts_; }
+    const ListBar& bar() const { return bar_; }
 
     void render(CeListKit& k, const PbOverlay::ButtonPicture& button, const RecordArt& art) {
         using Rgba = CeListKit::Rgba;
@@ -335,6 +341,7 @@ public:
             }
             right("Score", score_x, hy, 14.f, head_ink);
         }
+        const std::size_t rows_vertex = k.v.size(), rows_batch = k.b.size();
         for (int i = 0; i < std::min(kRows, n - scroll); ++i) {
             const int row = scroll + i;
             const bool lit = row == at;
@@ -382,11 +389,15 @@ public:
             parts_.push_back({path, 1, box, {}});
             parts_.push_back({path + ".mText", lit ? 5u : 19u, box, {}});
         }
+        const std::string glide_key = game() + std::to_string(type_) + ' ' + std::to_string(physics_) + (board_open_ ? head + std::to_string(round_) + ' ' + std::to_string(category_) : "");
+        k.glide(glide_, rows_vertex, rows_batch, row_h * static_cast<float>(scroll), ry, ry + row_h * kRows, std::hash<std::string>{}(glide_key));
+        bar_ = {};
         if (n > kRows) { // where the ten are in the list
             const float h = row_h * kRows, thumb = std::max(24.f, h * kRows / static_cast<float>(n));
-            const float ay = ry + (h - thumb) * static_cast<float>(scroll) / static_cast<float>(n - kRows);
+            const float ay = thumb_.follow(ry + (h - thumb) * static_cast<float>(scroll) / static_cast<float>(n - kRows));
             k.quad(rx - 5.f, ry, rx, ry + h, {1.f, 1.f, 1.f, .08f});
             k.quad(rx - 5.f, ay, rx, ay + thumb, rule);
+            bar_ = {{rx - 5.f, ry, rx, ry + h}, {rx - 5.f, ay, rx, ay + thumb}, n, kRows, scroll};
         }
         if (n == 0) {
             const std::string why = !list_ ? message_ : board_open_ ? "No runs on this board yet." : "SKATE.RECORDS has no spots here.";
@@ -541,6 +552,8 @@ private:
     std::string message_ = "Loading ...";
     std::size_t tab_ = 0;
     bool board_open_ = false;
+    ListBar bar_;
+    assets::ListGlide glide_, thumb_;
     int type_ = 0, row_ = 0, row_scroll_ = 0;         // the list
     int category_ = 0, run_ = 0, run_scroll_ = 0;     // the open board
     int physics_ = 0, round_ = 0;

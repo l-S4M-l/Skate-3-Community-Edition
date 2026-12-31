@@ -37,6 +37,43 @@ NO PLAYER NAMES IN THE REPLAY EDITOR (2026-12-30, branch `replay-editor-names` o
   HUD row says. All back as it closes. A round's scoreboard in a loaded demo stays (the HUD row turns that off). research/REPLAY_EDITOR.md section 8.
 - NOT checked yet: the build, the tests and the pictures are waiting for their turn (calm mode).
 
+LAUNCHER SETTINGS PAGE: THE GAME'S FIRST CHANGE TO AN OLDER config.ini SHOWS (2026-12-30, branch `launcher-old-value` on CE main c441bbfa; worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix it"; merged into CE main, "Merge it"; not pushed)
+- The first time the page opens a file that lacks keys it adds them. That save came before the watch, so nobody told it, and `_own_write` stayed set and swallowed the game's next
+  change. It is set only when the file is watched already.
+- Checked: the test (told_after) fails on the old code; an old file arriving while the page is open, written in place and swapped in; all launcher tests.
+
+MENUS: SCROLL BARS BY MOUSE, SMOOTH SCROLL, LT / RT TABS; CLASSIC LOOK STAYS (2026-12-30, branch `mouse-scroll` from CE main a4f4794f, worktree
+  .CLAUDE WORKSPACES\skate3-ce-old-city-doors; user: "you cant click a scrollbar to move also make it when using keyboard stuff do
+  smooth scroll, but still do snappy with controller"; a player: "menus where it tells you to use your trigger to tab over wont work")
+- A list's scroll bar is dragged by its thumb or by a press on its track, in the game's own menus and in ours. The wheel over a list with
+  a bar scrolls the list; the highlight comes back under the cursor afterwards. research/MENU_MOUSE.md has how and where.
+- Lists glide on the keyboard, the wheel and a dragged bar, and jump a row on a controller as before. Drawing only (assets/list_glide.hpp):
+  the list itself and what a click hits are at the new rows at once.
+- LT / RT turn the tabs of every menu (Music Player, the profile ...), as their pictures say; before, only the challenge map's. The
+  bumpers still do too. Not in Edit Skater (they turn the skater), the park editor and the Replay Editor.
+- Classic Look keeps its picks after a map change (user: "classic look doesnt stay on when switching map either"): its rows' picks were
+  saved as a flag (`look b:1`: a `const char*` goes to Storage::set's bool), and every map starts the mods again from what they saved,
+  so each one was Match Map / Same as Look again. Storage::set now takes a `const char*` as text. Picks saved before are not readable:
+  pick once more. HUD Style was right already.
+- Tests: skate3_menu_mouse_tests (glide_tests, bar_tests), skate3_mods_check (Classic Look on the next map).
+- Checked: ten tests (menu mouse, chat, tournaments, feed, records, Realistic Mod, both replay ones, classic_look, mods_builtin); hidden runs
+  with pictures: the challenge map's list by its bar, the wheel, a held key (glides) and a held pad button (jumps); LT / RT / RB in the
+  Music Player; a map started with a saved Skate 2 pick has Skate 2's HUD and camera. Test build 423452, "Smooth Scroll".
+- NOT checked in a run: the bars of the feed, chat, records, PBs, tournaments, Realistic Mod and the Replay Editor (tests only), LT / RT in the
+  profile, a map change by hand with Classic Look on, a real mouse. skate 3 cpp has the same LT / RT fault, not fixed there.
+- State: merged into CE main 2026-12-30 (user: "Merge it"), not pushed.
+
+THE LAUNCHER NO LONGER CRASHES WHEN A WATCHED FILE CHANGES AS ITS PANEL OR WINDOW GOES (2026-12-30, branch `launcher-panel-crash` on CE main bae12203;
+  worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix the crash"; merged into CE main 2026-12-30, "Merge it"; not pushed)
+- Both file watchers (config.ini in the settings panel, the data / profiles / mods folders in the main window) called a lambda. Qt tells a change late, from its own thread;
+  with the panel or window gone by then, Python had cleared the lambda: 0xC0000005. Both now start their timer directly, so Qt drops the late call. "Not while a mod goes in"
+  moved to `MainWindow._folders_changed`. New watchers: connect to the timer's `start`, never to a lambda.
+- Checked: old code crashes on the first panel and the first window, every time; fixed: about 150 panels and 287 windows a run without one. Two new tests (told_after) crash the
+  old code and pass now.
+- FOUND, fixed after it (entry above): the first time a panel opens a config.ini that lacks keys, it adds them and then misses the game's next change to the file, once (`_own_write` stays set: the
+  watch starts after that save). The panel shows the old value until the change after that.
+
 THE LAUNCHER CAN BE RESIZED FROM ANY EDGE OR CORNER (2026-12-30, branch `launcher-resize` on CE main bc3e7854, worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "allow the launcher to be resized btw"; merged into CE main 2026-12-30, "Merge it"; not pushed)
 - The window draws its own frame. It could be resized before, but no arrow ever showed, and a press only counted where it reached the window itself (not over a list or button).
@@ -49,7 +86,7 @@ THE LAUNCHER CAN BE RESIZED FROM ANY EDGE OR CORNER (2026-12-30, branch `launche
   the crash below.
 - NOT checked: with a real mouse; at 125 % and more display scaling (only the numbers).
 - FOUND, not fixed, on main too: the launcher crashes when config.ini changes just as its settings panel is closed (game_settings_panel.py, `watcher.fileChanged.connect(lambda ...)`:
-  the lambda is called after Python cleared it). It made two of about 15 test runs die here (0xC0000005); launcher-resize\stale2.py forces it on main 3 of 3 times.
+  the lambda is called after Python cleared it; fixed, see above). It made two of about 15 test runs die here (0xC0000005); launcher-resize\stale2.py forces it on main 3 of 3 times.
 
 BLENDER ADD-ONS WITHOUT THIS PC'S PATHS (2026-12-30, on CE main bc3e7854; user: "Clean both")
 - The skater files inside both add-ons' zips (`data/skater.blend`, `data/skaters.blend`) held the folders they were made in, user folder included. New
