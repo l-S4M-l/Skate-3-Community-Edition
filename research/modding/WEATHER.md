@@ -236,7 +236,7 @@ set now.
   first time the ground is wet: 16 x 16 placeholders until then). Where the ray leaves the picture: the Live Reflections cube, else the
   clouds. Schlick's Fresnel (F0 0.02), raised so a skater's viewing angle reads as shiny (wet 0.18 + 0.6 F, standing water 0.4 .. 1).
   The skater, people and everything drawn in the scene pass reflect (one frame late). With ray-traced Reflections on, none of this
-  march: the rays (../RAY_TRACING.md 4 and 7).
+  march: the rays (../RAY_TRACING.md 4 and 11).
 - **Rain / snow falling** (weather_fall.vert / .frag): no vertex buffer; 6000 + 18000 x intensity raindrops (5000 + 17000 flakes),
   each a quad at a hashed place in a box of world space wrapped round the camera (48 x 24 m rain, 44 x 20 m snow), falling (9 m/s,
   10.5 m/s and windier in a storm; snow 1.1 m/s swaying) on the weather's clock. Rain: a streak along the fall (the path over 45 ms,

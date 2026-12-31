@@ -481,7 +481,7 @@ class GraphicsOverhaul final : public Mod {
         bool lamp_editor = false;    // not saved: off at every start
         std::string fog = "light";   // "off", "light", "medium" or "heavy"
         double bloom = 5;            // Light Halos: the halo around lit lamps at night: 0 (off) .. 10, 5 = the default
-        // ==== picture bloom ==== Bloom (HostLighting::picture_bloom): off by default; strength 1..10, 5 = the default
+        // ==== picture bloom ==== Bloom (HostLighting::picture_bloom): off by default, not in presets (as Depth of Field); strength 1..10, 5 = the default
         bool picture_bloom = false;
         double picture_bloom_strength = 5;
         // Fog's look (render/host_sky.hpp HostLighting::FogLook; user 2026-12-11: "make more fog settings for like darker fog"): density and
@@ -677,7 +677,6 @@ class GraphicsOverhaul final : public Mod {
         file.set("fog_tint", static_cast<double>(cfg_.fog_tint));
         file.set("sun_rays", cfg_.sun_rays); file.set("sun_ray_strength", cfg_.sun_ray_strength); // (optional too)
         file.set("god_rays", cfg_.god_rays); file.set("god_ray_strength", cfg_.god_ray_strength); // (optional too)
-        file.set("picture_bloom", cfg_.picture_bloom); file.set("picture_bloom_strength", cfg_.picture_bloom_strength); // (optional too)
         file.set("subsurface_skin", cfg_.skin);
         file.set("neon_indicators", cfg_.neon);
         file.set("scene_refinements", cfg_.scene_refinements);
@@ -718,8 +717,6 @@ class GraphicsOverhaul final : public Mod {
         cfg_.sun_ray_strength = std::clamp(number("sun_ray_strength", 5), 1.0, 10.0);
         cfg_.god_rays = file.flag("god_rays", false);
         cfg_.god_ray_strength = std::clamp(number("god_ray_strength", 5), 1.0, 10.0);
-        cfg_.picture_bloom = file.flag("picture_bloom", cfg_.picture_bloom); // ==== picture bloom ==== a preset that says nothing of it leaves it as the player has it
-        cfg_.picture_bloom_strength = std::clamp(number("picture_bloom_strength", cfg_.picture_bloom_strength), 1.0, 10.0);
         cfg_.skin = file.flag("subsurface_skin", true);
         cfg_.neon = file.flag("neon_indicators", true);
         cfg_.scene_refinements = file.flag("scene_refinements", true);
@@ -740,6 +737,7 @@ class GraphicsOverhaul final : public Mod {
         storage.set("dof", cfg_.dof); storage.set("dof_focus", static_cast<double>(cfg_.dof_focus)); // not in presets either
         storage.set("dof_distance", cfg_.dof_distance); storage.set("dof_strength", cfg_.dof_strength);
         storage.set("dof_range", cfg_.dof_range); storage.set("dof_near", cfg_.dof_near);
+        storage.set("picture_bloom", cfg_.picture_bloom); storage.set("picture_bloom_strength", cfg_.picture_bloom_strength); // ==== picture bloom ==== nor this
         storage.set("ray_shadows", cfg_.ray_shadows); storage.set("ray_lamp_shadows", cfg_.ray_lamps); storage.set("ray_occlusion", cfg_.ray_occlusion); storage.set("ray_reflections", cfg_.ray_reflections); storage.set("ray_emissive", cfg_.ray_glow); storage.set("path_tracing", cfg_.ray_path); storage.set("ray_quality", static_cast<double>(cfg_.ray_quality)); // nor these
         storage.save();
     }
@@ -908,7 +906,7 @@ class GraphicsOverhaul final : public Mod {
         write_appearance(expected);
         if (preset.number("format", 0.0) != 1.0 ||
             !std::all_of(expected.values.begin(), expected.values.end(), [&](const auto& entry) {
-                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || entry.first.rfind("sun_ray", 0) == 0 || entry.first.rfind("god_ray", 0) == 0 || entry.first.rfind("picture_bloom", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr ||
+                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || entry.first.rfind("sun_ray", 0) == 0 || entry.first.rfind("god_ray", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr ||
                        (entry.first == "reflections" && preset.find("live_reflections", 'b') != nullptr); // a preset from before the three sources (read_appearance maps it)
             })) {
             return "Invalid preset";
@@ -945,12 +943,10 @@ public:
         preset.file = found->file;
         fs::path sky;
         if (auto why = open_preset(preset, sky); !why.empty()) return why;
-        cfg_.picture_bloom = g.picture_bloom > 0.f; // ==== picture bloom ==== a preset that says nothing of it leaves it
-        if (cfg_.picture_bloom) cfg_.picture_bloom_strength = g.picture_bloom * 5.0;
         read_appearance(laid(preset, g.rays.path && render::host_ray_tracing_missing().empty()));
         if (!sky.empty()) cfg_.sky = to_utf8(sky);
         auto look = looks(g);
-        look.surface_detail = g.surface_detail; look.ambient_occlusion = g.ambient_occlusion; look.dof = g.dof; look.rays = g.rays; look.debug_camera = g.debug_camera;
+        look.surface_detail = g.surface_detail; look.ambient_occlusion = g.ambient_occlusion; look.dof = g.dof; look.picture_bloom = g.picture_bloom; look.rays = g.rays; look.debug_camera = g.debug_camera;
         g = std::move(look);
         return {};
     }
@@ -2117,6 +2113,8 @@ public:
         cfg_.dof_strength = std::clamp(storage.number("dof_strength", 4), 1.0, 10.0);
         cfg_.dof_range = std::clamp(storage.number("dof_range", 4), 0.0, 50.0);
         cfg_.dof_near = storage.flag("dof_near", false);
+        cfg_.picture_bloom = storage.flag("picture_bloom", false); // ==== picture bloom ====
+        cfg_.picture_bloom_strength = std::clamp(storage.number("picture_bloom_strength", 5), 1.0, 10.0);
         cfg_.ray_shadows = storage.flag("ray_shadows", false);
         cfg_.ray_lamps = storage.flag("ray_lamp_shadows", false);
         cfg_.ray_occlusion = storage.flag("ray_occlusion", false);
@@ -2247,7 +2245,7 @@ public:
                          [this](int i) { cfg_.dof_range = kDofRanges[std::clamp(i - 1, 0, static_cast<int>(std::size(kDofRanges)) - 1)]; save(); apply(); }),
             toggle("Blur In Front", &Settings::dof_near),
         }));
-        // ==== picture bloom ==== (user 2026-12-29: "also pls add a bloom effect to the graphics overhaul"): off by default. The lamps' own halos
+        // ==== picture bloom ==== (user 2026-12-29: "also pls add a bloom effect to the graphics overhaul", "dont make it auto on btw make it like the dof"): off by default. The lamps' own halos
         // (Street Lamps) were called Light Bloom until then: Light Halos, so the two are not taken for each other.
         screens.push_back(screen("bloom", "Bloom", {
             toggle("Bloom", &Settings::picture_bloom),

@@ -244,6 +244,13 @@ add_test(NAME particle_system_runtime COMMAND skate3_particle_system_tests)
 add_executable(skate3_trick_display_name_tests trick_display_manager_tests.cpp)
 target_link_libraries(skate3_trick_display_name_tests PRIVATE skate3_core)
 add_test(NAME trick_display_name COMMAND skate3_trick_display_name_tests)
+# The replay's trick display (demo_hud.hpp): scrubbing shows what playing up to the same tick shows.
+add_executable(skate3_demo_hud_tests demo_hud_tests.cpp)
+target_link_libraries(skate3_demo_hud_tests PRIVATE skate3_assets skate3_replay_demo)
+if(MSVC)
+  target_compile_options(skate3_demo_hud_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME demo_hud_tests COMMAND skate3_demo_hud_tests)
 # The deck viewer's console line filter (console_filter.hpp).
 add_executable(skate3_console_filter_tests console_filter_tests.cpp)
 target_compile_definitions(skate3_console_filter_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

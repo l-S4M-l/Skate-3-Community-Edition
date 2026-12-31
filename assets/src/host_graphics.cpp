@@ -431,6 +431,7 @@ void publish() {
     l.sun_rays = std::clamp(g.sun_rays, 0.f, 2.f);
     l.god_rays = std::clamp(g.god_rays, 0.f, 2.f);
     l.rays = g.rays;
+    if (const int video = render::host_video_rays().load(std::memory_order_relaxed); video >= 0) l.rays = video ? render::HostLighting::Rays{true, true, true, true, true, true, video - 1} : render::HostLighting::Rays{};
     l.skin_scatter = g.subsurface_skin ? 1.f : 0.f;
     l.surface_detail = g.surface_detail;
     l.ambient_occlusion = g.ambient_occlusion;

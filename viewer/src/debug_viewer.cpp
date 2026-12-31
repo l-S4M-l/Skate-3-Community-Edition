@@ -1274,6 +1274,8 @@ struct DebugViewer::Impl {
     std::vector<assets::SkateVertex> posed_board;
     std::optional<assets::SkaterModel> character; // GPU material ids, after the board
     std::vector<Mat4> character_poses;
+    static std::uint64_t next_skins() { static std::atomic<std::uint64_t> last{0}; return ++last; }
+    std::uint64_t skins = next_skins(); // DebugViewer::skins
     // ==== demo files ==== set_character_joint_poses_named's map (for the names / table it was made for): per live joint the
     // recorded index it takes, else -1
     std::vector<std::string> pose_map_names, pose_map_live;
@@ -2825,6 +2827,7 @@ struct DebugViewer::Impl {
                 character_poses.push_back(ride_on_posed_ancestor(next.skin->joint_parents, j, character_poses, posed));
         }
         character = std::move(next);
+        skins = next_skins();
         character_cloth_dirty = true;
         character_hat_scale = 1.f; // ==== cheat codes ==== onion: the new skater's hats as built (set_hat_scale rescales them)
         return true;
@@ -2942,8 +2945,9 @@ struct DebugViewer::Impl {
         } catch (const std::exception& e) { std::cout << "Extra actor " << swap.instance << " keeps its look: " << e.what() << '\n'; }
         return out;
     }
-    static void show_swapped_actor(ExtraActor& actor, const ExtraBundleSource& source) {
+    void show_swapped_actor(ExtraActor& actor, const ExtraBundleSource& source) {
         actor.model = source.model;
+        skins = next_skins();
         actor.poses.clear();
         actor.hidden.clear();
         actor.dirty = true;
@@ -3765,6 +3769,7 @@ struct DebugViewer::Impl {
             });
             if (options.skinned_character_model) {
                 character = std::move(prefetched.character);
+                skins = next_skins();
                 character_hat_scale = 1.f; // ==== cheat codes ==== onion: as built
                 if (!maps.empty()) offload([&]{assets::attach_material_maps(*character,maps);return true;});
                 if (options.mirror_world) assets::mirror_model(*character); // ==== mirrored world ====
@@ -6051,6 +6056,7 @@ std::vector<Mat4> DebugViewer::character_joint_inverse_bind() const {
     if (!impl_->character) return {};
     return {impl_->character->skin->inverse_bind.begin(), impl_->character->skin->inverse_bind.end()};
 }
+std::uint64_t DebugViewer::skins() const { return impl_->skins; }
 void DebugViewer::set_character_joint_poses(std::vector<Mat4> poses) {
     // Joints added by replace_character after the host read the joint table ride on their nearest ancestor the host posed.
     if (const auto& c = impl_->character; c && !poses.empty() && poses.size() < c->skin->joint_names.size()) {

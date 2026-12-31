@@ -71,5 +71,5 @@ vec3 host_blossom(vec3 colour, vec3 p) {
     const float green = clamp((colour.g - colour.b) / max(colour.g, 0.035), 0.0, 1.0);
     const float shade = 0.5 + 0.5 * sin(dot(p.xz, vec2(0.173, 0.119))) * sin(dot(p.xz, vec2(-0.091, 0.157)) + 1.3);
     const vec3 pink = mix(mix(vec3(1.78, 0.74, 1.04), vec3(1.56, 1.10, 1.22), shade), vec3(1.40, 1.16, 1.22), green * 0.3);
-    return mix(colour, (lum * 1.5 + 0.05) * pink, leaf * 0.9);
+    return mix(colour, (lum * 2.0 + 0.07) * pink, leaf * 0.9); // (1.5 and 0.05 until 2026-12-29: from afar the trees read as maroon)
 }

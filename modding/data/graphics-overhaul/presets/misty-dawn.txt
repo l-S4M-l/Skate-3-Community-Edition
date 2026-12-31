@@ -1,10 +1,10 @@
 bloom_level	n:6
 dynamic_lighting	b:1
 dynamic_shadows	b:1
-fog	s:medium
+fog	s:heavy
 fog_brightness	n:100
-fog_density	n:200
-fog_start	n:10
+fog_density	n:150
+fog_start	n:5
 fog_tint	n:0
 foliage_season	s:original
 format	n:1
@@ -27,7 +27,7 @@ street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:4
 sun_rays	b:0
-sun_temperature_kelvin	n:4500
+sun_temperature_kelvin	n:4000
 water_caustics	b:1
 water_crest_light	b:1
 water_fine_waves	b:1
