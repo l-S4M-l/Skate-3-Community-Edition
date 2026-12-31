@@ -149,4 +149,11 @@ float lens_fov_degrees(float lens);                                   // 2 atan(
 std::string take_text(const Take&);
 std::optional<Take> take_from_text(std::string_view);
 
+// HOST (Community Edition, user 2026-12-31: "make a toggle for use custom or replay skater when viewing a demo"): both editors' "Skater"
+// row: the shown demo or saved replay on the skater it was recorded with ("Replay") or on the player's own ("Mine").
+struct SkaterPick {
+    bool mine = false;
+    std::string problem; // why the replay's cannot be shown ("" = both can)
+};
+
 } // namespace skate3::replay

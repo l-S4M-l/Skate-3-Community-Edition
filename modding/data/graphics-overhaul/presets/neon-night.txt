@@ -2,7 +2,7 @@ bloom_level	n:8
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:medium
-fog_brightness	n:100
+fog_brightness	n:140
 fog_density	n:150
 fog_start	n:15
 fog_tint	n:2

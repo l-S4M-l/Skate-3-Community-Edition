@@ -363,40 +363,69 @@ private:
     std::map<std::string, std::optional<std::size_t>> applied_;
 };
 
-// The trick display's records ("hud_trick") at a tick: what to feed the display (score_feed watched_step) to show it.
+// The trick display's records ("hud_trick") at a tick: what to feed the display (score_feed watched_step) to show it (`apply`).
+// The display keeps its own list of the line's tricks, so a jump of the playhead starts it over and feeds the sequence again.
+inline constexpr std::uint64_t kSettleTicks = 240; // 4 s: the movie's longest outro is over
 class TrickPlayer {
 public:
     struct Feed {
         bool reset = false;                // start the display clean (a jump), then the steps
         std::vector<online_hud::Step> steps;
+        std::vector<std::uint64_t> ticks;  // a jump's: each step's tick, and the tick shown (the movie's clock passes between them)
+        std::uint64_t tick = 0;
     };
+    // A jump's steps to record `last`: from the start of its sequence, each record where more than the running numbers moved
+    // (every trick, its spins and stance) and the one before it (the score as it stood: a landing changes it, then the bank takes it
+    // to 0 with the old number still fading), and every record of the last second. `at(i)`: record i's tick and record, else nullptr.
+    template <class At>
+    static void jump(Feed& out, std::size_t last, std::uint64_t tick, At&& at) {
+        out.reset = true;
+        out.tick = tick;
+        std::size_t first = last;
+        while (first > 0 && at(first - 1).second) {
+            --first;
+            if (at(first).second->counts[online_hud::sequence_begun] != at(first + 1).second->counts[online_hud::sequence_begun]) break;
+        }
+        const online_hud::Record* fed = at(first).second;
+        out.steps.push_back({*fed, {}});
+        out.ticks.push_back(at(first).first);
+        const auto same = [](online_hud::Record a, online_hud::Record b) { // all but what runs on by itself
+            for (auto* r : {&a, &b}) {
+                r->hud_score = r->hud_score != 0;
+                r->line_seconds = std::trunc(r->line_seconds); // a new second reseeds the line timer
+                r->line_points = 0;
+            }
+            return a == b;
+        };
+        for (std::size_t i = first + 1; i <= last; ++i) {
+            const auto [t, r] = at(i);
+            if (i != last && t + 60 <= tick && same(*at(i - 1).second, *r) && same(*r, *at(i + 1).second)) continue;
+            out.steps.push_back({*r, online_hud::between(*fed, *r)});
+            out.ticks.push_back(t);
+            fed = r;
+        }
+    }
     Feed seek(int source, std::span<const Note> notes, std::uint64_t tick) {
         index(source, notes);
         Feed out;
+        // the movie's clock only runs forward: a step back starts it over, on the same record too
+        const bool back = tick < std::exchange(shown_, tick);
         const auto it = std::upper_bound(records_.begin(), records_.end(), tick, [](std::uint64_t t, const auto& r) { return t < r.first; });
         if (it == records_.begin()) {
             if (fed_) { out.reset = true; fed_.reset(); }
             return out;
         }
         const std::size_t at = static_cast<std::size_t>(std::prev(it) - records_.begin());
-        if (fed_ && *fed_ == at) return out;
+        if (fed_ && *fed_ == at && !back) return out;
         if (fed_ && at > *fed_ && at - *fed_ <= 60) {
             for (std::size_t i = *fed_ + 1; i <= at; ++i) out.steps.push_back({records_[i].second, online_hud::between(records_[i - 1].second, records_[i].second)});
-        } else { // a jump: the display starts clean and is fed from the record before the last trick event within kJumpTicks of the
-                 // tick (a trick's name comes with its event), so the trick on show then is on show now
-            out.reset = true;
-            std::size_t first = at;
-            for (std::size_t i = at; i > 0 && records_[i].first + kJumpTicks >= tick; --i)
-                if (records_[i].second.counts[online_hud::trick] != records_[i - 1].second.counts[online_hud::trick]) { first = i - 1; break; }
-            out.steps.push_back({records_[first].second, {}});
-            for (std::size_t i = first + 1; i <= at; ++i) out.steps.push_back({records_[i].second, online_hud::between(records_[i - 1].second, records_[i].second)});
-        }
+        } else
+            jump(out, at, tick, [&](std::size_t i) { return std::pair<std::uint64_t, const online_hud::Record*>{records_[i].first, &records_[i].second}; });
         fed_ = at;
         return out;
     }
     void clear() { source_ = -1; built_ = 0; records_.clear(); words_.clear(); fed_.reset(); }
     bool any() const { return !records_.empty(); }
-    static constexpr std::uint64_t kJumpTicks = 360; // 6 s
 
 private:
     void index(int source, std::span<const Note> notes) {
@@ -429,11 +458,12 @@ private:
     std::vector<std::uint32_t> words_;
     std::vector<std::pair<std::uint64_t, online_hud::Record>> records_;
     std::optional<std::size_t> fed_;
+    std::uint64_t shown_ = 0; // the tick asked for last
 };
 
 // ==== TAS HUD ==== TrickPlayer::seek over a record per tick (a TAS run's kept pictures: `record(t)` the one after tick t - 1, nullptr
-// where none): on from the tick fed last when that is up to 60 ticks back, else the jump (the display clean, fed from the record before
-// the last trick event within kJumpTicks). `fed`: the tick fed last (the caller keeps it).
+// where none): on from the tick fed last when that is up to 60 ticks back, else TrickPlayer::jump. `fed`: the tick fed last (the
+// caller keeps it).
 inline TrickPlayer::Feed trick_feed(const std::function<const online_hud::Record*(std::uint64_t)>& record, std::uint64_t tick,
                                     std::optional<std::uint64_t>& fed) {
     TrickPlayer::Feed out;
@@ -442,22 +472,36 @@ inline TrickPlayer::Feed trick_feed(const std::function<const online_hud::Record
         return out;
     }
     if (fed && *fed == tick) return out;
-    std::uint64_t first = tick;
-    if (fed && tick > *fed && tick - *fed <= 60 && record(*fed)) first = *fed;
-    else {
-        out.reset = true;
-        for (std::uint64_t t = tick; t > 0 && t + TrickPlayer::kJumpTicks >= tick; --t) {
-            const auto* a = record(t - 1);
-            const auto* b = record(t);
-            if (!a || !b) break;
-            if (a->counts[online_hud::trick] != b->counts[online_hud::trick]) { first = t - 1; break; }
-        }
-        out.steps.push_back({*record(first), {}});
-    }
-    for (std::uint64_t t = first + 1; t <= tick; ++t)
-        if (const auto *a = record(t - 1), *b = record(t); a && b) out.steps.push_back({*b, online_hud::between(*a, *b)});
+    if (fed && tick > *fed && tick - *fed <= 60 && record(*fed)) {
+        for (std::uint64_t t = *fed + 1; t <= tick; ++t)
+            if (const auto *a = record(t - 1), *b = record(t); a && b) out.steps.push_back({*b, online_hud::between(*a, *b)});
+    } else
+        TrickPlayer::jump(out, static_cast<std::size_t>(tick), tick,
+                          [&](std::size_t t) { return std::pair<std::uint64_t, const online_hud::Record*>{t, record(t)}; });
     fed = tick;
     return out;
+}
+
+// A feed put on the display. A jump starts it over (`restart`), then `step`s with the movie's clock moved on (`advance`, seconds) as
+// the ticks between them passed, so it shows what playing up to the tick shows.
+template <class Restart, class Step, class Advance>
+void apply(const TrickPlayer::Feed& feed, Restart&& restart, Step&& step, Advance&& advance) {
+    if (!feed.reset) {
+        for (const auto& s : feed.steps) step(s);
+        return;
+    }
+    restart();
+    if (feed.steps.empty()) return;
+    std::uint64_t now = feed.ticks.front();
+    const auto move = [&](std::uint64_t to) {
+        if (to > now) advance(static_cast<double>(std::min(to - now, kSettleTicks)) / 60.0);
+        now = to;
+    };
+    for (std::size_t i = 0; i < feed.steps.size(); ++i) {
+        move(feed.ticks[i]);
+        step(feed.steps[i]);
+    }
+    move(feed.tick);
 }
 
 } // namespace demo_hud

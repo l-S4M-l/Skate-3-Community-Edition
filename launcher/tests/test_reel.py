@@ -124,6 +124,58 @@ def test_export_writes_the_demo_or_the_replays_ride(folder, tmp_path: Path) -> N
     assert not list((tmp_path / "out").glob(".*.tmp"))
 
 
+def test_adding_copies_under_a_free_name_and_never_twice(folder, tmp_path: Path) -> None:
+    exe, demos, replays = folder
+    sent = write(tmp_path / "sent" / "pb-run.S3DEMO", demo_text("Industrial.skate"), 600)
+    assert reel.add(sent, exe) == (demos / "pb-run.s3demo", True) and sent.exists()  # (PBs has a pb-run of its own)
+    assert (demos / "pb-run.s3demo").read_bytes() == sent.read_bytes() and reel.list_items(demos, replays)[0].path == demos / "pb-run.s3demo"
+    other = write(tmp_path / "other" / "pb-run.s3demo", demo_text("Industrial.skate", "0 60"), 600)
+    assert reel.add(other, exe) == (demos / "pb-run (2).s3demo", True)  # another run of that name: neither is lost
+    assert (demos / "pb-run.s3demo").read_bytes() == sent.read_bytes() and (demos / "pb-run (2).s3demo").read_bytes() == other.read_bytes()
+    files = {p: p.read_bytes() for p in demos.rglob("*") if p.is_file()}
+    assert reel.add(sent, exe) == (demos / "pb-run.s3demo", False) and reel.add(other, exe) == (demos / "pb-run (2).s3demo", False)
+    own = demos / "PBs" / "pb-run.s3demo"
+    assert reel.add(own, exe) == (own, False)  # the game's own, from a folder in the demos folder
+    for name, data, why in (("notes", b"hello", "not a demo"), ("cut", demo_text()[:-8], "cut short"), ("header", b"S3DEMO 2\nmap a\n", "cut short"),
+                            ("odd", b"S3DEMO 2\nprofile many\n", "damaged"), ("huge", b"S3DEMO 2\nprofile 99999999999999\n", "cut short")):
+        with pytest.raises(ValidationError, match=why): reel.add(write(tmp_path / f"{name}.s3demo", data, 0), exe)
+    assert {p: p.read_bytes() for p in demos.rglob("*") if p.is_file()} == files  # nothing changed, no temporary file left
+    assert reel.add(write(tmp_path / "my line.s3replay", bundle({"format": "skate3-replay-project"}, {}), 0), exe) == (replays / "my line (2).s3replay", True)
+    with pytest.raises(ValidationError): reel.add(replays / "junk.s3replay", exe)
+
+
+def test_dropped_demos_are_added_and_the_last_is_picked(qtbot, services, folder, tmp_path: Path) -> None:
+    from conftest import make_sce
+    from PyQt5.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
+    from PyQt5.QtGui import QDragEnterEvent, QDropEvent
+    from gui.main_window import MainWindow
+    exe, demos, _ = folder
+    window = MainWindow(services); qtbot.addWidget(window); page = window.reel
+
+    def drop(*files: Path) -> None:
+        mime = QMimeData(); mime.setUrls([QUrl.fromLocalFile(str(f)) for f in files])
+        enter = QDragEnterEvent(QPoint(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier); enter.ignore(); window.dragEnterEvent(enter)
+        assert enter.isAccepted() and window.drop_overlay.isVisibleTo(window)
+        window.dropEvent(QDropEvent(QPointF(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
+        assert not window.drop_overlay.isVisibleTo(window) and window.ui.pages.currentIndex() == window.REEL_PAGE and window.reel_button.isChecked()
+
+    first, last = write(tmp_path / "first.s3demo", demo_text(clip="0 90"), 900), write(tmp_path / "last.s3demo", demo_text("Industrial.skate"), 900)
+    drop(first); qtbot.waitUntil(lambda: "Choose skate 3.exe" in page.status.text(), timeout=5000)  # no game yet
+
+    services.settings.set("game.executable", str(exe))
+    page.refresh(); page.pbs_button.click(); page.search.setText("pb"); page.stack.setCurrentWidget(page.player)
+    drop(first, write(tmp_path / "bad.s3demo", b"no demo", 0), make_sce(tmp_path / "a.sce", "mod_a"), last)
+    qtbot.waitUntil(lambda: page.status.text().startswith("Added") and window.ui.importModButton.isEnabled(), timeout=5000)
+    assert page.status.text() == "Added first, last.\nNot added: bad.s3demo is not a demo file." and "mod_a" in services.mods.list()
+    assert page.stack.currentIndex() == 0 and page._selected().path == demos / "last.s3demo" and {e.name for e in page.items[:2]} == {"first", "last"}
+    assert page.search.text() == "" and page.all_button.isChecked() and not page.list.topLevelItem(0).isHidden() and first.exists()
+
+    drop(first); qtbot.waitUntil(lambda: page.status.text() == "Already here: first.", timeout=5000)
+    assert page._selected().path == demos / "first.s3demo" and len(page.items) == 6
+    more = [write(tmp_path / f"n{i}.s3demo", demo_text(clip=f"0 {i + 1}"), 900) for i in range(6)]
+    drop(*more); qtbot.waitUntil(lambda: page.status.text() == "Added n0, n1, n2, n3 and 2 more.", timeout=5000)
+
+
 def test_rename_follows_the_games_rule(folder) -> None:
     _, demos, replays = folder
     items = {i.name: i for i in reel.list_items(demos, replays)}

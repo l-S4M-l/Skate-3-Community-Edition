@@ -2,7 +2,7 @@ bloom_level	n:6
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:light
-fog_brightness	n:60
+fog_brightness	n:80
 fog_density	n:100
 fog_start	n:60
 fog_tint	n:3
@@ -10,7 +10,7 @@ foliage_season	s:original
 format	n:1
 god_ray_strength	n:6
 god_rays	b:1
-lamp_brightness	n:6
+lamp_brightness	n:3
 lamp_colour_hue	n:-1
 lamp_colour_saturation	n:1
 lamp_colour_value	n:1
@@ -20,14 +20,14 @@ name	s:Full Moon
 neon_indicators	b:1
 scene_refinements	b:1
 sky	s:Sunny Day.exr
-sky_brightness	n:-4
+sky_brightness	n:-5
 sky_lighting	b:1
 sky_rotation	n:150
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:4
 sun_rays	b:0
-sun_temperature_kelvin	n:8500
+sun_temperature_kelvin	n:11000
 water_caustics	b:1
 water_crest_light	b:1
 water_fine_waves	b:1

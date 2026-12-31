@@ -81,6 +81,7 @@ float half_to_float(std::uint32_t h) {
     if (!exponent) return (sign ? -1.f : 1.f) * static_cast<float>(mantissa) * 5.9604645e-8f;
     return std::bit_cast<float>(sign | (exponent + 112u) << 23 | mantissa << 13);
 }
+} // namespace
 std::uint32_t float_to_half(float f) {
     const std::uint32_t bits = std::bit_cast<std::uint32_t>(f), sign = (bits >> 16) & 0x8000u;
     const float a = std::abs(f);
@@ -89,6 +90,7 @@ std::uint32_t float_to_half(float f) {
     const std::uint32_t rounded = (bits & 0x7FFFFFFFu) + 0xFFFu + ((bits >> 13) & 1u);
     return sign | ((rounded >> 13) - (112u << 10));
 }
+namespace {
 std::uint32_t mean_halves(std::uint32_t a, std::uint32_t b) {
     const float u = (half_to_float(a & 0xFFFFu) + half_to_float(b & 0xFFFFu)) * 0.5f, v = (half_to_float(a >> 16) + half_to_float(b >> 16)) * 0.5f;
     return float_to_half(u) | float_to_half(v) << 16;

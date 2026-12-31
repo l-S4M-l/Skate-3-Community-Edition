@@ -5,7 +5,7 @@ fog	s:heavy
 fog_brightness	n:130
 fog_density	n:100
 fog_start	n:15
-fog_tint	n:4
+fog_tint	n:0
 foliage_season	s:original
 format	n:1
 god_ray_strength	n:7

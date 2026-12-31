@@ -347,6 +347,17 @@ void StudioScreen::inspector_camera(ui::Rect& r) {
 }
 
 void StudioScreen::inspector_look(ui::Rect& r) {
+    if (const auto pick = links.skater && links.set_skater ? links.skater() : std::nullopt) { // the whole ride's, not keyed
+        section(r, "SKATER");
+        ui::Rect row = r.take_top(theme::row);
+        const float w = (row.w - 4.f) / 2.f;
+        if (button("skater-replay", row.take_left(w), "Replay", !pick->mine, pick->problem.empty()) && pick->mine) links.set_skater(false);
+        row.take_left(4.f);
+        if (button("skater-mine", row, "Mine", pick->mine) && !pick->mine) links.set_skater(true);
+        r.take_top(6.f);
+        if (!pick->problem.empty()) { canvas_.text_fit(pick->problem, r.x, r.y, theme::small_text, r.w, theme::text_faint); r.take_top(18.f); }
+        r.take_top(4.f);
+    }
     const Look here = evaluate_look(project_.look, t_);
     const auto* key = project_.look.key_near(t_, kFrame * .5);
     {

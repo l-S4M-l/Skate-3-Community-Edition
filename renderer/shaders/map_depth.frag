@@ -32,7 +32,7 @@ layout(location = 4) in vec3 world_position;
 layout(location = 11) in vec2 native_uv2;
 
 const uint FLAG_WATER_SURFACE = 1u << 27;
-const uint FLAG_DYNAMIC_LIT = 8u, FLAG_NATIVE_WORLD = 64u, FLAG_CULL_BACK = 1024u, FLAG_HOST_DETAIL = 2147483648u;
+const uint FLAG_DYNAMIC_LIT = 8u, FLAG_HAIR_PASSES = 16u, FLAG_NATIVE_WORLD = 64u, FLAG_CULL_BACK = 1024u, FLAG_HOST_DETAIL = 2147483648u;
 
 // map.frag's s3_world_word (the world bank: 96 words a material, the buffer map.frag reads; the bank texture cost every
 // cut-out fragment a dependent fetch: research/PERFORMANCE.md 18)
@@ -48,9 +48,10 @@ void main() {
     // a living-world look slot (map.frag's dithered fade), an actor's alone (visual_map.hpp look_slot): a world material skipped for its second
     // decal's bit left no depth, and the world pass writes none for it either (vk_renderer.cpp perf_keep_depth)
     const bool look = (m2.w & (FLAG_DYNAMIC_LIT | 512u)) != 0u && ((m2.w >> 16) & 255u) != 0u;
-    // (the material's own exclusions stay as a guard: the renderer marks no such cluster)
-    if (m.z == 1u && (pc.mode.y & 0x80000000u) != 0u && !park_item && !sky && !water && !look &&
-        (m2.w & (FLAG_DYNAMIC_LIT | FLAG_HOST_DETAIL)) == 0u) {
+    // (map.frag's: what is lit like a prop shows no inside right at the camera. Dropped after the fetches: they take their mip from the whole 2 x 2)
+    const bool inside = (m2.w & (FLAG_DYNAMIC_LIT | FLAG_HAIR_PASSES)) == FLAG_DYNAMIC_LIT && !gl_FrontFacing && distance(world_position, pc.camera_position.xyz) < 0.35;
+    // (the material's own exclusions stay as a guard: the renderer marks no such cluster. Lit like a prop: the decorations' trees, on the stand-in path)
+    if (m.z == 1u && (pc.mode.y & 0x80000000u) != 0u && !park_item && !sky && !water && !look && (m2.w & FLAG_HOST_DETAIL) == 0u) {
         const float cutoff = uintBitsToFloat(m.w);
         if ((m2.w & FLAG_CULL_BACK) != 0u && !gl_FrontFacing) discard;
         if ((m2.w & FLAG_NATIVE_WORLD) != 0u && m3.w != 0u) {
@@ -71,13 +72,13 @@ void main() {
             precise vec2 dy = dFdyCoarse(p) * exp2(0.0);
             const float a = textureGrad(sampler2D(textures[nonuniformEXT(id)], samplers[0]), vec2(p.x, 1.0 - p.y),
                                         vec2(dx.x, -dx.y) * footprint, vec2(dy.x, -dy.y) * footprint).w;
-            if (a < cutoff) discard;
+            if (a < cutoff || inside) discard;
             return;
         }
         // the stand-in path (Skate 1 / 2 worlds, custom maps without surface detail): map.frag's albedo, the same fetch
-        if (texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv).a < cutoff) discard;
+        if (texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv).a < cutoff || inside) discard;
         return;
     }
     // (==== city layer ==== the built pieces come unculled: a back face the world pass drops must leave no depth)
-    if (m.z != 0u || park_item || sky || water || look || ((m2.w & FLAG_CULL_BACK) != 0u && !gl_FrontFacing)) discard;
+    if (m.z != 0u || park_item || sky || water || look || inside || ((m2.w & FLAG_CULL_BACK) != 0u && !gl_FrontFacing)) discard;
 }

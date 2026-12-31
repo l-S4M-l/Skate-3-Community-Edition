@@ -35,12 +35,16 @@ TrickDisplayScreen::TrickDisplayScreen(std::shared_ptr<const AptMovieContext> mo
     foreign_=movie_->asset&&movie_->asset->source.starts_with("[Skate ");
     skate1_=movie_->asset&&ends_nocase(movie_->asset->source,"hudcomponents/trickdisplay.apt");
     if(foreign_){char* e=nullptr;std::size_t n=0;trace_=_dupenv_s(&e,&n,"SKATE3_HUD_STYLE_TRACE")==0&&e;std::free(e);} // calls and natives (checks)
-    player_=std::make_unique<AptPlayer>(movie_,this);
+    load();
+}
+void TrickDisplayScreen::load(){
+    screen_={};player_=std::make_unique<AptPlayer>(movie_,this);
     if(screen_.is_undefined())screen_=player_->variable(player_->root(),"screen");
     if(screen_.is_undefined())throw std::runtime_error("Original trickdisplay2 controller missing");
     if(skate1_)return; // hidden until Show(true) (render() draws nothing while unavailable)
     const AptValue show[]={AptValue::of(false)};player_->call_method(screen_,"ScreenShow",show);player_->flush_actions();
 }
+void TrickDisplayScreen::reset(){input_={};clock_=0.0;bank_seconds_=0.0;bank_score_=0;new_trick_=false;load();} // (reported_ stays: each warning once)
 TrickDisplayScreen::~TrickDisplayScreen()=default;
 void TrickDisplayScreen::call(std::string_view method){
     const auto result=player_->call_method(screen_,method,{});player_->flush_actions();report();

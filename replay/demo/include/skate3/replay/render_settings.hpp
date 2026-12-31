@@ -25,11 +25,15 @@ inline constexpr std::array<const char*, 5> render_layer_names{"", "", "world", 
 inline const char* layer_name(RenderShow s) { return render_layer_names[static_cast<std::size_t>(s)]; }
 inline bool one_layer(RenderShow s) { return *layer_name(s) != 0; }
 
+// ==== ray tracing ==== (user, 2026-12-29: "get it in the render video thing") a video need not keep up with the game, so it has one step more than the menu
+inline constexpr std::array<const char*, 5> render_ray_names{"off", "low", "medium", "high", "ultra"}; // --render-rays
+
 struct RenderChoice {
     std::uint32_t width = 1920, height = 1080;
     std::uint32_t fps = 60;
     int quality = 60;          // 10..100 (video_writer.hpp Settings::quality)
     RenderShow show = RenderShow::everything;
+    int rays = -1;             // ==== ray tracing ==== -1 as the game and the edit have it, else render_ray_names (render::host_video_rays)
     bool sound = true;
     std::string name;          // the file's name without ".mp4"; empty: the demo's own name
 };
@@ -101,7 +105,9 @@ inline std::filesystem::path video_path(const std::filesystem::path& folder, con
 
 // The settings screen (owner "core:demo", id "render"): `render` runs on the Render row. The rows read and write `c`, which must
 // outlive the screen's registration.
-inline assets::HostSettingsScreen render_settings_screen(RenderChoice& c, std::function<void()> render, bool listed = false) {
+// `no_rays`: why this PC has no ray tracing, "" when it has.
+inline assets::HostSettingsScreen render_settings_screen(RenderChoice& c, std::function<void()> render, bool listed = false,
+                                                         std::function<std::string()> no_rays = {}) {
     assets::HostSettingsScreen s;
     s.owner = "core:demo";
     s.id = "render";
@@ -135,6 +141,15 @@ inline assets::HostSettingsScreen render_settings_screen(RenderChoice& c, std::f
     show.text = [&c] { return std::string(render_show_names[static_cast<std::size_t>(c.show)]); };
     show.change = [&c](int d) { c.show = static_cast<RenderShow>((static_cast<std::size_t>(c.show) + (d > 0 ? 1 : render_show_names.size() - 1)) % render_show_names.size()); };
     s.rows.push_back(show);
+    assets::HostSettingRow rays;
+    rays.title = "Ray Tracing";
+    rays.enabled = [no_rays] { return !no_rays || no_rays().empty(); };
+    rays.text = [&c, on = rays.enabled] {
+        static constexpr std::array<const char*, 6> names{"As in Game", "Off", "Low", "Medium", "High", "Ultra"};
+        return std::string(on() ? names[static_cast<std::size_t>(c.rays + 1)] : "Not Available");
+    };
+    rays.change = [&c](int d) { c.rays = (c.rays + 1 + (d > 0 ? 1 : 5)) % 6 - 1; };
+    s.rows.push_back(rays);
     s.rows.push_back(on_off("Sound", c.sound));
     assets::HostSettingRow name;
     name.title = "File Name";

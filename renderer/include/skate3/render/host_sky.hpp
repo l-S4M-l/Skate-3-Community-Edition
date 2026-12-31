@@ -155,11 +155,13 @@ struct HostLighting {
         bool reflections = false; // glass, shiny walls and wet ground show what really stands before them
         bool glow = false;      // Emissive Lights: signs, neon, Christmas lights and the arrows light what stands round them
         bool path = false;      // Path Tracing: all of the above, and the sky's light followed from surface to surface (with Dynamic Lighting)
-        int quality = 1;        // 0 low, 1 medium, 2 high: how many rays a pixel (vk_renderer.cpp ray_qualities)
+        int quality = 1;        // 0 low, 1 medium, 2 high; 3 ultra, for rendered videos alone: how many rays a pixel (vk_renderer.cpp ray_qualities)
         bool any() const { return shadows || lamps || occlusion || reflections || glow || path; }
         bool operator==(const Rays&) const = default;
     } rays;
 };
+// ==== ray tracing ==== a rendered video's own (Render Video's Ray Tracing row, --render-rays): -1 as the game and the edit have it, 0 none, 1 .. 4 all of it at Low .. Ultra
+inline std::atomic<int>& host_video_rays() { static std::atomic<int> v{-1}; return v; }
 // ==== ray tracing ==== why this PC has none: "" when it has. Set once, by the renderer when it makes its device.
 inline std::mutex& host_ray_tracing_mutex() { static std::mutex m; return m; }
 inline std::string& host_ray_tracing_missing_storage() { static std::string s; return s; }

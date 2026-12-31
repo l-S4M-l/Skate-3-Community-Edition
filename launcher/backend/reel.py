@@ -12,6 +12,7 @@ Render starts the game hidden on the existing render path, as the Replay Editor'
 progress lines on its output, "cancel" on its input stops it, nothing kept); the video goes to gamedata\\videos."""
 from __future__ import annotations
 
+import filecmp
 import json
 import re
 import shutil
@@ -69,8 +70,10 @@ def demo_header(path: Path) -> dict[str, str]:
             if key in ("ticks", "data"):
                 return header
             if key == "profile":  # n lines of the skater's profile follow
-                for _ in range(int(value or 0)):
-                    f.readline()
+                try: lines = int(value or 0)
+                except ValueError as exc: raise ValidationError(f"{path.name} is damaged.") from exc
+                for _ in range(lines):
+                    if not f.readline(): break  # (the file is over, whatever number it gave)
                 continue
             if key == "set":
                 name, _, value = value.partition(" ")
@@ -274,12 +277,36 @@ def export(item: ReelItem, out: Path) -> Path:
     return out
 
 
-def video_path(videos: Path, name: str) -> Path:
-    """`<name>.mp4` in the videos folder, `<name> (2).mp4` ... when taken (the game's video_path)."""
+def add(source: Path, executable: Path) -> tuple[Path, bool]:
+    """Copies a demo or saved replay (a friend's, from anywhere) into the game's folder for it, under a free name: (the copy, True). When the
+    same one is there already, under any name, or `source` is the game's own: (that one, False). Raises ValidationError for any other file."""
+    demos, replays, _ = folders(executable)
+    if source.suffix.lower() == REPLAY:
+        read_bundle(source); folder, suffix, places = replays, REPLAY, ("*",)
+    else:
+        demo_header(source); folder, suffix, places = demos, DEMO, ("*", "*/*")
+        with open(source, "rb") as f:  # its last lines, "end <ticks>" and maybe "seal <64 digits>": a download cut short has none
+            f.seek(max(0, f.seek(0, 2) - 200))
+            if b"\nend " not in f.read(): raise ValidationError(f"{source.name} is cut short.")
+    there = [p for place in places for p in folder.glob(place + suffix) if p.is_file() and filecmp.cmp(source, p, shallow=False)]
+    if there: return source if source in there else there[0], False
+    folder.mkdir(parents=True, exist_ok=True)
+    target = free_path(folder, source.stem, suffix)
+    temp = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        shutil.copyfile(source, temp)  # not its date: the newest is listed first
+        temp.rename(target)  # (not replace(): Windows refuses should the name be taken by now)
+    finally:
+        temp.unlink(missing_ok=True)
+    return target, True
+
+
+def free_path(folder: Path, name: str, suffix: str) -> Path:
+    """`<name><suffix>` in the folder, `<name> (2)<suffix>` ... when taken (the game's video_path)."""
     base = "".join(c for c in name if c not in _BAD and ord(c) >= 0x20).strip(" .") or "demo"
-    path, n = videos / f"{base}.mp4", 2
+    path, n = folder / f"{base}{suffix}", 2
     while path.exists() and n < 1000:
-        path, n = videos / f"{base} ({n}).mp4", n + 1
+        path, n = folder / f"{base} ({n}){suffix}", n + 1
     return path
 
 
@@ -308,7 +335,7 @@ def render_run(executable: Path, item: ReelItem, work_root: Path) -> RenderRun:
         raise ValidationError("Set the game (skate 3.exe) on the Settings page first.")
     videos = folders(executable)[2]
     videos.mkdir(parents=True, exist_ok=True)
-    video = video_path(videos, item.name)
+    video = free_path(videos, item.name, VIDEO)
     extra: list[str] = []
     work = None
     clip = item.path

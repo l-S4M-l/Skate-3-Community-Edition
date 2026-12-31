@@ -844,6 +844,12 @@ private:
             // and every pair of Skate 3's trousers (one pair alone let others through the back of the button-ups)
             const bool skate1_top = source == assets::CosmeticSource::skate1 && !marquee;
             assets::CasPartGeometry neck;
+            // ==== sleeves ==== a long sleeve is made over Skate 1's thicker forearm: taken in to the skater's before anything else
+            // (and its pros' tops: Eric's and Freeway's cuffs are open, the forearm worn under them)
+            const auto arms_worn = model->second.attribute("ArmModelRequired");
+            const bool long_sleeves = source == assets::CosmeticSource::skate1 && (arms_worn == "wrist" || arms_worn == "forearm");
+            if (const auto* made_on = long_sleeves ? skate1_top_body().arms.get() : nullptr)
+                if (const auto* worn_on = arm_body(female_part, "shoulder")) assets::take_in_sleeves(*g, *made_on, *worn_on);
             // Its Body Shape is that of Skate 3's long-sleeve tee, one smooth cloth round the chest, the back and the arms: from the nearest of the
             // chest, the arms and the trousers a heavy or thin skater's shirt had ledges at the waist, under the arms
             if (skate1_top && skate1_top_body().tee) assets::transfer_morphs(*g, *skate1_top_body().tee, "tee");
@@ -873,8 +879,13 @@ private:
                 std::vector<const assets::CasPartGeometry*> skin;
                 // ==== collars ==== (a Skate 1 top bends as Skate 3's long-sleeve tee does over its trousers; the undershirt's hem let them through)
                 if (const auto* like = skate1_top && skate1_top_body().tee ? skate1_top_body().tee.get() : shirt) skin.push_back(like);
-                if (arm) skin.push_back(arm);
-                const auto reweighted = no_reweight ? std::size_t{0} : assets::transfer_skin_weights(*g, skin);
+                // ==== sleeves ==== (a long sleeve all the way: under it only the hand is worn, and from the middle of the forearm down it took the
+                // weights of the hand's top edge, so it bent there in one place)
+                const bool sleeves_as_tee = long_sleeves && skate1_top_body().tee;
+                if (arm && !sleeves_as_tee) skin.push_back(arm);
+                const auto on_arm = sleeves_as_tee && marquee ? assets::weight_on_arms(*g) : std::vector<float>{};
+                auto reweighted = no_reweight ? std::size_t{0} : assets::transfer_skin_weights(*g, skin);
+                if (!on_arm.empty() && !no_reweight) reweighted += assets::sleeves_as(*g, *skate1_top_body().tee, on_arm); // (a pro's body stays as it was)
                 std::cout << (cross_gender ? "CAS both genders top " : "CAS foreign top ") << model->second.name << ": fitted over Skate 3's undershirt, " << (arms.empty() ? "no arms" : arms)
                           << ", " << (pants.empty() ? "no pants" : pants) << " (points moved: base " << fit.base << ", fat end " << fit.fat
                           << ", thin end " << fit.thin << " of " << g->model.vertices.size() << (fit.transferred ? "; body-shape targets from them" : "")
@@ -2897,7 +2908,8 @@ private:
     }
     // ==== collars ==== what a Skate 1 top (they are all men's) is fitted by: Skate 3's long-sleeve tee, for how a loose top swells with Body Shape
     // (nullptr without it), and the hips of every pair of Skate 3's men's trousers, what its hem hangs over
-    struct Skate1TopBody { Geometry tee; std::vector<Geometry> trousers; };
+    // ==== sleeves ==== and Skate 1's own arms from the shoulder down, what its sleeves are made over
+    struct Skate1TopBody { Geometry tee, arms; std::vector<Geometry> trousers; };
     std::optional<Skate1TopBody> skate1_top_body_;
     const Skate1TopBody& skate1_top_body() {
         std::lock_guard reference(reference_mutex_);
@@ -2905,7 +2917,11 @@ private:
         auto& found = skate1_top_body_.emplace();
         for (const auto id : cdb()->model_order) {
             const auto m = cdb()->models.find(id);
-            if (m == cdb()->models.end() || assets::foreign_model_source(id) != assets::CosmeticSource::skate3 || m->second.attribute("Gender") == "female") continue;
+            if (m == cdb()->models.end() || m->second.attribute("Gender") == "female") continue;
+            if (!found.arms && m->second.slot == "Arm" && m->second.attribute("ArmModelType") == "shoulder" && assets::foreign_model_source(id) == assets::CosmeticSource::skate1) // ==== sleeves ====
+                try { found.arms = std::make_shared<assets::CasPartGeometry>(assets::read_cas_part_geometry(read(assets::cas_model_path(m->second)), "Arm"));
+                } catch (const std::exception& e) { std::cout << "CAS " << m->second.name << " not read: " << e.what() << '\n'; }
+            if (assets::foreign_model_source(id) != assets::CosmeticSource::skate3) continue;
             const bool tee = m->second.slot == "OuterTorso" && m->second.name == "longsleeve_tshirt_low_hem_male";
             if (!tee && m->second.slot != "Pants") continue;
             try {

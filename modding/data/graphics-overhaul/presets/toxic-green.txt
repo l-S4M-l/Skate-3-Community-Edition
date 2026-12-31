@@ -2,7 +2,7 @@ bloom_level	n:8
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:medium
-fog_brightness	n:130
+fog_brightness	n:180
 fog_density	n:220
 fog_start	n:10
 fog_tint	n:6
@@ -18,9 +18,10 @@ lamp_temperature_kelvin	n:0
 live_reflections	b:1
 name	s:Toxic Green
 neon_indicators	b:1
+rt_sky_brightness	n:-4
 scene_refinements	b:1
 sky	s:Green Night.exr
-sky_brightness	n:-4
+sky_brightness	n:-5
 sky_lighting	b:1
 sky_rotation	n:0
 street_lamps	s:auto

@@ -2,7 +2,7 @@ bloom_level	n:8
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:medium
-fog_brightness	n:120
+fog_brightness	n:180
 fog_density	n:130
 fog_start	n:25
 fog_tint	n:5
@@ -21,7 +21,7 @@ neon_indicators	b:1
 rt_lamp_brightness	n:7
 scene_refinements	b:1
 sky	s:Autumn Evening.exr
-sky_brightness	n:-4
+sky_brightness	n:-5
 sky_lighting	b:1
 sky_rotation	n:30
 street_lamps	s:auto
