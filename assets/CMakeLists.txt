@@ -4,6 +4,7 @@ add_library(skate3_assets STATIC
   src/apt.cpp
   src/apt_localization.cpp
   src/apt_renderer.cpp
+  src/list_glide.cpp
   src/apt_script.cpp
   src/crossbar_menu.cpp
   src/bc6h.cpp

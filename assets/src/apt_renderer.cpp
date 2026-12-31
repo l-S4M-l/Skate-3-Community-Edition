@@ -3,6 +3,7 @@
 #include "skate3/assets/custom_fonts.hpp"
 #include "skate3/assets/hud_layout.hpp"
 #include "skate3/assets/hud_style.hpp"
+#include "skate3/assets/list_glide.hpp"
 #include <algorithm>
 #include <bit>
 #include <cctype>
@@ -67,41 +68,6 @@ constexpr float text_gutter = 2.f;
 // sum of glyph advances x scale, consistent with this. The 36 is not yet derived from the font header (Size 28, Ascent 37, Descent -6, Leading 7); other weights keep 96 dpi.
 float em_pixels(const AptBitmapFont& f) { return f.size > 0.f ? (f.weight >= 700.f ? (f.size - 1.f) : f.size) * 96.f / 72.f : std::max(1.f, f.line_height); }
 float glyph_advance(const AptBitmapFont&, const AptGlyph& g) { return g.advance; }
-
-// What was drawn from `first_vertex` / `first_batch` on, cut to a box (x0, y0, x1, y1, in clip space).
-void cut_ui(std::vector<render::UiVertex>& vertices, std::vector<render::UiBatch>& batches, std::size_t first_vertex, std::size_t first_batch,
-            const std::array<float, 4>& box) {
-    const std::vector<render::UiVertex> drawn(vertices.begin() + static_cast<std::ptrdiff_t>(first_vertex), vertices.end());
-    vertices.resize(first_vertex);
-    const auto mix = [](const render::UiVertex& a, const render::UiVertex& b, float t) {
-        render::UiVertex v = a;
-        for (std::size_t k = 0; k < 2; ++k) v.position[k] += (b.position[k] - a.position[k]) * t, v.uv[k] += (b.uv[k] - a.uv[k]) * t;
-        for (std::size_t k = 0; k < 4; ++k) v.colour[k] += (b.colour[k] - a.colour[k]) * t;
-        return v;
-    };
-    for (std::size_t b = first_batch; b < batches.size(); ++b) {
-        auto& batch = batches[b];
-        const std::size_t from = batch.first_vertex - first_vertex, count = batch.vertex_count;
-        batch.first_vertex = static_cast<std::uint32_t>(vertices.size());
-        for (std::size_t i = from; i + 2 < from + count; i += 3) {
-            std::vector<render::UiVertex> polygon(drawn.begin() + static_cast<std::ptrdiff_t>(i), drawn.begin() + static_cast<std::ptrdiff_t>(i) + 3);
-            for (std::size_t side = 0; side < 4 && !polygon.empty(); ++side) {
-                const auto inside = [&](const render::UiVertex& v) { return side < 2 ? v.position[side] - box[side] : box[side] - v.position[side - 2]; };
-                std::vector<render::UiVertex> kept;
-                for (std::size_t k = 0; k < polygon.size(); ++k) {
-                    const auto &p = polygon[k], &q = polygon[(k + 1) % polygon.size()];
-                    const float dp = inside(p), dq = inside(q);
-                    if (dp >= 0.f) kept.push_back(p);
-                    if ((dp >= 0.f) != (dq >= 0.f)) kept.push_back(mix(p, q, dp / (dp - dq)));
-                }
-                polygon = std::move(kept);
-            }
-            for (std::size_t k = 2; k < polygon.size(); ++k) vertices.insert(vertices.end(), {polygon[0], polygon[k - 1], polygon[k]});
-        }
-        batch.vertex_count = static_cast<std::uint32_t>(vertices.size()) - batch.first_vertex;
-    }
-    std::erase_if(batches, [](const render::UiBatch& batch) { return batch.vertex_count == 0; });
-}
 
 } // namespace
 
@@ -983,6 +949,38 @@ void AptPlayer::render(std::vector<render::UiVertex>& vertices, std::vector<rend
         if (const auto element = hud_element_for_movie(movie_->asset->source)) place_hud_vertices(*element, vertices, first);
 }
 
+std::optional<AptPlayer::ScrollList> AptPlayer::scroll_list(const AptInstance& inst) const {
+    const auto value = [](const std::shared_ptr<AptObject>& object, const char* name) -> const AptValue* {
+        if (!object) return nullptr;
+        const auto at = object->props.find(std::string_view(name));
+        return at == object->props.end() ? nullptr : &at->second;
+    };
+    // controls/menu_picker.apt, the list of most screens: every child of its mItemGroup (Item<n>, Header<n>, Check<n>) is a row
+    if (inst.name_ == "mItemGroup" && inst.parent_ && inst.parent_->parent_) {
+        const auto& picker = inst.parent_->parent_->script;
+        const auto *top = value(picker, "mWindowIndexMin"), *items = value(picker, "mItemTextArray");
+        if (!top || !items || !items->object || items->object->items.empty()) return std::nullopt;
+        const auto& texts = items->object->items;
+        return ScrollList{"", static_cast<float>(top->to_number()), std::hash<std::string>{}(texts.front().to_string() + '\n' + texts.back().to_string()) + texts.size()};
+    }
+    // the screens with rows of their own: the clip that holds them, their names, and their class's members for the first item shown,
+    // the items a row and the items in all
+    struct Own { std::string_view movie, clip, row; const char *top, *across, *count; };
+    static constexpr Own kOwn[] = {
+        {"createskater.apt", "mThumbnails", "mThumb", "mMinWindowIndex", "mWindowColSize", "mNumItems"},
+        {"createskater.apt", "mThumbs2", "mThumb", "mMinWindowIndex", "mWindowColSize", "mNumItems"},
+        {"musicplayertest.apt", "mContent", "playItem", "mPlayListFirstIndex", nullptr, "mDisplayListSize"},
+        {"team_management.apt", "mNewLogo", "mLogoThumb", "mMinVisibleRow", nullptr, "mNumTeamLogos"},
+    };
+    for (const auto& own : kOwn) {
+        if (inst.name_ != own.clip || !inst.movie_->asset->source.ends_with(own.movie)) continue;
+        const auto screen = script_->get_member(AptValue::of(script_->object_for(*root_)), "screen"); // `var screen = new <class>(this)`
+        const auto number = [&](const char* name, float without) { const auto* v = name ? value(screen.object, name) : nullptr; return v ? static_cast<float>(v->to_number()) : without; };
+        return ScrollList{own.row, number(own.top, 0.f) / std::max(1.f, number(own.across, 1.f)), static_cast<std::size_t>(std::max(0.f, number(own.count, 0.f)))};
+    }
+    return std::nullopt;
+}
+
 void AptPlayer::emit(const AptInstance& inst, const AptMatrix& parent_matrix, const AptColourTransform& parent_colour,
                      std::vector<render::UiVertex>& vertices, std::vector<render::UiBatch>& batches,
                      const AptHudPalette& palette, PaletteLayer layer) const {
@@ -1004,6 +1002,8 @@ void AptPlayer::emit(const AptInstance& inst, const AptMatrix& parent_matrix, co
             std::string path = inst.name_;
             for (const auto* p = inst.parent_; p && p->parent_; p = p->parent_) path = p->name_ + "." + path;
             g_drawn.push_back({inst.movie_->asset->source, std::move(path), inst.frame_, box, texture.value_or(0)});
+            if ((inst.name_ == "mBar" || inst.name_ == "mBacker") && inst.parent_ && g_drawn.back().movie.ends_with("controls/scrollbar.apt"))
+                g_drawn.back().scrollbar = inst.parent_->script;
         }
     } note_drawn{inst, vertices, vertices.size()};
     // core_menu's category tabs and row icons are authored theme accents. Match their instance
@@ -1540,7 +1540,50 @@ void AptPlayer::emit(const AptInstance& inst, const AptMatrix& parent_matrix, co
     const bool masks = inst.movie_->asset->source.starts_with("[Skate 1]");
     const AptInstance* mask = nullptr;
     std::array<float, 4> window{};
+    // ==== smooth scroll ==== (list_glide.hpp) a list's rows are drawn together, where its first one is; a scroll bar's thumb and its
+    // two shadows move together
+    const auto list = scroll_list(inst);
+    bool rows_drawn = false;
+    const auto glide = [&]() -> ListGlide& {
+        if (!inst.glide_) inst.glide_ = std::make_shared<ListGlide>();
+        return *inst.glide_;
+    };
+    AptMatrix thumb = m;
+    const bool scrollbar = inst.movie_->asset->source.ends_with("controls/scrollbar.apt") && inst.child("mBar");
+    if (scrollbar) {
+        const float y = inst.child("mBar")->y(), down = glide().follow(y) - y;
+        thumb.tx += m.c * down;
+        thumb.ty += m.d * down;
+    }
     for (const auto& [depth, child] : inst.children_) {
+        if (list && child->name_.starts_with(list->row)) {
+            if (rows_drawn) continue;
+            rows_drawn = true;
+            const auto first_vertex = vertices.size(), first_batch = batches.size();
+            const auto clip_y = [&](float y) { return 2.f * (m.d * y + m.ty) / stage_h - 1.f; };
+            std::vector<float> places, middles; // the rows' places, and how far below its place the middle of what a row draws is
+            float last = -1e9f;
+            for (const auto& [row_depth, row] : inst.children_) {
+                if (!row->name_.starts_with(list->row)) continue;
+                const auto from = vertices.size();
+                emit(*row, m, colour, vertices, batches, palette, layer);
+                places.push_back(row->matrix_.ty);
+                if (vertices.size() == from) continue;
+                const auto [upper, lower] = std::minmax_element(vertices.begin() + static_cast<std::ptrdiff_t>(from), vertices.end(),
+                                                             [](const render::UiVertex& a, const render::UiVertex& b) { return a.position[1] < b.position[1]; });
+                middles.push_back((upper->position[1] + lower->position[1]) / 2.f - clip_y(row->matrix_.ty));
+                last = std::max(last, row->matrix_.ty);
+            }
+            std::sort(places.begin(), places.end());
+            float pitch = 0.f; // from a row to the next
+            for (std::size_t i = 1; i < places.size() && pitch <= 1.f; ++i) pitch = places[i] - places[i - 1];
+            if (pitch <= 1.f || middles.empty()) continue;
+            std::nth_element(middles.begin(), middles.begin() + static_cast<std::ptrdiff_t>(middles.size() / 2), middles.end()); // (most rows': not the lit one's)
+            const float middle = middles[middles.size() / 2];
+            glide().rows(vertices, batches, first_vertex, first_batch, 2.f * m.d * pitch * list->top / stage_h,
+                         {-1.f, clip_y(places.front() - .5f * pitch) + middle, 1.f, clip_y(last + .5f * pitch) + middle}, list->list);
+            continue;
+        }
         const bool multiplier_halo = multiplier && (child->name_ == "mBlueGlow" || child->name_ == "mGlow");
         if (masks && child->clip_depth_ > 0) {
             mask = child.get();
@@ -1554,7 +1597,7 @@ void AptPlayer::emit(const AptInstance& inst, const AptMatrix& parent_matrix, co
                 }
         }
         const auto first_vertex = vertices.size(), first_batch = batches.size();
-        emit(*child, m, colour, vertices, batches, palette, multiplier_halo ? PaletteLayer::glow_effect : layer);
+        emit(*child, scrollbar && child->name_ != "mBacker" ? thumb : m, colour, vertices, batches, palette, multiplier_halo ? PaletteLayer::glow_effect : layer);
         if (mask && depth > mask->depth_ && depth <= mask->clip_depth_) cut_ui(vertices, batches, first_vertex, first_batch, window);
     }
 }

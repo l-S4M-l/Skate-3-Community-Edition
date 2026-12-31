@@ -27,9 +27,30 @@ path, frame, clip-space box, first texture slot). MenuMouse reads last frame's l
 | `mButton<n>` (+ `mText<n>`) | controls/button_menu prompts | - | click presses the pictured button (texture slot -> fe_images `button_<name>.Texture`) |
 | `mArrowleft` / `mArrowright` | controls/menu_part_arrow (values, sliders) | - | click: left / right |
 
+| `mBar` / `mBacker` of controls/scrollbar.apt (`AptDrawn::scrollbar`) | every list longer than its window | - | drag the thumb, or click the track (below) |
+
 The cursor's order is the instances' numbers (not screen position); the axis is where item 1 sits from item 0. The host's
 settings grid (Mods > Other, Party Play setup) reports its cells, chevrons and prompts the same way (note_host_drawn).
-Anywhere: the wheel steps up / down, the right button is B. A still cursor never acts (only movement or a press).
+Anywhere: the right button is B, the wheel steps up / down (but see below). A still cursor never acts (only movement or a press).
+
+## Scroll bars and smooth scroll (2026-12-30)
+
+User: "you cant click a scrollbar to move also make it when using keyboard stuff do smooth scroll, but still do snappy with controller".
+
+- A press on a bar's thumb holds it, one on the track brings the thumb there; it follows the cursor until the button is let go, off
+  the bar too (assets::BarDrag; 8 px more to each side than the bar is wide).
+- The game's lists have no "scroll to": MenuMouse asks for a row at the top (Act::scroll) and PauseMenuHost::menu_scroll_to presses
+  up / down until the bar's own script object (numRowsTotal, numRowsVisible, visibleRowTop) says it is there. At most 3 ms of presses a
+  frame, one menu click sound every 60 ms. The host's own pages (skate.Feed, Leaderboards) set their row at once (note_host_bar).
+- The wheel over a list with a bar scrolls the list, a row a notch, and half a second later the highlight comes back under the
+  cursor. Lists without a bar: the wheel steps the highlight, as before.
+- Smooth scroll is in the drawing only (assets/list_glide.hpp): the list and its hit boxes are at the new rows at once, and what is
+  drawn eases there in about 0.2 s. The rows that leave are last frame's picture of them, cut to the list's window.
+  main.cpp calls smooth_scroll_input() while an arrow key, Page Up / Down, a Keyboard pad's direction, the wheel or the left button is
+  used; a list that moves without it (a controller) jumps a row, as in the game.
+- Where: `AptPlayer::scroll_list` lists the game's: menu_picker (most lists), Edit Skater's thumbnails, the Music Player, the team
+  logos. Ours: Mods, PBs, Leaderboards, skate.Feed, the chat, Custom Selection, the tournament's lists, the Realistic Mod's window and
+  the Advanced Editor's side panel. Not: the profile's tables, skate.Reel's browser (it turns whole pages), the unlock lists.
 
 Screens that read the pad themselves (a challenge's start card, results, rewards, Party Play ready / popups, Free Play
 options opened alone) get the clicks as pad presses (take_mouse_pad, one every other frame) at the pad source.
