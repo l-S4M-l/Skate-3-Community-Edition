@@ -32,7 +32,7 @@ A SKATER WITH A MISSING ITEM KEEPS ARMS AND LEGS (2026-12-31, branch `demo-skate
 - Checked: `cas_dlc_tests` has a skater in short pants with one item missing; it fails on the old code. Full build, 297 of 297 tests. The Party Play demo's skater that showed it, built and
   drawn as the game builds him (the waist test's software drawing): legs and arms there, the same two parts the demo names.
 - NOT checked: in a running game, and a player online with an item missing here.
-- State: NOT merged; waits for the user's word.
+- State: merged into CE main 2026-12-31, "Merge it"; not pushed.
 
 RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-12-31, branch `render-from-frames` on CE main 17fab227, worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session "CE New Mods"; user: "when rendering out just do it how quick render does but have the options
