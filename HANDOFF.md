@@ -23,13 +23,30 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 VALIDATE NAMES THE OLDER VERSION A DEMO WAS MADE ON (2026-12-31, branch `demo-older-version` on CE main 1eaa33fe, worktree `.CLAUDE WORKSPACES\skate3-ce-demo-version`, a side
-  session of the CE main session; user: "check why this doesnt verify as its a valid run", then "make it so if its on a older build say was on older build version x"; NOT merged, NOT pushed).
+  session of the CE main session; user: "check why this doesnt verify as its a valid run", then "make it so if its on a older build say was on older build version x"; merged into CE main 2026-12-31, "Merge it"; NOT pushed).
 - Why an honest demo failed: skated on V.0.3.4 (build 372339), checked on 825969. V.0.3.4's own exe verifies all 61,080 ticks; the physics were corrected since. research/DEMO_FILES.md
   "Validate names an older version".
 - Now: "Not verified: it was recorded on an older version, V.0.3.4 (build 372339), and plays differently on this one from tick ...". Words only: still not verified, still exit code 2.
 - **A new GitHub release needs its line in `other_version` (replay/demo/include/skate3/replay/demo_file.hpp)**; until then its demos say "another version (build N)".
 - Checked: playtest preset built; the six demo tests (four new checks in demo_file_tests); hidden game: the V.0.3.4 demo gets the new words and exit code 2, a V.0.5.4 PB demo still verifies.
 - NOT checked: the full ctest run; the words for a sealed file (this build had no release key, so the run said "its file says it was recorded on ..."); the popup, exit box and end notice on screen.
+
+CLASSIC LOOK IN HUD OPTIONS, HUD STYLE GONE (2026-12-31, branch `hud-options-classic-look` from CE main 17fab227, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "classic look and hud options can be merged forsure, also the ui and camera got stuck on from og
+  in the demo", then "it didnt show the hud in replay only in a render"; merged into CE main 2026-12-31, "Merge it"; not pushed)
+- Game Settings > Mods > HUD Options holds Classic Look (Look, HUD, Colours, Effects, Camera), HUD Colours and Movable HUD; the launcher's too. HUD Style
+  is gone: Classic Look's HUD row did the same. A Skate 1 / Skate 2 pick made in HUD Style is moved there once (`take_hud_style`), with Classic Look
+  switched on and its camera left at Skate 3's; `hud_style` in an older config.ini is read for that and dropped.
+- The render: Render Video starts a second copy of the game, which reads Classic Look's picks from its saved file. Saved before `mouse-scroll` they are
+  not readable (`b:1`), so that copy fell back to Match Map: Skate 1's HUD and camera in the video, Skate 3's in the game and the replay. The save
+  itself was fixed in `mouse-scroll`; a player whose picks were saved before that picks once more. No code for it here.
+- A copy that plays the ride again also films with this game's own camera settings, not the recorded camera. Left as it is: branch `render-from-frames`
+  has Render Video draw the editor's recorded frames instead. The launcher's export and Export to Blender still play the ride again.
+- Checked, 2026-12-31: builds without warnings; mods_builtin (with the Skate 1 and Skate 2 files), classic_look, playtest_config_exposure,
+  camera_skate1, camera_skate2; the launcher's test_mods_ui. Hidden runs: an old HUD Style pick is moved; a demo of another map opened in the Replay
+  Editor and left again leaves nothing behind on the HUD or the camera (its last score fades after a moment). A hidden render on the Skate 1 map comes
+  out with Skate 1's HUD and camera with `b:1` picks and with Skate 3's with readable ones.
+- NOT checked: the user's own render that showed it (none of the saved videos has it); the launcher's page on screen.
 
 A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (2026-12-31, branch `crash-reports` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-crash-reports`,
   session Scope Sentry, with pull request 33 by daytryan merged into it; user: "i want to be able to allow the user to decide to send logs dont want it forced", "dont do sentry do it
@@ -47,12 +64,14 @@ A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (202
   and long_paths_check leaves crash_report.cpp's Windows calls out for that reason.
 - Each part of a report stands on its own (`part` in crash_report.cpp): with memory gone one that fails costs only itself. A report without a place takes it from the game's own CRASH line.
 - Checked in the real, hidden, silent game (packed build 111111): memory ripped out at 0.1, 2, 25 and 100 % and an end from outside: the window opened 5 of 5 (test_real_crash.py); of the
-  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance; all four name the place). Started without a launcher the
+  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance). Started without a launcher the
   game opened the packed launcher.exe's crash window by itself, once, after a memory crash (3 of 3) and after a freeze of 25 s ended as Task Manager does. crash_names.py names the functions of a report. No
   Windows user name or drive path in any of the reports. test_report.py 10 of 10; the launcher's other tests passed after the join (window sizes on a desktop of their own).
 - Tests on the final build: ctest 296, 0 failed, 3 skipped for want of the discs (foreign_pro_skaters, collar_fit, waist_fit). Launcher: 448 passed, 5 skipped, 4 window size tests failed without a
   screen (test_ui_scale 3, test_cosmetic_builder 1); the four passed on a desktop of their own.
-- Those checks ran on CE main e6f34009; the merged code (main 6cef07b3 in it) is built and tested after the merge, see the next commit.
+- The merged code (1eaa33fe, main 6cef07b3 in it) built and tested again, 2026-12-31: ctest 296, 0 failed, the same 3 skipped; launcher 449 passed, the same 4 need a screen; five real crashes 5 of 5
+  (three written by the game with stack and place, two by the watcher). HUD Options (9eb0e930) came into main after that and is NOT in these runs.
+- Open, a limit: with all of its memory gone (2.2 GB) the game can end before it or Windows writes anything; that report has the log and the error code but no place (1 of 2 such runs).
 - NOT checked: Send on GitHub up to a real issue (it would be public), AMD or Intel cards, Windows 10, a crash while online, a crash of a player's own PC.
 
 CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `online-item-limits` on top of `replay-editor-names`, CE main bae12203 in it, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`; server: Rust port branch `item-limits` on Wispp's 4e1edbf, worktree `.CLAUDE WORKSPACES\skate2-item-limits`; session "Online";
