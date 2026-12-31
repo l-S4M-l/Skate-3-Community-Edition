@@ -2869,12 +2869,17 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
 
         // ==== vulkan 1.2 ==== the card's own 1.3, or what it has instead (vulkan_compat.hpp)
         std::vector<const char*> device_extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
-        VkPhysicalDeviceProperties chosen;
-        vkGetPhysicalDeviceProperties(physical, &chosen);
-        vulkan_parts = pick_vulkan_parts(options.vulkan, chosen.apiVersion, {});
+        VkPhysicalDeviceDriverProperties chosen_driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceProperties2 chosen_card{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &chosen_driver};
+        vkGetPhysicalDeviceProperties2(physical, &chosen_card);
+        const VkPhysicalDeviceProperties& chosen = chosen_card.properties;
+        const bool render_passes = dynamic_rendering_crashes(chosen_driver.driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS, chosen.driverVersion);
+        const VulkanMode mode = render_passes ? VulkanMode::v1_2 : options.vulkan;
+        if (render_passes) std::cout << "VULKAN this Intel driver crashes in Vulkan 1.3's passes: drawn with 1.2 and render passes\n";
+        vulkan_parts = pick_vulkan_parts(mode, chosen.apiVersion, {});
         std::cout << "VULKAN " << (vulkan_parts.core ? "1.3" : "1.2") << " asked " << (options.vulkan == VulkanMode::automatic ? "auto" : options.vulkan == VulkanMode::v1_3 ? "1.3" : "1.2")
                   << ", the card has " << VK_API_VERSION_MAJOR(chosen.apiVersion) << '.' << VK_API_VERSION_MINOR(chosen.apiVersion) << '.' << VK_API_VERSION_PATCH(chosen.apiVersion) << '\n';
-        void* const older_features = vulkan_parts.core ? nullptr : choose_vulkan_1_2(physical, options.vulkan, chosen.apiVersion, device_extensions);
+        void* const older_features = vulkan_parts.core ? nullptr : choose_vulkan_1_2(physical, mode, chosen.apiVersion, device_extensions, render_passes);
         const float priority = 1.f;
         VkDeviceQueueCreateInfo q{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         q.queueFamilyIndex = queue_family;

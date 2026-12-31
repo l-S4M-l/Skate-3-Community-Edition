@@ -21,6 +21,12 @@ inline std::optional<VulkanMode> vulkan_mode(std::string_view word) {
 
 constexpr std::uint32_t vulkan_api_1_2 = (1u << 22) | (2u << 12), vulkan_api_1_3 = (1u << 22) | (3u << 12); // VK_API_VERSION_1_2 / _1_3
 
+// Intel's Windows drivers before 101.3000 (the last ones for its 6th to 10th generation chips) crash inside vkCmdBeginRendering
+// (GitHub issue 41: HD 530, driver 101.2115): such a chip is drawn as a Vulkan 1.2 card without dynamic rendering, whatever was asked.
+constexpr bool dynamic_rendering_crashes(bool intel_windows_driver, std::uint32_t driver_version) {
+    return intel_windows_driver && driver_version < ((101u << 14) | 3000u); // (Intel's packing: 101.2115 = 101 << 14 | 2115)
+}
+
 // How the work of Vulkan 1.3 is done on the picked card. core: its own Vulkan 1.3. Else each part comes from an extension, or
 // (false) is done with what every Vulkan 1.2 card has.
 struct VulkanParts {
