@@ -45,7 +45,7 @@ RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-1
 - Seen, not from this branch (the hidden copy draws the same): the skater of a demo whose outfit has items this PC lacks can have no lower legs under shorts. Likely, not proven: `profile_text_here`
   puts default parts for the missing ones, and then `leg_for_pants` finds no leg that fits (create_skater.cpp).
 - NOT checked: by hand with a pad, AMD / Intel cards, Skate 1 / Skate 2 maps and their HUDs, keyed cameras and slow motion in a real video (tests only), a minimised window.
-- State: NOT merged; waits for the user's word.
+- State: merged into CE main 2026-12-31, "Merge it"; not pushed.
 
 DRIFTY'S 95 COMMITS OF 12-29 TO 12-31 JOINED (2026-12-31, branch `join-drifty-dec31` from CE main 9d596b0a with GitHub main 2ca22df7, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "merge driftys commits in too"; merged into CE main 2026-12-31; not pushed)
