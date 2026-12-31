@@ -3214,7 +3214,7 @@ public:
         const bool tas_hud=host_overlay_only&&host_overlay_only()&&host_overlay_hud&&host_overlay_hud()&&!loading_outro;
         const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud()))&&!tas_hud;
         if(!loading_outro&&!tas_hud)party_black(party_fade_[0]); // ==== Party Play ==== the challenge effect fade, under the HUD (set_party_fade)
-        if(trick_display&&hud&&!hud_off&&!loading_outro&&!trick_display_hidden_){trick_display->update(dt);trick_display->render(pause_vertices,pause_batches);}
+        if(trick_display&&hud&&!hud_off&&!loading_outro&&!trick_display_hidden_){trick_display->update(replay_editor_.render_leads()?1./60.:dt);trick_display->render(pause_vertices,pause_batches);}
         // ==== online ==== no player names in the Replay Editor (user 2026-12-30): off go the session's player box and, over this game's own
         // recording, the lines the session said ("X joined"); a loaded demo of a challenge keeps its own
         const bool editor_names=editor_hud&&hud_leaderboard_&&hud_leaderboard_->showing()&&hud_leaderboard_->data().online&&hud_leaderboard_->data().layout==11;

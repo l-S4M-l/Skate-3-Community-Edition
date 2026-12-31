@@ -558,8 +558,8 @@ void check_render_clock() {
     expect(opened == 1 && !editor.exporting(), "which opens its settings");
     editor.start_export(30);
     expect(editor.exporting() && !editor.export_ready() && std::abs(editor.take().param - 0.2) < 1e-9, "a render goes to the trim's start");
-    step(); // the picture's new size
-    expect(!editor.export_ready(), "the HUD is laid out on the new size first");
+    for (int i = 0; i < 13; ++i) step(); // the picture's new size, the HUD of another tick fading out
+    expect(!editor.export_ready(), "the HUD has its time first");
     step();
     expect(editor.export_ready() && std::abs(editor.take().param - 0.2) < 1e-9, "the video starts at the trim's start");
     editor.export_hold = true;
@@ -626,11 +626,12 @@ void check_render_clock() {
     const double was = studio.time();
     studio.start_export(30);
     expect(studio.can_export() && !studio.export_ready() && studio.time() == studio.project().in_point(), "Advanced Editor: from the trim's start");
-    keys({});
+    for (int i = 0; i < 13; ++i) keys({});
+    expect(!studio.export_ready(), "Advanced Editor: the HUD has its time first");
     keys({});
     studio.export_hold = true;
     keys({});
-    expect(studio.export_ready() && studio.time() == studio.project().in_point(), "Advanced Editor: two frames of lead, and a frame that was not drawn waits");
+    expect(studio.export_ready() && studio.time() == studio.project().in_point(), "Advanced Editor: a frame that was not drawn waits");
     studio.export_hold = false;
     const auto advanced = count(studio, [&] { keys({}); }, [&] { return studio.time(); }, 1.0 / 30.0);
     std::printf("Advanced Editor render: %d frames, %d of them in slow motion\n", advanced.first, advanced.second);

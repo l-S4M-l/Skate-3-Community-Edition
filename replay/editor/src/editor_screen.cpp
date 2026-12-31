@@ -1338,7 +1338,7 @@ void EditorScreen::start_export(int rate) {
     end_orbit(); // as RB (play): the instant replay's follow camera ends first
     export_back_ = take_.param;
     export_rate_ = std::max(rate, 1);
-    export_lead_ = 2; // one for the picture's new size, one for the host's screen laid out on it with the HUD of this tick
+    export_lead_ = 14; // the picture's new size, the host's screen laid out on it, and the HUD of the tick before faded out (EditorHost::render_step)
     export_complete_ = export_cancelled_ = false;
     take_.param = take_.start_head;
     camera_edit_active_ = false; // as in play: no camera collision, which moves keys

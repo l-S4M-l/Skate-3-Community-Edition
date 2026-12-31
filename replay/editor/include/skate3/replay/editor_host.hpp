@@ -173,7 +173,9 @@ public:
     bool rendering() const { return render_now_.has_value(); }
     bool render_shows_hud() const { return render_now_ && render_now_->choice.show != demo::RenderShow::no_hud; }
     double render_progress() const { return !render_begun_ ? 0.0 : studio_active() ? studio->export_progress() : screen->export_progress(); } // 0..1
-    double render_step() const { return render_begun_ && !render_drawn_ ? 0.0 : 1.0 / render_rate(); } // the video's seconds since the last pass
+    bool render_leads() const { return rendering() && !render_begun_; } // at the first frame, not in the video yet
+    // The HUD's seconds since the last pass: the video's; before its first frame a quarter each, so what showed at another tick has faded out.
+    double render_step() const { return render_leads() ? 0.25 : render_drawn_ ? 1.0 / render_rate() : 0.0; }
 
     bool active() const { return screen && screen->is_open(); }
     bool studio_active() const { return active() && studio && studio->is_open(); }

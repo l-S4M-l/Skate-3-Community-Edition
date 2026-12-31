@@ -566,7 +566,7 @@ void StudioScreen::toggle_preset(const FxPreset& p) {
 void StudioScreen::start_export(int rate) {
     popup_ = Popup::none;
     export_rate_ = std::max(rate, 1);
-    export_lead_ = 2; // as EditorScreen::start_export
+    export_lead_ = 14; // as EditorScreen::start_export
     export_complete_ = export_cancel_ = false;
     export_back_ = t_;
     t_ = project_.in_point();
