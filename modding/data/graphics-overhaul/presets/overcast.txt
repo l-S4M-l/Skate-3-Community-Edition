@@ -20,14 +20,14 @@ name	s:Overcast
 neon_indicators	b:1
 scene_refinements	b:1
 sky	s:Overcast.exr
-sky_brightness	n:0
+sky_brightness	n:-1
 sky_lighting	b:1
-sky_rotation	n:0
+sky_rotation	n:90
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:5
 sun_rays	b:0
-sun_temperature_kelvin	n:0
+sun_temperature_kelvin	n:7000
 water_caustics	b:1
 water_crest_light	b:1
 water_fine_waves	b:1

@@ -3,8 +3,8 @@ dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:light
 fog_brightness	n:100
-fog_density	n:100
-fog_start	n:60
+fog_density	n:50
+fog_start	n:150
 fog_tint	n:0
 foliage_season	s:original
 format	n:1
@@ -20,7 +20,7 @@ name	s:Sunny Day
 neon_indicators	b:1
 scene_refinements	b:1
 sky	s:Sunny Day.exr
-sky_brightness	n:0
+sky_brightness	n:-1
 sky_lighting	b:1
 sky_rotation	n:0
 street_lamps	s:auto

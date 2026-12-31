@@ -340,6 +340,28 @@ void check_menu_values(bool create) {
     expect(step(4, -1) && !border && step(3, -1) && !other, "the border off, then Other Fisheye off");
     shows({"#Controller: PlayStation", "#HUD: On", "#Other Fisheye: Off"}, "the border row leaves with it");
     expect(step(3, 1) && !step(5, 1), "the game's own rows move down by one and stay plain");
+    // HOST (user 2026-12-31): "Skater" beside HUD, only while the ride has a skater of its own; one that cannot be shown says why
+    popup.close();
+    popup.update(1.0);
+    std::optional<replay::SkaterPick> skater = replay::SkaterPick{};
+    model.skater = [&] { return skater; };
+    model.set_skater = [&](bool mine) { skater->mine = mine; };
+    const auto skater_row = [&] { return popup.options.at(3); };
+    open_menu();
+    expect(popup.options.at(2) == "#HUD: On" && skater_row() == "#Skater: Replay", "Skater under HUD: the replay's as it opens");
+    expect(step(3, 1) && skater->mine && skater_row() == "#Skater: Mine" && step(3, -1) && !skater->mine && skater_row() == "#Skater: Replay",
+           "left and right turn Skater over, and the menu stays");
+    skater = replay::SkaterPick{true, "no Create-A-Skater data"};
+    popup.close();
+    popup.update(1.0);
+    open_menu();
+    expect(skater_row() == "#Skater: Mine (Replay's not available)", "the row says that only the player's own can be shown");
+    expect(step(3, 1) && skater->mine && popup.is_open() && !popup.change && popup.description == "#no Create-A-Skater data", "and why, when it is stepped");
+    skater.reset();
+    popup.close();
+    popup.update(1.0);
+    open_menu();
+    expect(skater_row() == "#Other Fisheye: On", "no Skater row for a ride with one skater");
     pick(static_cast<int>(popup.options.size()) - 1);
     expect(popup.is_open() && !popup.change && popup.description == (create ? "ID_REPLAY_EDITOR_RESET_TIMELINE_CONFRIM" : "ID_REPLAY_EDITOR_QUIT"),
            "the last row is still the game's own");

@@ -73,7 +73,7 @@ code/data), **I** INFERRED, **H** HOST (port-only), **M** MISSING. The base-XEX 
   every presentation system restores frames N and N-1 blended by the controller's delta (`DataMan::InternalRestore` 0x82DBC338).
   Camera: `CameraFrame::Lerp` 0x828E0FD8 (quaternion shortest path, nlerp when dot > 0.9961947 = cos 5 deg, else slerp; positions,
   FOV lerp; a hard-cut byte (+0xD4) shows the newer frame). Skater: root `UpdateSkater` 0x8278D5A0 and per-bone nlerp / lerp
-  0x8278C9E8; a teleport is not blended.
+  0x8278C9E8 (each bone on its parent: "Two recorded poses blended" below); a teleport is not blended.
 - The editor's controller is `SceneLiteReplayTimeController` (Update 0x82836460): replay frame = scene time x 60 + start frame;
   the scene time = take parameter x take length. `ICELITEAuthor::AdvanceAnimation` 0x82C85950 (Play): parameter += mSimTime /
   Length x dT, mSimTime = clamp(TIME_SCALE x 0.01, 0.01, 1.0) (`ICELITECameraMover::UpdateFrameBegin` 0x82C8A808); stops at the end
@@ -85,6 +85,35 @@ code/data), **I** INFERRED, **H** HOST (port-only), **M** MISSING. The base-XEX 
   M ambient AI skaters, sign-up characters, particles, audio (HOST: the ride's sound is, REPLAY_STUDIO.md section 10) and the visual director are not recorded (TU3 records them:
   `LivingWorldPresentation`, `ParticlePresentation`, ...).
 - I Take length = recorded seconds (`pTakeData->Length`; the writer of Length for the live recording was not read).
+
+### Two recorded poses blended (2026-12-31; user, with a picture of a palm drawn at twice its length: "also in replay this happens")
+
+- R TU3, the loop at 0x8278CB00 (in 0x8278C9E8): over the hierarchy's bone count, 48 bytes a bone (scale +0, rotation +0x10,
+  translation +0x20). The rotation is nlerped the short way whatever the angle (`vmsum4fp` sign, two Newton steps on `vrsqrtefp`), the
+  translation lerped, the older frame's scale kept. These are the bones on their PARENTS: the same buffer goes to the helper joints
+  (0x82474A80, which reads the drivers' local rotations) and is composed after that. So a bone never changes its length between two frames.
+  Only the root (`UpdateSkater`) has the camera's rule (nlerp above cos 5 degrees, slerp under it).
+- The fault: the port records SKIN matrices (joint in the world x inverse bind) and blended them as they are. A skin matrix's translation is
+  the model origin's place, not the joint's, and the joint is up to 1.7 m from there: half way between two ticks a joint that turns lands off
+  its bone by |bind position| x (1 - cos(turn / 2)), and joints that turn by different amounts come apart. The scale was one number, column
+  0's length: the thigh and shoulder helper joints (LeftUpLegHlp ...) carry a scale per axis and shear (.6 .. 1, up to .7), so they were
+  off on the ticks too, as every shown frame went through the blend.
+- Measured on the player's demos (the old blend against the joints composed on their parents): in one, the left hand's four fingers 9 to
+  15 cm too far out with the thumb and the wrist within 2 mm, the picture; a hand 83 cm off its forearm where the wrist turns 160 degrees
+  in a tick; a thigh helper up to 32 cm off on a tick, over 3 cm on 6 to 22 % of the ticks (the light flaps on the jeans' thighs).
+- Open, not this fault and not looked into: the RECORDED ticks themselves have an arm or leg bone 3 to 9 cm too long or short on .1 to 3.7 %
+  of the ticks, one to six ticks at a time (eight demos: hands and feet most, as the body is jerked). It is the physical skater's joints
+  giving way (the drawn bones follow the parts), so live play has it too. Whether TU3's do as much is not known.
+- Now `replay::math::blend_pose` (replay/capture): each recorded joint is put where the skin's bind has it (`Rig`), taken on its parent,
+  blended as above, composed again and turned back into a skin matrix. At a tick the recorded matrices come out bit for bit. Nothing
+  recorded or saved changed, so old demos and replays are drawn right too. The rig is the drawn skin's, by joint name for a demo of a
+  skater with another table (`skin_rig`); a root drawn with another joint's very matrices rides on it (most pros' face joints); a board's
+  wheels and trucks turn about their own middle on the deck (`board_rig`).
+- H beside TU3: what a joint has besides its rotation (scale, shear) is lerped, where TU3 keeps the older scale and makes the helper joints
+  anew from the blended pose; the skater's root is his Hips joint, as the animation's root is not recorded.
+- Used by both editors, their exports, loaded demos and replays, the other recorded skaters, the career's highlight reels and the PB ghost.
+  Not by live play or Render Video (it plays the ride again): those pose the skater from the body parts and the tick's own locals.
+- Test: `replay_recorder_tests` ("Between two samples a joint stays on its bone").
 
 ## 3. Edit model = the ICELITE take (R)
 - Playhead `fParameter`, start / end heads 0..1 of the take (defaults 0 / 1, `LoadCurrentTake` 0x82C84130); editor frames are
@@ -350,6 +379,27 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
 - The editor menu's HOST rows are grouped since 2026-12-26 (user: "make the ui for the X menu cleaner"; picked from pictures): Advanced Editor,
   Save... (Save Replay, Save Demo), Load... (Load Replay, Load Demo), Export... (Render Video, Export to Blender), Check Demo...
   (Validate, View Inputs), the value rows, then the game's own rows. B in a short list goes back to the menu; a group of one is that row itself.
+- "Skater: Replay / Mine" (2026-12-31, user: "make a toggle for use custom or replay skater when viewing a demo"; HOST): under HUD in the
+  menu, at the top of the Look tab in the Advanced Editor (`EditorModel::skater` / `StudioLinks::skater`, a `SkaterPick`). main.cpp
+  `EditorSkaters` holds the two models, `show_editor_skater` swaps the drawn one (`swap_drawn_skater`) and works the recorded joint names
+  out again. No row when both are the same look (the profile texts are equal). The pick (`g_replay_own_skater`) lasts for the game run;
+  leaving the editor puts this game's skater back.
+  - Poses: the recorded skin matrices go on the other skater by joint name, with no bind taken out or put in. Measured over 108 built
+    pros (45 of Skate 3, 28 of Skate 1, 35 of Skate 2) and some created skaters against the default one: the 70 body, finger and twist joints
+    are bound at the same places. Eight pros differ on a few joints, at most 7.8 mm and 5.6 degrees (fingers of s2_pj_ladd and s2_john_rattray,
+    toes, a thigh helper of two); a pro shown as Mine has those few off by that much. The face joints differ by up to 49 mm, and a recording holds them
+    as the Head's own matrix, so a bind correction would bend the face.
+    ctest `foreign_pro_skaters` checks it for the Skate 1 and 2 pros.
+  - A demo recorded with a Skate 1 or 2 pro has no ShoulderHlp / UpLegHlp joints: on another skater they ride on their parent.
+  - The board: the shape stays the scene's own, with the deck, trucks and wheels of the skater drawn (his Retail_SkateBoard / Truck / Wheel maps go
+    on it with the swap, since 2026-12-19). Where the scene is the demo's (a re-run, a render) the player's own shape comes with him.
+  - Render Video draws the running game, so the skater shown (REPLAY_STUDIO.md 8). Export to Blender passes `--render-skater <model>` when Mine shows: the copy still runs the
+    demo with its own skater (his stats), and only the drawn model is swapped. A Party Play demo's copy swaps in each turn's pro over it.
+  - A demo that is re-run has the row as well: Mine is the skater of the game it was loaded from, or, for a file dropped on the exe, the
+    one a plain start would play. Not in a Party Play game, which swaps the skaters itself.
+  - The swap needs the scene's live data, which a game keeps when online play is on. Hidden tests: `SKATE3_TEST_LOAD_DEMO` and `--render-skater`
+    keep it offline too; `SKATE3_TEST_EDITOR_SKATER=1` turns the row over twice with pictures, `=2` starts on Mine, `SKATE3_TEST_EDITOR_AT=<0..1>`
+    puts the playhead there.
 - Save Replay / Load Replay (the editor menu, Save... / Load...): .s3replay files with the ride, this take (take.txt) and the
   Advanced Editor's edit; Load Replay reopens one with its take (heads, cameras) as the edit timeline. Section 6 "saved replays".
 - Name Replay (2026-12-19, user: "being able to name replays like you can demos"): Save Replay writes replay-<date>_<time>.s3replay,

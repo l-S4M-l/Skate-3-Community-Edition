@@ -92,6 +92,7 @@ struct BendMesh {
     std::vector<std::uint32_t> indices;
     std::vector<std::uint32_t> first;           // triangle t's pieces: indices [first[t], first[t + 1])
 };
+std::uint32_t float_to_half(float); // the nearest half's bits
 struct BendMeshLimits { float edge = 4.f, centre[2]{}, fine = 400.f; };
 float bend_edge_limit(const BendMeshLimits&, const float* a, const float* b); // squared metres
 // `keep(material)`: a material whose triangles stay whole (the sky, cards that turn to the camera); `halves(material)`: its decal_uv holds

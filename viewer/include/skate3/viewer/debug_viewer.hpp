@@ -357,6 +357,8 @@ public:
     std::vector<std::string> character_joint_names() const;
     std::vector<std::int32_t> character_joint_parents() const;
     std::vector<render::Mat4> character_joint_inverse_bind() const;
+    // Another number each time the character or an extra actor gets another skin (its joints may differ); no two viewers share one, none is 0.
+    std::uint64_t skins() const;
     void set_character_joint_poses(std::vector<render::Mat4>);
     // ==== demo files ==== poses recorded in another joint order (`names`: the recording's joint table, the Replay Editor's Load
     // Demo of a skater with another skeleton): each lands on the loaded model's joint of the same name; a joint the recording does

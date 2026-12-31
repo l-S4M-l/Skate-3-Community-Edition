@@ -50,6 +50,17 @@ std::size_t foreign_pros(const assets::BigArchive& skate3, const assets::CasBank
             require(name.find("Hair") == std::string::npos || skin.joint_parents[j] >= 0, who + ": " + name + " hangs on nothing");
             for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
             if (skate1) require(binds.contains(name) && binds.at(name) == skin.inverse_bind[j], who + ": " + name + " is not Skate 3's joint");
+            // a Skate 2 pro's body too, his face aside: the Replay Editor's Skater row puts a recorded ride on another skater by joint name alone
+            // (measured: within 8 mm and 6 degrees, on a few fingers and toes)
+            bool face = false;
+            std::string top = name;
+            for (auto at = static_cast<std::int32_t>(j); at >= 0; at = skin.joint_parents[static_cast<std::size_t>(at)]) {
+                top = skin.joint_names[static_cast<std::size_t>(at)];
+                for (auto& c : top) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                face = face || top == "HEAD";
+            }
+            if (!skate1 && !face && top == "HIPS" && binds.contains(name)) // (some keep their face joints as roots)
+                for (std::size_t k = 0; k < 16; ++k) require(std::abs(binds.at(name)[k] - skin.inverse_bind[j][k]) < .1f, who + ": " + name + " is bound where Skate 3's is");
         }
         require(built.board.empty() == (who == "s1_big_black"), who + ": his own board (Skate 1's Big Black has none)");
         if (!built.board.empty()) {

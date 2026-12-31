@@ -134,7 +134,7 @@ nothing is re-run or reloaded. Leave the editor (Quit) and you are back exactly 
 first ("Go there and watch it?"), then takes you to that map as Free Skate's Locations do (your own skater, the map's loading
 screen) and the editor shows the demo there; leave it and you are skating on that map, at its start. An older file without
 recorded frames asks first and then re-runs it (your game loads again). A demo of another
-skater (someone else's) shows his recorded moves on your skater (the joints matched by name).
+skater (someone else's) shows the skater it was recorded with, or your own (**Skater**, below).
 
 In a demo's editor the menu also has **Check Demo...** (B in any of the menu's short lists goes back to the menu):
 - **Validate**: the game re-runs the demo out of sight, with the same black screen, bar and list of steps as Render (Esc, or B / Back,
@@ -155,6 +155,15 @@ shows: a demo's from its file, your own game's from this map's run (with a Party
 round's HUD stays as it is now). In an online free skate the other players' names are never in the editor's
 picture. A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
 Render Video has its own choice (Show, below).
+
+A demo or saved replay of another skater also has **Skater: Replay / Mine**: the skater it was recorded with, or your own as you
+have him on now, doing the same moves. It changes at once and the replay stays where it is. In the Advanced Editor it is at the top
+of the **Look** tab. Render Video and Export to Blender use the skater you picked, and the next demo you open in the
+same game starts with him too. Each skater brings the deck, trucks and wheels he has on. Your own skater is back when you leave the
+editor, and nothing in the file changes.
+- No row: the replay was recorded with the skater you have on.
+- "Mine (Replay's not available)": the replay's skater cannot be shown, so yours is. Left or right says why: the demo was recorded
+  with a pro and does not say which, online play is off in your settings, or a Party Play game is running.
 
 Every Replay Editor's menu also has **Render Video** (under **Export...** when there is more to export to), and so has the Advanced Editor
 (**Ctrl+R**): the clip between the two heads as a video, as described under "Render Video" below.
@@ -237,6 +246,11 @@ For a demo or saved replay:
 - **Export Demo...**: a copy of the demo anywhere (a saved replay's ride, as a `.s3demo`);
 - **Rename...**: by the game's Rename Demo rule (no `\ / : * ? " < > |`, no CON / NUL ..., not a name another one has);
 - **Delete...**: after asking, to the Recycle Bin.
+
+**To add a demo somebody sent you** (since 2026-12-31), drag its `.s3demo` file from Explorer (or several at once) onto the launcher's window,
+whatever page is open. It is copied into the `demos` folder (your file stays where it was) and the Reel page opens with it picked, at the top of
+the list; the game lists it the next time you open My Replays. Nothing is replaced: another demo of that name gets a number, and one you have
+already is only picked. A file that is no demo, or a download cut short, is refused. Saved replays (`.s3replay`) go the same way.
 
 For a video: **Play** (or a double click) plays it right there in the launcher, with **Pause** (Space), a bar to jump along, its volume,
 **Open in Player** (your PC's own video player) and **Back** (Esc); **Export Copy...** (a copy of it anywhere), **Rename...** and **Delete...** as above.

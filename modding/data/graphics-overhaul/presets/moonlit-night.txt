@@ -10,11 +10,11 @@ foliage_season	s:original
 format	n:1
 god_ray_strength	n:5
 god_rays	b:1
-lamp_brightness	n:6
+lamp_brightness	n:7
 lamp_colour_hue	n:-1
 lamp_colour_saturation	n:1
 lamp_colour_value	n:1
-lamp_temperature_kelvin	n:0
+lamp_temperature_kelvin	n:2800
 live_reflections	b:1
 name	s:Moonlit Night
 neon_indicators	b:1
@@ -22,7 +22,7 @@ scene_refinements	b:1
 sky	s:Blue Night.exr
 sky_brightness	n:-4
 sky_lighting	b:1
-sky_rotation	n:0
+sky_rotation	n:165
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:5

@@ -7,7 +7,8 @@
 // TU3 DataSysMan (0x82726170) keeps 5400 frames, one per 60 Hz sim tick, of every presentation system; each rendered frame
 // (GameModule::Render 0x826D7E20) the time controller gives a frame and a blend delta and every system restores frames
 // N-1 / N blended by it (camera: CameraFrame::Lerp 0x828E0FD8, skater: UpdateSkater 0x8278D5A0 / joints 0x8278C9E8; quaternions
-// nlerp above cos 5 degrees, slerp below; positions lerp; a hard-cut / teleport frame is not blended).
+// nlerp above cos 5 degrees, slerp below, a joint's always nlerp; positions lerp; a hard-cut / teleport frame is not blended). The
+// joints are blended each on its parent and the skeleton composed after that (blend_pose).
 // HOST: the port records the completed simulation tick (board bodies, skater joint palette, gameplay camera, the hips) on
 // the simulation clock, one sample per sim tick (Drifty, codex/mods-2026-11-22: playback interpolates those tick poses); particles and audio are not recorded. The living-world actors
 // (pedestrians, traffic, AI skaters; TU3's LivingWorldPresentation records them too) are recorded as they are drawn: every
@@ -24,12 +25,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace skate3::replay {
@@ -73,11 +76,11 @@ struct Sample {
 
 namespace math {
 using Quat = std::array<float, 4>; // x y z w
-inline Quat blend(Quat a, Quat b, float t) { // CameraFrame::Lerp 0x828E0FD8: shortest path, nlerp when dot > 0.9961947, else slerp
+inline Quat blend(Quat a, Quat b, float t, float slerp_under = 0.9961947f) { // CameraFrame::Lerp 0x828E0FD8: shortest path, nlerp when dot > 0.9961947, else slerp
     float d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
     if (d < 0.f) { for (auto& v : b) v = -v; d = -d; }
     Quat out{};
-    if (d > 0.9961947f) {
+    if (d > slerp_under) {
         for (int i = 0; i < 4; ++i) out[static_cast<std::size_t>(i)] = a[static_cast<std::size_t>(i)] + (b[static_cast<std::size_t>(i)] - a[static_cast<std::size_t>(i)]) * t;
     } else {
         const float angle = std::acos(std::min(1.f, d)), s = std::sin(angle);
@@ -88,7 +91,7 @@ inline Quat blend(Quat a, Quat b, float t) { // CameraFrame::Lerp 0x828E0FD8: sh
     if (n > 0.f) for (auto& v : out) v /= n;
     return out;
 }
-// Rotation part of a column-major Mat4 (columns 0..2) -> quaternion, and back, with the column scale kept.
+// Rotation part of a column-major Mat4 (columns 0..2, each `scale` long) -> quaternion.
 inline Quat quat_of(const render::Mat4& m, float scale) {
     const float r00 = m[0] / scale, r10 = m[1] / scale, r20 = m[2] / scale, r01 = m[4] / scale, r11 = m[5] / scale, r21 = m[6] / scale,
                 r02 = m[8] / scale, r12 = m[9] / scale, r22 = m[10] / scale;
@@ -99,19 +102,6 @@ inline Quat quat_of(const render::Mat4& m, float scale) {
     else if (r11 > r22) { const float s = std::sqrt(1.f + r11 - r00 - r22) * 2.f; q = {(r01 + r10) / s, 0.25f * s, (r12 + r21) / s, (r02 - r20) / s}; }
     else { const float s = std::sqrt(1.f + r22 - r00 - r11) * 2.f; q = {(r02 + r20) / s, (r12 + r21) / s, 0.25f * s, (r10 - r01) / s}; }
     return q;
-}
-inline render::Mat4 joint_blend(const render::Mat4& a, const render::Mat4& b, float t) {
-    const float sa = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), sb = std::sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
-    if (sa <= 1e-6f || sb <= 1e-6f) return t < 0.5f ? a : b;
-    const Quat q = blend(quat_of(a, sa), quat_of(b, sb), t);
-    const float s = sa + (sb - sa) * t;
-    const float x = q[0], y = q[1], z = q[2], w = q[3];
-    render::Mat4 m = a;
-    m[0] = (1 - 2 * (y * y + z * z)) * s; m[1] = (2 * (x * y + z * w)) * s; m[2] = (2 * (x * z - y * w)) * s;
-    m[4] = (2 * (x * y - z * w)) * s; m[5] = (1 - 2 * (x * x + z * z)) * s; m[6] = (2 * (y * z + x * w)) * s;
-    m[8] = (2 * (x * z + y * w)) * s; m[9] = (2 * (y * z - x * w)) * s; m[10] = (1 - 2 * (x * x + y * y)) * s;
-    for (int k = 12; k < 15; ++k) m[static_cast<std::size_t>(k)] = a[static_cast<std::size_t>(k)] + (b[static_cast<std::size_t>(k)] - a[static_cast<std::size_t>(k)]) * t;
-    return m;
 }
 // ==== living world in replays ==== a joint pose packed (ActorPose::Joint: rotation, translation from `origin`, a scale per
 // axis) and back; nullopt when its axes are not at right angles within 1 % (the crowd's skin matrices carry ~0.3 % of shear from
@@ -177,22 +167,157 @@ inline std::vector<render::Mat4> unpack_actor(const ActorPose& a) {
     for (std::size_t i = 0; i < out.size(); ++i) out[i] = unpack_joint(a.joints[i], a.origin);
     return out;
 }
-// Two samples of one actor at f between them: the rotations as blend() does, the scales and translations lerped (packed
-// actors); matrices (raw ones) as joint_blend does.
-inline std::vector<render::Mat4> blend_actor(const ActorPose& a, const ActorPose& b, float f) {
-    std::vector<render::Mat4> out(b.count());
-    if (a.raw.empty() && b.raw.empty()) {
-        for (std::size_t i = 0; i < out.size(); ++i) {
-            const auto pa = joint_parts(a.joints[i], a.origin), pb = joint_parts(b.joints[i], b.origin);
-            std::array<float, 3> s{}, t{};
-            for (std::size_t k = 0; k < 3; ++k) { s[k] = pa.s[k] + (pb.s[k] - pa.s[k]) * f; t[k] = pa.t[k] + (pb.t[k] - pa.t[k]) * f; }
-            out[i] = joint_matrix(blend(pa.q, pb.q, f), s, t);
-        }
-        return out;
+// ---- two recorded poses blended ----
+// A recorded joint pose is a SKIN matrix: the joint in the world x its inverse bind. Its translation column is where the model's
+// origin would go, a metre and more from the joint, so blending that column carries a turning joint off its bone (user, 2026-12-31: a
+// palm drawn at twice its length). TU3 blends each joint on its parent (0x8278CB00: the rotation always nlerped, the translation
+// lerped) and composes the skeleton after that; blend_pose does the same from where the skin's bind puts each joint.
+struct Rig {
+    std::vector<std::int32_t> parents;    // per recorded joint, -1 a root
+    std::vector<std::array<float, 3>> at; // where the bind puts it
+};
+struct Bone { std::array<double, 9> m{1, 0, 0, 0, 1, 0, 0, 0, 1}; std::array<double, 3> t{}; }; // columns; a joint itself, or on its parent
+inline Bone operator*(const Bone& a, const Bone& b) {
+    Bone r;
+    for (std::size_t k = 0; k < 3; ++k) {
+        for (std::size_t c = 0; c < 3; ++c) r.m[3 * c + k] = a.m[k] * b.m[3 * c] + a.m[3 + k] * b.m[3 * c + 1] + a.m[6 + k] * b.m[3 * c + 2];
+        r.t[k] = a.m[k] * b.t[0] + a.m[3 + k] * b.t[1] + a.m[6 + k] * b.t[2] + a.t[k];
     }
-    const auto ma = unpack_actor(a), mb = unpack_actor(b);
-    for (std::size_t i = 0; i < out.size(); ++i) out[i] = joint_blend(ma[i], mb[i], f);
+    return r;
+}
+inline Bone bone_of(const render::Mat4& m, const std::array<float, 3>& at) {
+    return Bone{{m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]}, {m[12], m[13], m[14]}} * Bone{{1, 0, 0, 0, 1, 0, 0, 0, 1}, {at[0], at[1], at[2]}};
+}
+inline std::optional<Bone> inverse(const Bone& b) { // nullopt: scaled away
+    const auto& m = b.m;
+    const std::array<double, 3> x{m[4] * m[8] - m[5] * m[7], m[5] * m[6] - m[3] * m[8], m[3] * m[7] - m[4] * m[6]};
+    const double det = m[0] * x[0] + m[1] * x[1] + m[2] * x[2];
+    if (!(std::abs(det) > 1e-12)) return std::nullopt;
+    Bone r;
+    r.m = {x[0] / det, (m[2] * m[7] - m[1] * m[8]) / det, (m[1] * m[5] - m[2] * m[4]) / det, x[1] / det, (m[0] * m[8] - m[2] * m[6]) / det,
+           (m[2] * m[3] - m[0] * m[5]) / det, x[2] / det, (m[1] * m[6] - m[0] * m[7]) / det, (m[0] * m[4] - m[1] * m[3]) / det};
+    for (std::size_t k = 0; k < 3; ++k) r.t[k] = -(r.m[k] * b.t[0] + r.m[3 + k] * b.t[1] + r.m[6 + k] * b.t[2]);
+    return r;
+}
+inline std::optional<Quat> turn_of(const Bone& b) { // its rotation, from its first two axes; nullopt: scaled away
+    const auto& m = b.m;
+    const auto unit = [](std::array<double, 3> v) { const double n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); for (auto& c : v) c = n > 1e-6 ? c / n : 0.; return v; };
+    const auto cross = [](const std::array<double, 3>& p, const std::array<double, 3>& q) {
+        return std::array<double, 3>{p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]}; };
+    const auto x = unit({m[0], m[1], m[2]}), z = unit(cross(x, {m[3], m[4], m[5]})), y = cross(z, x);
+    if (z == std::array<double, 3>{}) return std::nullopt;
+    const auto f = [](double v) { return static_cast<float>(v); };
+    return quat_of({f(x[0]), f(x[1]), f(x[2]), 0.f, f(y[0]), f(y[1]), f(y[2]), 0.f, f(z[0]), f(z[1]), f(z[2]), 0.f, 0.f, 0.f, 0.f, 1.f}, 1.f);
+}
+// The rotations blended, the translations lerped, and what a matrix has beside its rotation (a scale per axis, the shear of the thigh
+// and shoulder helper joints) lerped too. TU3 makes the helper joints anew from the blended pose (0x82474A80); here they are recorded.
+inline Bone blend_bone(const Bone& a, const Bone& b, float t, float slerp_under) {
+    Bone out = t < .5f ? a : b;
+    if (const auto qa = turn_of(a), qb = turn_of(b); qa && qb) {
+        const auto turn = [](const Quat& q) { return bone_of(joint_matrix(q, {1.f, 1.f, 1.f}, {}), {}); };
+        Bone rest = *inverse(turn(*qa)) * a;
+        const Bone rest_b = *inverse(turn(*qb)) * b;
+        for (std::size_t k = 0; k < 9; ++k) rest.m[k] += (rest_b.m[k] - rest.m[k]) * t;
+        out = turn(blend(*qa, *qb, t, slerp_under)) * rest;
+    }
+    for (std::size_t k = 0; k < 3; ++k) out.t[k] = a.t[k] + (b.t[k] - a.t[k]) * t;
     return out;
+}
+// Two poses of one skeleton at t between them; at the ends the pose as it was recorded. A rig that does not know the joints: each is
+// blended about the model's origin, which is right for a placement and wrong for a skin.
+inline std::vector<render::Mat4> blend_pose(const std::vector<render::Mat4>& a, const std::vector<render::Mat4>& b, float t, const Rig& rig) {
+    if (t >= 1.f || a.size() != b.size()) return b;
+    if (t <= 0.f) return a;
+    const std::size_t n = b.size();
+    const bool known = rig.at.size() >= n && rig.parents.size() == rig.at.size(); // (a skin has joints past the recorded ones when parts were added to it)
+    std::vector<std::int32_t> parents(n, -1);
+    if (known) {
+        const auto recorded = static_cast<std::int32_t>(n);
+        for (std::size_t j = 0; j < n; ++j) { // on its nearest recorded ancestor
+            std::int32_t p = rig.parents[j];
+            for (std::size_t hop = 0; p >= recorded && hop < rig.parents.size(); ++hop) p = rig.parents[static_cast<std::size_t>(p)];
+            if (p < recorded) parents[j] = p;
+        }
+        // A root drawn with another joint's very matrices rides on it (most pros' skins keep the face joints as roots, all on the Head).
+        const auto under = [&](std::size_t k, std::size_t j) {
+            for (std::size_t hop = 0; hop <= n; ++hop) { if (k == j) return true; if (parents[k] < 0) return false; k = static_cast<std::size_t>(parents[k]); }
+            return true;
+        };
+        for (std::size_t j = 0; j < n; ++j) {
+            if (parents[j] >= 0) continue;
+            for (std::size_t k = 0; k < n; ++k)
+                if (rig.parents[k] >= 0 && a[k] == a[j] && b[k] == b[j] && !under(k, j)) { parents[j] = static_cast<std::int32_t>(k); break; }
+        }
+    }
+    const auto at = [&](std::size_t j) { return known ? rig.at[j] : std::array<float, 3>{}; };
+    std::vector<render::Mat4> out = b;
+    std::vector<Bone> pose(n);
+    std::vector<char> done(n, 0);
+    for (bool more = true; more;) { // parents before their children, in whatever order the table has them
+        more = false;
+        for (std::size_t j = 0; j < n; ++j) {
+            const auto p = static_cast<std::size_t>(parents[j]);
+            if (done[j] || (parents[j] >= 0 && !done[p])) continue;
+            const Bone ja = bone_of(a[j], at(j)), jb = bone_of(b[j], at(j));
+            const auto pa = parents[j] < 0 ? std::nullopt : inverse(bone_of(a[p], at(p))), pb = parents[j] < 0 ? std::nullopt : inverse(bone_of(b[p], at(p)));
+            pose[j] = pa && pb ? pose[p] * blend_bone(*pa * ja, *pb * jb, t, -1.f) : blend_bone(ja, jb, t, 0.9961947f);
+            const Bone skin = pose[j] * Bone{{1, 0, 0, 0, 1, 0, 0, 0, 1}, {-at(j)[0], -at(j)[1], -at(j)[2]}};
+            for (std::size_t k = 0; k < 3; ++k) {
+                for (std::size_t c = 0; c < 3; ++c) out[j][4 * c + k] = static_cast<float>(skin.m[3 * c + k]);
+                out[j][12 + k] = static_cast<float>(skin.t[k]);
+            }
+            done[j] = 1;
+            more = true;
+        }
+    }
+    return out;
+}
+// A placement in the world (a pedestrian's, a car's): its origin is where it stands.
+inline render::Mat4 placement_blend(const render::Mat4& a, const render::Mat4& b, float t) { return blend_pose({a}, {b}, t, {}).front(); }
+inline std::vector<render::Mat4> blend_actor(const ActorPose& a, const ActorPose& b, float t, const Rig& rig) { return blend_pose(unpack_actor(a), unpack_actor(b), t, rig); }
+// Per joint of a skin the recorded joint of its name (any case: one skater's NECK is another's Neck), -1 where there is none; no
+// recorded names: the skin's own order.
+inline std::vector<std::int32_t> match_joints(const std::vector<std::string>& skin, const std::vector<std::string>& recorded) {
+    const auto lower = [](std::string s) { for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+    std::unordered_map<std::string, std::int32_t> index;
+    for (std::size_t i = 0; i < recorded.size(); ++i) index.emplace(lower(recorded[i]), static_cast<std::int32_t>(i));
+    std::vector<std::int32_t> out(skin.size(), -1);
+    for (std::size_t j = 0; j < skin.size(); ++j) {
+        if (recorded.empty()) out[j] = static_cast<std::int32_t>(j);
+        else if (const auto it = index.find(lower(skin[j])); it != index.end()) out[j] = it->second;
+    }
+    return out;
+}
+// The rig of poses recorded in `recorded`'s joint order (empty: the skin's own) and drawn on this skin.
+inline Rig skin_rig(const std::vector<std::string>& names, const std::vector<std::int32_t>& parents, const std::vector<render::Mat4>& inverse_bind,
+                    const std::vector<std::string>& recorded = {}) {
+    Rig rig;
+    if (inverse_bind.size() != names.size() || parents.size() != names.size()) return rig;
+    const auto index = match_joints(names, recorded);
+    rig.parents.assign(recorded.empty() ? names.size() : recorded.size(), -1);
+    rig.at.resize(rig.parents.size());
+    for (std::size_t j = 0; j < names.size(); ++j) {
+        if (index[j] < 0) continue;
+        const auto r = static_cast<std::size_t>(index[j]);
+        if (const auto bind = inverse(bone_of(inverse_bind[j], {}))) for (std::size_t k = 0; k < 3; ++k) rig.at[r][k] = static_cast<float>(bind->t[k]);
+        std::int32_t p = parents[j];
+        for (std::size_t hop = 0; p >= 0 && index[static_cast<std::size_t>(p)] < 0 && hop < names.size(); ++hop) p = parents[static_cast<std::size_t>(p)];
+        if (p >= 0 && index[static_cast<std::size_t>(p)] != index[j]) rig.parents[r] = index[static_cast<std::size_t>(p)];
+    }
+    return rig;
+}
+// A board's: its wheels and trucks each turn about their own middle and ride on its biggest part, the deck.
+inline Rig board_rig(const std::vector<std::array<float, 6>>& bounds) { // per part: minimum x y z, then maximum
+    Rig rig;
+    std::size_t deck = 0;
+    const auto size = [&](std::size_t i) { return bounds[i][3] - bounds[i][0] + bounds[i][4] - bounds[i][1] + bounds[i][5] - bounds[i][2]; };
+    for (std::size_t i = 1; i < bounds.size(); ++i) if (size(i) > size(deck)) deck = i;
+    for (std::size_t i = 0; i < bounds.size(); ++i) {
+        rig.parents.push_back(i == deck ? -1 : static_cast<std::int32_t>(deck));
+        const auto& b = bounds[i];
+        rig.at.push_back(b[3] < b[0] ? std::array<float, 3>{} : std::array<float, 3>{(b[0] + b[3]) * .5f, (b[1] + b[4]) * .5f, (b[2] + b[5]) * .5f}); // (a part without vertices)
+    }
+    return rig;
 }
 inline V3 ice(Vec3 v) { return ice_from_skate(v.x, v.y, v.z); }
 inline Vec3 skate(V3 v) { const auto s = skate_from_ice(v); return {s[0], s[1], s[2]}; }
@@ -200,6 +325,20 @@ inline Vec3 cross3(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - 
 inline float dot3(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline Vec3 unit(Vec3 v) { const float n = std::sqrt(dot3(v, v)); return n > 0.f ? Vec3{v.x / n, v.y / n, v.z / n} : v; }
 } // namespace math
+
+// The rigs of what a recording is drawn on: the skater, and each extra actor by its instance.
+struct Rigs {
+    math::Rig skater;
+    std::vector<math::Rig> actors;
+    Rigs() = default;
+    // `skater_joints`: the skater's recorded joint names when they are not this viewer's skater's own (Load Demo).
+    explicit Rigs(const viewer::DebugViewer& viewer, const std::vector<std::string>& skater_joints = {})
+        : skater(math::skin_rig(viewer.character_joint_names(), viewer.character_joint_parents(), viewer.character_joint_inverse_bind(), skater_joints)) {
+        for (std::size_t i = 0; i < viewer.extra_actor_count(); ++i)
+            actors.push_back(viewer.extra_actor_board_rig(i) ? math::board_rig(viewer.extra_actor_body_bounds(i))
+                                                             : math::skin_rig(viewer.extra_actor_joint_names(i), viewer.extra_actor_joint_parents(i), viewer.extra_actor_inverse_bind(i)));
+    }
+};
 
 class Recorder {
 public:
@@ -333,8 +472,9 @@ public:
     // ==== replay studio ==== (HOST) the recorded frames as they are, in time order (the reworked editor reads the skater's path from them).
     const std::deque<Sample>& frames() const { return samples_; }
 
-    // The presentation at time t (first() .. first() + seconds()), blended between the two recorded samples around it.
-    Sample sample(double t) const {
+    // The presentation at time t (first() .. first() + seconds()), blended between the two recorded samples around it. `rigs`: what it
+    // is drawn on; without them only the camera, the bodies and the hips are right between two samples (blend_pose).
+    Sample sample(double t, const Rigs& rigs = {}) const {
         using namespace math;
         if (samples_.empty()) return {};
         if (t <= samples_.front().time) return samples_.front();
@@ -360,9 +500,7 @@ public:
                 const Quat q = blend({pa.rotation[0], pa.rotation[1], pa.rotation[2], pa.rotation[3]}, {o.rotation[0], o.rotation[1], o.rotation[2], o.rotation[3]}, f);
                 for (int k = 0; k < 4; ++k) o.rotation[k] = q[static_cast<std::size_t>(k)];
             }
-        out.joints = b.joints;
-        if (a.joints.size() == b.joints.size())
-            for (std::size_t i = 0; i < out.joints.size(); ++i) out.joints[i] = joint_blend(a.joints[i], b.joints[i], f);
+        out.joints = blend_pose(a.joints, b.joints, f, rigs.skater);
         out.camera = b.camera;
         if (a.camera && b.camera) {
             auto& c = *out.camera;
@@ -381,7 +519,7 @@ public:
         for (auto& actor : out.actors.shown) {
             while (k < a.actors.shown.size() && a.actors.shown[k].instance < actor.instance) ++k;
             if (k >= a.actors.shown.size() || a.actors.shown[k].instance != actor.instance || a.actors.shown[k].count() != actor.count()) continue;
-            actor.raw = blend_actor(a.actors.shown[k], actor, f);
+            actor.raw = blend_actor(a.actors.shown[k], actor, f, actor.instance < rigs.actors.size() ? rigs.actors[actor.instance] : Rig{});
             actor.joints.clear();
         }
         if (a.actors.looks.size() == b.actors.looks.size())

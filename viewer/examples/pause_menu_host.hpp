@@ -2329,7 +2329,7 @@ public:
     bool replay_recorded()const{return !replay_editor_.recorder.empty();}
     double replay_first_time()const{return replay_editor_.recorder.first();}
     double replay_last_time()const{return replay_editor_.recorder.first()+replay_editor_.recorder.seconds();}
-    replay::Sample replay_sample_at(double time)const{return replay_editor_.recorder.sample(time);}
+    replay::Sample replay_sample_at(const DebugViewer& viewer,double time){return replay_editor_.sample(viewer,time);}
     // Back (AptSelect, FE keycode 1 = Back.pressed; PS Select through the controller layer) opens the editor from play. TU3: not an FE
     // state's input but the FE state manager's global pre-handler 0x825EB998 (called by StateManagerFrontEnd::ReceiveInput 0x825EC0E8
     // before the active state), which sends the Start hub row's Flow message 144. Its refusals, in the port's terms; nullptr = open.
