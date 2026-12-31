@@ -396,7 +396,7 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
     - **Live** reflects nearby scenery in water and other reflective surfaces. Ripples follow spillways and waterfalls. The two closest visible water levels can show mirrored scenery, while steep and distant water use the live environment cube. Water remains visible when surrounding scenery switches to low detail.
     - **Baked Cube Maps** draws nothing extra each frame: glass, shiny props and wet ground show pictures of the map taken ahead of time, relit by the light now, where the map has them (otherwise the game's own cube maps). The water is the game's own.
     - **Game Cube Maps** is for slower computers: the game's own cube maps everywhere, and in rain the wet ground reflects the sky alone instead of the scene. The water is the game's own.
-    With **Reflections** on in the **Ray Tracing** settings, glass, metal, stone and wet ground show what the rays find, and the real sky where they find nothing, whichever of the three is picked here.
+    With **Reflections** on in the **Ray Tracing** settings the cube maps are off by themselves, and this row reads **Ray Traced**: glass, metal, stone and wet ground show what the rays find, and the real sky where they find nothing. What no ray covers, characters and dropped objects for example, shows the scene around you. Pools and the sea stay as picked here.
   - **Foliage Season** changes the trees, bushes and hedges on Skate 1, 2 and 3 and Skate It maps (custom maps keep their own):
     - **Original**: the game's own plants.
     - **Spring**: fresh, light yellow-green leaves.

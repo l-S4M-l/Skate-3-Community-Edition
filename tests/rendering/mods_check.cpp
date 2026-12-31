@@ -1976,6 +1976,22 @@ int main() {
         press(assets::FeInput::right);
         check(has(u"Live") && render::host_lighting().live_reflections && !render::host_lighting().baked_reflections,
               "Reflections: back to Live");
+        // ==== ray tracing ==== traced reflections take the cube maps' place: the row says so and cannot be picked, and the choice is there again after them
+        const auto traced_reflections = [&](assets::FeInput to) {
+            open_graphics_section(GraphicsSection::ray_tracing);
+            for (int i = 0; i < 3; ++i) press(assets::FeInput::down); // Sun Shadows, Lamp Shadows, Ambient Occlusion, Reflections
+            press(to);
+            open_graphics_section(GraphicsSection::enhancements);
+        };
+        traced_reflections(assets::FeInput::right);
+        check(render::host_lighting().rays.reflections && has(u"Ray Traced") && !has(u"Live"), "Reflections reads Ray Traced while the rays' are on");
+        press(assets::FeInput::down);
+        press(assets::FeInput::right);
+        check(render::host_lighting().live_reflections && !has(u"Baked Cube Maps"), "Reflections is passed by then: the picked source stays");
+        press(assets::FeInput::left);
+        traced_reflections(assets::FeInput::left);
+        check(!render::host_lighting().rays.any() && has(u"Live") && !has(u"Ray Traced"), "Reflections: Live again without the rays'");
+        press(assets::FeInput::down);
         press(assets::FeInput::down); // Foliage Season
         // (map.frag host_season reads the numbers: 1 spring .. 4 winter, 5 Cherry Blossom)
         for (const auto& [label, saved, number] : std::initializer_list<std::tuple<std::u16string_view, const char*, int>>{

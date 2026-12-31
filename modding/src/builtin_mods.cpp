@@ -2267,9 +2267,14 @@ public:
             toggle("Whitecaps", &Settings::water_whitecaps),
             toggle("Crest Light", &Settings::water_crest),
         }));
+        // (user 2026-12-31, issue 37: with ray tracing on "auto turn off the cubemap reflections": the renderer does, so the row says so and is grey)
+        auto source = mode_row("Reflections", &Settings::reflections, kReflectionModes, {"Live", "Baked Cube Maps", "Game Cube Maps"});
+        const auto traced = [this] { return cfg_.ray_reflections && render::host_ray_tracing_missing().empty(); };
+        source.enabled = [traced] { return !traced(); };
+        source.text = [traced, picked = source.text] { return traced() ? std::string("Ray Traced") : picked(); };
         screens.push_back(screen("enhancements", "Enhancements", {
             toggle("Scene Refinements", &Settings::scene_refinements),
-            mode_row("Reflections", &Settings::reflections, kReflectionModes, {"Live", "Baked Cube Maps", "Game Cube Maps"}),
+            source,
             mode_row("Foliage Season", &Settings::foliage_season, kSeasons,
                      {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}),
             toggle("Subsurface Skin", &Settings::skin),

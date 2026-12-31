@@ -15832,7 +15832,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         } else map_opaque_visible = {}; // (its draws are written once the frame's pipelines are known: world_kind below)
         lap(3);
         { // HOST mod Live Reflections: this frame's cube face, culled like the scene (no anti-frustums: they are the camera's)
-            const bool live = live_reflections && p.show_map && map_opaque_indices && reflect_pipeline && reflect_image &&
+            // ==== ray tracing ==== with traced reflections no fixed cube map is left (issue 37): what no ray answers for (characters, dropped objects, a shiny
+            // surface behind glass) shows the live cube, whichever source is picked. The water stays the picked one's (host_reflect.w)
+            const bool live = (live_reflections || (rays_wanted & 16u)) && p.show_map && map_opaque_indices && reflect_pipeline && reflect_image &&
                               reflect_indirect_mapped[frame] && map_set;
             reflect_live = live;
             const bool new_faces = live && !p.capture_only; // (one more draw of the frame reads the cube as it is)
@@ -15858,7 +15860,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 // Planes consume a scene render each. Pick distinct, nearby visible waterlines;
                 // the reflected cube still covers every other water surface in the view.
                 const Vec3 eye = p.camera_position;
-                const std::uint32_t planes = host_lighting().water.shader ? max_water_reflections : 0u; // Water Shader off: no planar reflection
+                const std::uint32_t planes = live_reflections && host_lighting().water.shader ? max_water_reflections : 0u; // Water Shader off, or another source: no planar reflection
                 for (std::uint32_t i = 0; i < planes; ++i) {
                     const WaterPatch* selected = nullptr;
                     float closest = 110.f * 110.f;

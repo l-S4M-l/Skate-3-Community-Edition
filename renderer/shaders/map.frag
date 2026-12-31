@@ -2570,9 +2570,9 @@ void main() {
     s3_host_live_reflect = s3_on(OFF_LIVE_REFLECT) && s3_frame.host_reflect.x != 0.0 && pc.camera_position.w == 0.0;
     s3_host_baked_reflect = s3_on(OFF_LIVE_REFLECT) && s3_frame.host_reflect.x == 0.0 && s3_frame.host_reflect.y != 0.0 && pc.camera_position.w == 0.0; // ==== reflection source ====
 #ifdef SKATE3_NATIVE_WORLD
-    // Water Shader off (host_water.x bit 128, render/host_sky.hpp HostLighting::Water::shader): the water is the game's own, its
-    // programs read their own cube maps
-    if (water_surface && (s3_frame.host_water.x & 128u) != 0u) s3_host_live_reflect = false;
+    // Water Shader off, or Baked / Game Cube Maps under traced reflections (host_reflect.w 0, render/host_sky.hpp HostLighting::Water::shader): the
+    // water is the game's own, its programs read their own cube maps
+    if (water_surface && s3_frame.host_reflect.w == 0.0) s3_host_live_reflect = false;
     if (water_surface) s3_host_baked_reflect = false; // (the overhaul's sea draws with the live cube alone: this water is the game's own)
 #endif
 #ifdef SKATE3_NO_SUBGROUP_VOTE
