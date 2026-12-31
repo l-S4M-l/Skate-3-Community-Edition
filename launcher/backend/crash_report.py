@@ -5,8 +5,9 @@ copy of its log beside it (tools/deck_viewer/crash_report.cpp). `finish` joins t
 the player had added to the game, and removes the log's copy. A crash the game could not write down itself (Windows ended it at once) gets a
 report from the watcher the game started, or from its exit code here; Windows' own record then says where it was.
 
-A report is a file on this PC and leaves it only by the player's own hand, copied or attached: nothing here opens a connection
-(tests/test_crash_report.py holds the launcher to it). docs/CRASH_REPORTS.md.
+A report is a file on this PC and leaves it only by the player's own hand: copied, attached, or on GitHub's own page, which `Report.link` fills
+in and the player submits, or not (user, 2026-12-30: "i want to be able to allow the user to decide to send logs dont want it forced").
+Nothing here opens a connection. docs/CRASH_REPORTS.md.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 from .game_folder import gamedata_of
 from .storage import retry
@@ -35,6 +37,9 @@ KEEP = 20  # reports; older ones are deleted when a new one is finished
 HEAD, TAIL = 1000, 3000  # lines of a very long log that are kept
 _NAME = re.compile(r"crash-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.txt")
 _LOG_TITLE = "THE GAME'S LOG"
+NEW_ISSUE = "https://github.com/l-S4M-l/Skate-3-Community-Edition/issues/new"
+LINK_LIMIT = 2000  # letters: Windows opens no longer link than about this
+ISSUE_LIMIT = 60000  # letters of a report that go into an issue (GitHub takes 65,536 in all); most of them for what stands before the log
 
 # How Windows names a crash in an exit code; closing the game's window by force, Ctrl+C and signing out are no crash
 NOT_CRASHES = {0xC000013A, 0xC0000142, 0x40010004}
@@ -61,8 +66,12 @@ class Report:
     facts: dict[str, str] = field(default_factory=dict)  # the "Name: value" lines at its top
 
     @property
+    def crashed(self) -> bool: return self.path.name.startswith("crash-")
+
+    @property
     def what(self) -> str:
         """What happened, in words."""
+        if not self.crashed: return "The player reported a problem."
         if reason := self.facts.get("Error"): return reason[:1].upper() + reason[1:]
         code = re.match(r"0x[0-9A-Fa-f]{8}", self.facts.get("Exception", ""))
         return in_words(int(code[0], 16)) if code else "The game closed unexpectedly."
@@ -84,6 +93,33 @@ class Report:
         cards = re.findall(r'^GPU \d+ "([^"]*)".*? driver="([^"]*)"', self.text, re.MULTILINE)
         if used := re.search(r'\bsystem: cpu "[^"]*" gpu "([^"]*)"', self.text): cards = [c for c in cards if c[0] == used[1]] or cards
         return "; ".join(dict.fromkeys(f"{name}, {driver}".rstrip(", ") for name, driver in cards)) or "Not known (it crashed before it looked)"
+
+    # ---- sending, always the player's own step
+    def said(self, note: str) -> str:
+        """The report with what the player wrote, under its facts."""
+        if not (note := _clean_note(note)): return self.text
+        head, gap, rest = self.text.partition("\n\n")
+        return f"{head}\n\nWHAT THE PLAYER WROTE\n{note}{gap}{rest}"
+
+    def for_issue(self, note: str) -> str:
+        """What fits into an issue: of a long one the log's middle goes, and the end of what stands before it."""
+        if len(text := self.said(note)) <= ISSUE_LIMIT: return text
+        head, _, run_log = text.partition(_LOG_TITLE); cut = "\n(cut here to fit)\n"
+        if len(head) > ISSUE_LIMIT * 2 // 3: head = head[:ISSUE_LIMIT * 2 // 3] + cut
+        return head + _LOG_TITLE + cut + run_log[len(head) + len(_LOG_TITLE) + len(cut) - ISSUE_LIMIT:]
+
+    def link(self, note: str) -> str:
+        """GitHub's page for a new issue, filled in with as much as a link holds; the player pastes the rest, which is copied for them."""
+        note, build = _clean_note(note), self.facts.get("Build", "not known")
+        place = self.facts.get("Crashed in", "").removesuffix(_WINDOWS_SAYS)
+        title = f"Crash in {place}" if place else self.what.rstrip(".") if self.crashed else (note.splitlines() or ["A problem"])[0]
+        facts = [("What", self.what), ("Where", self.where), ("When", self.facts.get("Time", "")), ("Mods", self.facts.get("Mods", "")), ("Graphics card", self.graphics), ("Build", build)]
+        for callers, letters in ((8, 500), (8, 200), (4, 80), (0, 0)):
+            body = "\n".join([*([note[:letters], ""] if note[:letters] else []), "```", *(f"{name}: {value}"[:120] for name, value in facts if value), *crashed_stack(self.text)[:callers],
+                              "```", "", "Full report (already copied: click under this line and press Ctrl+V):", ""])
+            link = NEW_ISSUE + "?" + urlencode({"title": f"{title[:90 if letters else 40]}, build {build[:20]}", "body": body}, quote_via=quote)
+            if len(link) <= LINK_LIMIT: break
+        return link
 
 
 def is_crash(code: int) -> bool:
@@ -133,18 +169,30 @@ def of_run(executable: Path, code: int, since: float, hidden: bool = False) -> P
 
 def from_exit_code(executable: Path, code: int, since: float = 0.0, hidden: bool = False) -> Path:
     """A report for a crash the game had no chance to write down."""
+    return _start(executable, "crash", f"Exception: 0x{code & 0xFFFFFFFF:08X} (seen by the launcher: Windows ended the game before it could write more)\n" + "Hidden run: yes\n" * hidden,
+                  since, not hidden)
+
+
+def of_problem(executable: Path) -> Report:
+    """Report a problem (low fps, a bug): the last run's log as a report. The last run crashed: its crash report."""
+    if (folder := folder_of(executable)) and (run_log := folder.parent / "last_run.log").is_file() and (crash := latest(folder, run_log.stat().st_mtime - 5)): return finish(crash)
+    path = _start(executable, "problem", ""); text = _join(path)
+    for old in sorted(path.parent.glob("problem-*.txt"))[:-KEEP]: _remove(old)
+    return Report(path, text, _facts(text))
+
+
+def _start(executable: Path, kind: str, facts: str, since: float = 0.0, with_log: bool = True) -> Path:
     folder = folder_of(executable)
     if folder is None: raise FileNotFoundError(executable.parent / "gamedata")
     folder.mkdir(exist_ok=True)
     now = datetime.datetime.now().astimezone()
-    path = folder / f"crash-{now:%Y-%m-%d_%H-%M-%S}.txt"
+    path = folder / f"{kind}-{now:%Y-%m-%d_%H-%M-%S}.txt"
     stamp = read_build_stamp(executable) or {}
-    path.write_text("SKATE 3 COMMUNITY EDITION CRASH REPORT\n"
+    path.write_text(f"SKATE 3 COMMUNITY EDITION {kind.upper()} REPORT\n"
                     f"Build: {stamp.get('build_id') or 'not known'}\n"
-                    f"Time: {now:%Y-%m-%d %H:%M:%S} (UTC {now.astimezone(datetime.timezone.utc):%Y-%m-%d %H:%M:%S})\n"
-                    f"Exception: 0x{code & 0xFFFFFFFF:08X} (seen by the launcher: Windows ended the game before it could write more)\n" + "Hidden run: yes\n" * hidden, encoding="utf-8")
+                    f"Time: {now:%Y-%m-%d %H:%M:%S} (UTC {now.astimezone(datetime.timezone.utc):%Y-%m-%d %H:%M:%S})\n" + facts, encoding="utf-8")
     run_log = folder.parent / "last_run.log"  # (a hidden run has none; one from before this run is the last session's)
-    if not hidden and run_log.is_file() and run_log.stat().st_mtime >= since: shutil.copyfile(run_log, path.with_suffix(".log"))
+    if with_log and run_log.is_file() and run_log.stat().st_mtime >= since: shutil.copyfile(run_log, path.with_suffix(".log"))
     return path
 
 
@@ -228,7 +276,7 @@ def _with_mods(path: Path, text: str, run_log: list[str], names: set[str]) -> st
         file = re.split(r"[\\/]", at)[-1]
         return "" if file.lower().endswith((".skate", ".big", ".s3cm", ".s3demo")) else re.sub(r"\.(blend|s3map)$", "", file, flags=re.IGNORECASE)
     data, facts, new = path.parent.parent, _facts(text), []
-    if "Exception" in facts and "Crashed in" not in facts and (place := _windows_place(path, facts)):
+    if "Exception" in facts and "Crashed in" not in facts and (place := _logged_place(run_log) or _windows_place(path, facts)):
         facts["Crashed in"] = place; new.append(f"Crashed in: {place}")
     in_play, sky, switched, chosen, plugins, meshes, items = "", "", {}, {}, set(), {}, set()
     for line in run_log:
@@ -269,6 +317,14 @@ def crashed_stack(text: str) -> list[str]:
     stack = re.search(r"^STACK OF THE CRASHED THREAD.*\n((?: +\d+  .*\n?)+)", text, re.MULTILINE) or \
         re.search(r"^ +thread \d+ \(the game's main thread\)\n((?: +\d+  .*\n?)+)", text, re.MULTILINE)
     return re.findall(r"^ +\d+  (.+)$", stack[1] if stack else "", re.MULTILINE)
+
+
+# The game writes this line before its report, which it may not get to with its memory damaged. (A plugin's pack is not in it: Windows' record.)
+_LOGGED = re.compile(r"CRASH code=0x[0-9A-Fa-f]+ in (?![?]|plugin\.dll)(.+\+0x[0-9A-Fa-f]+) thread=\d+", re.IGNORECASE)
+
+
+def _logged_place(run_log: list[str]) -> str:
+    return next((m[1] for line in run_log if (m := _LOGGED.match(line))), "")
 
 
 # ---- Windows' own record of a crash it ended at once: "Application Error" in the event log Application, written a moment after it
@@ -312,7 +368,7 @@ _TECHNICAL = re.compile(r"(GPU\w*|VULKAN|SHADER_\w+|SEALED_SHADERS|TEXTURE_LIMIT
                         r"SKATE(1|2|_IT)_\w+|WORLD\w*|WATER_\w+|PROGRAM_CENSUS|PROXY_\w+|REFLECTION_PROBES|LAMP_\w+|HDR|HOST_SKY|WEATHER|CLOUDS|PLANTS|CHRISTMAS|"
                         r"POST_EFFECTS|PICTURE_BLOOM|AMBIENT_OCCLUSION|UI_TEXTURES|AUDIO_ENGINE|AUDIO_REGIONS|AEMS_\w+|COLLISION_AUDIO|MISSION_(ENTRY|HULLS|NPCS|CATALOG)|"
                         r"LIVING_WORLD\w*|DMO_\w+|DROPPER|CAS_(SOURCES|PARTS|SET|LIST)|MARQUEE_\w+|FOREIGN_\w+|CUSTOM_COSMETICS|CUSTOM_MAP|HD_TEXTURES|TRICK_PACK|CHARACTER_TEXTURES|PLUGIN|PROFILE_SAVE|"
-                        r"LAST_POSITION|STATE|STATE_SEQUENCE|RESPAWN|CONTACTS_ENGINE|SURFACES?|SCORE|VIEWER|CONFIG|PLAYTEST|TRAVEL|SHUTDOWN|CRASH|ERROR|WARNING)(?=[ :]|$)|"
+                        r"LAST_POSITION|SPEED|STATE|STATE_SEQUENCE|RESPAWN|CONTACTS_ENGINE|SURFACES?|SCORE|VIEWER|CONFIG|PLAYTEST|TRAVEL|SHUTDOWN|CRASH|ERROR|WARNING)(?=[ :]|$)|"
                         r"FE (class|map|Screen|Game)|Skate 3 Native |Camera: |Camera shake: |Dynamic bodies=|device=|$")
 _KINDS = "PARTY_PLAY|PARK|DEMO|DEMO_EDITOR|REPLAY|REPLAY_EDITOR|PB_GHOST|PB_LEADERBOARD|SKATER_SETUPS|MAGAZINE|MOD|TAS|MUSIC|CHALLENGE_MAKER|DISCORD"
 _PRIVATE = re.compile(rf"ONLINE\w*|(?<![A-Z_])({_KINDS})\b")  # (anywhere in a line: the kind alone still says what went on)
@@ -349,6 +405,9 @@ def _without_names(text: str, names: set[str]) -> str:
     for name in sorted((n for n in names if len(n) > 2 and n != "(unset)"), key=len, reverse=True): text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "(player)", text)
     if len(user := getpass.getuser()) > 2: text = re.sub(rf"(?<!\w){re.escape(user)}(?!\w)", "(user)", text, flags=re.IGNORECASE)
     return text
+
+
+def _clean_note(note: str) -> str: return _without_names(_without_folders(note.strip()), set())
 
 
 def _clean_line(line: str, names: set[str]) -> str:

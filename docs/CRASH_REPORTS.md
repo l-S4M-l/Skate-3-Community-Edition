@@ -1,9 +1,15 @@
 # Crash reports
 
-When the game crashes, a window opens: what happened, when, on which graphics card, and the whole report. The player can copy it, open its
-folder or close it. **Nothing is sent.** A report is a file in `gamedata\crash-reports` and leaves the PC only when the player copies or
-attaches it. The window's Send Report button is there, but not hooked to anything until the developers decide where reports go: `send` in
-`launcher/gui/crash_report_dialog.py` is the place for it. The newest 20 are kept.
+When the game crashes, a window opens: what happened, when, on which graphics card, and the whole report. Settings > Launch > Report a problem
+opens the same window at any time, for low fps or a bug. **Nothing is sent by itself**: a report is a file in `gamedata\crash-reports` and leaves the PC
+only by the player's own hand.
+
+- **Send on GitHub** opens GitHub's page for a new issue with the short facts filled in, and copies the report. The player pastes it there and presses Submit, or
+  not. That page is public. GitHub takes 65,536 letters: of a longer report the copy leaves the log's middle out, and the window says to drag the file in too.
+- **Copy Report** and **Open Folder** are for Discord. What the player writes in the box goes into the copy and the issue, not into the file.
+- The tick **Show this after a crash** turns the window off, not the report (settings.json, `reports.ask_after_crash`).
+
+There is no key or account of ours in the launcher, and it opens no connection itself. The newest 20 reports of each kind are kept, and no zip for testers takes them along.
 
 ## What is in it
 
@@ -12,13 +18,13 @@ attaches it. The window's Send Report button is there, but not hooked to anythin
 - The stack of every thread, the registers, memory in use and free, the Windows version, every loaded file with its version (graphics
   drivers and overlays are among them).
 - What was added to the game (below).
-- The game's log: all of it, or the first 1,000 and last 3,000 lines of a very long one.
+- The game's log, with a `SPEED` line every 10 s (frames a second, the slowest frame, memory left): all of it, or the first 1,000 and last 3,000 lines of a very long one.
 
 Taken out: players' names, chat, lobby codes, the server, folders, the Windows user's name and what a player typed (park, team, skater,
 demo and controller profile names). The names of what was added to the game stay (packs, plugins, models and their files, custom maps, skies,
 fonts): they say what to look at. Only the kinds of log line in `_TECHNICAL` (`launcher/backend/crash_report.py`) keep their words, and of the lines about online
 play the ones in `_ONLINE_KEPT`; any other becomes "(left out)". **Add a kind there only when none of its lines can show a player's name or
-typed text.** There is no memory dump, because its bytes could hold any of those.
+typed text.** There is no memory dump, because its bytes could hold any of those. The game itself no longer writes chat or lobby codes into its log.
 
 ## Mods
 
@@ -63,3 +69,11 @@ typed text.** There is no memory dump, because its bytes could hold any of those
 puts function names behind the `skate 3.exe+0x...` addresses. It needs the address list of that very build: the linker writes `skate 3.map`
 beside the exe and `tools/make_playtest.py` keeps it as `local/crash-maps/<build>.map.gz`. Keep that folder for every build you publish.
 Another program's crash (`igvk64.dll+0x...`) shows where it surfaced; the first `skate 3.exe` line under it says what the game was asking for.
+
+## Trying it
+
+    python tools/crash_game.py
+
+rips a quarter of its memory out from under the game that is open. `launcher/tests/test_real_crash.py` does it by itself, hidden and silent, with five ends (from 0.1 % of the
+memory to all of it, and one that Windows ends at once): set `SKATE3_CRASH_GAME` to a packed game named `skate3_<what>_copy.exe`; without it the test is skipped. `SKATE3_TEST_CRASH=1`
+makes a hidden run report as a played one does, and shows no message box: Windows plays a sound with each.

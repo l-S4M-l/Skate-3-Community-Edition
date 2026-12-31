@@ -6,6 +6,8 @@
 // writes a report while it hangs (watch_for_freeze); the watcher shows it when the player, or anything else, ends the game like that.
 #include "crash_report.hpp"
 
+#include "skate3/io/long_path.hpp"
+
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
@@ -30,6 +32,8 @@ namespace {
 constexpr int kCrashFrames = 128, kThreadFrames = 40, kModules = 512, kThreads = 256;
 constexpr DWORD kWait = 10000;
 constexpr char kWatch[] = "--crash-watch";
+// launcher/tests/test_real_crash.py: a hidden run that reports as a played one does, and no message box (Windows plays a sound with each)
+bool test_run() { return GetEnvironmentVariableW(L"SKATE3_TEST_CRASH", nullptr, 0) != 0; }
 enum Stage : LONG { kNothing, kFacts, kWhole, kStarted, kTold }; // how far a crash's report came; kStarted: the launcher is to show it
 
 struct Module {
@@ -76,6 +80,15 @@ void out(const char* format, ...) {
     g.line[length++] = '\n';
     DWORD done = 0;
     if (!WriteFile(g.file, g.line, static_cast<DWORD>(length), &done, nullptr) && !g.error) g.error = GetLastError();
+}
+
+// One part of a report. With the heap broken or gone the parts that need it fail, and each costs only itself: the stack is worth most.
+template <class Print> void part(Print print) {
+    __try {
+        print();
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        out("(a part is missing here: 0x%08lX)", GetExceptionCode());
+    }
 }
 
 const char* code_name(DWORD code) {
@@ -170,6 +183,7 @@ void print_stack(const CONTEXT& context, int most) {
 }
 
 // What the driver compiles right now: the note shader_safe_mode.hpp keeps for as long as a compile runs
+// shortcut: a relative name, so with the game in a folder of over 200 letters this line is missing; make it long in install if one is ever missed
 void print_running_compile() {
     char path[80], text[256];
     std::snprintf(path, sizeof path, "local\\cache\\shader-compile-running-%lu.txt", GetCurrentProcessId());
@@ -218,7 +232,9 @@ void print_facts(const SYSTEMTIME& local, const char* reason) {
         out("Thread: %lu%s", g.crashed_thread, g.crashed_thread == g.main_thread ? " (the game's main thread)" : "");
     }
     if (*reason) out("Error: %s", reason);
-    print_running_compile();
+}
+
+void print_memory() {
     PROCESS_MEMORY_COUNTERS_EX process{};
     MEMORYSTATUSEX pc{};
     pc.dwLength = sizeof pc;
@@ -226,7 +242,6 @@ void print_facts(const SYSTEMTIME& local, const char* reason) {
         out("Memory: the game used %llu MB (%llu MB reserved); the PC had %llu of %llu MB free, %llu MB left to give out",
             static_cast<unsigned long long>(process.WorkingSetSize >> 20), static_cast<unsigned long long>(process.PrivateUsage >> 20),
             static_cast<unsigned long long>(pc.ullAvailPhys >> 20), static_cast<unsigned long long>(pc.ullTotalPhys >> 20), static_cast<unsigned long long>(pc.ullAvailPageFile >> 20));
-    print_windows();
 }
 
 void print_registers(const CONTEXT& c) {
@@ -239,19 +254,26 @@ void print_registers(const CONTEXT& c) {
     out("  r14 %016llX  r15 %016llX", c.R14, c.R15);
 }
 
-void print_versions() {
+void read_version(HMODULE file, char (&version)[48]) {
     static char data[16384];
+    static wchar_t path[1024];
+    VS_FIXEDFILEINFO* info = nullptr;
+    UINT size = 0;
+    __try {
+        if (K32GetModuleFileNameExW(GetCurrentProcess(), file, path, static_cast<DWORD>(std::size(path))) &&
+            GetFileVersionInfoW(path, 0, sizeof data, data) && VerQueryValueW(data, L"\\", reinterpret_cast<void**>(&info), &size) && info)
+            std::snprintf(version, sizeof version, "%u.%u.%u.%u", HIWORD(info->dwFileVersionMS), LOWORD(info->dwFileVersionMS), HIWORD(info->dwFileVersionLS), LOWORD(info->dwFileVersionLS));
+    } __except (EXCEPTION_EXECUTE_HANDLER) { // (the file's line stays, without its version)
+    }
+}
+
+void print_versions() {
     out("");
     out("LOADED FILES (name, version, address, size)");
     for (int i = 0; i < g.module_count; ++i) {
         const Module& m = g.modules[i];
         char version[48] = "-";
-        wchar_t path[1024];
-        VS_FIXEDFILEINFO* info = nullptr;
-        UINT size = 0;
-        if (K32GetModuleFileNameExW(GetCurrentProcess(), reinterpret_cast<HMODULE>(m.base), path, static_cast<DWORD>(std::size(path))) &&
-            GetFileVersionInfoW(path, 0, sizeof data, data) && VerQueryValueW(data, L"\\", reinterpret_cast<void**>(&info), &size) && info)
-            std::snprintf(version, sizeof version, "%u.%u.%u.%u", HIWORD(info->dwFileVersionMS), LOWORD(info->dwFileVersionMS), HIWORD(info->dwFileVersionLS), LOWORD(info->dwFileVersionLS));
+        read_version(reinterpret_cast<HMODULE>(m.base), version);
         out("  %-40s %-20s %016llX %8lX", m.name, version, static_cast<unsigned long long>(m.base), m.size);
     }
 }
@@ -289,33 +311,40 @@ void print_threads(DWORD first) {
 }
 
 void print_report(const SYSTEMTIME& local, const char* reason, volatile LONG& facts, bool freeze) {
-    __try {
-        read_modules();
-        print_facts(local, reason);
-        facts = 1; // (kFacts, or frozen: from here on the file is worth showing)
-        if (freeze) {
-            out("");
-            out("THREADS");
-            print_thread(g.main_thread);
-            print_threads(g.main_thread);
-        } else if (g.crash) {
-            out("");
-            out("STACK OF THE CRASHED THREAD (newest first)");
-            print_stack(*g.crash->ContextRecord, kCrashFrames);
-            print_registers(*g.crash->ContextRecord);
-            out("");
-            out("OTHER THREADS");
-            print_threads(g.crashed_thread);
-        }
-        print_versions();
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        out("(the report broke off here: 0x%08lX)", GetExceptionCode());
+    part(read_modules);
+    part([&] { print_facts(local, reason); });
+    facts = 1; // (kFacts, or frozen: from here on the file is worth showing)
+    part(print_running_compile);
+    part(print_memory);
+    part(print_windows);
+    if (freeze) {
+        out("");
+        out("THREADS");
+        part([] { print_thread(g.main_thread); });
+        part([] { print_threads(g.main_thread); });
+    } else if (g.crash) {
+        out("");
+        out("STACK OF THE CRASHED THREAD (newest first)");
+        part([] { print_stack(*g.crash->ContextRecord, kCrashFrames); });
+        print_registers(*g.crash->ContextRecord);
+        out("");
+        out("OTHER THREADS");
+        part([] { print_threads(g.crashed_thread); });
     }
+    part(print_versions);
+}
+
+// The report's path as the player and the launcher know it (skate3::io::plain_path, without the heap)
+const wchar_t* plain_report() {
+    static wchar_t share[1200];
+    const wchar_t* const path = g.s->report;
+    if (!std::wcsncmp(path, L"\\\\?\\UNC\\", 8)) return _snwprintf_s(share, _TRUNCATE, L"\\\\%s", path + 8), share;
+    return std::wcsncmp(path, L"\\\\?\\", 4) ? path : path + 4;
 }
 
 void open_window() {
     static wchar_t command[2400];
-    _snwprintf_s(command, _TRUNCATE, L"\"%s\" --crash-report \"%s\"", g.s->launcher, g.s->report);
+    _snwprintf_s(command, _TRUNCATE, L"\"%s\" --crash-report \"%s\"", g.s->launcher, plain_report());
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
@@ -330,10 +359,16 @@ void open_window() {
 
 void message_box() {
     static wchar_t text[1600], why[400];
+    if (test_run()) { // (only a note that there would be one)
+        _snwprintf_s(text, _TRUNCATE, L"%s.box", g.s->report);
+        if (const HANDLE note = CreateFileW(text, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); note != INVALID_HANDLE_VALUE) CloseHandle(note);
+        g.s->stage = kTold;
+        return;
+    }
     if (g.error) {
         FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, g.error, 0, why, static_cast<DWORD>(std::size(why)), nullptr);
         _snwprintf_s(text, _TRUNCATE, L"Skate 3 crashed. Its report could not be written:\n%s", why);
-    } else _snwprintf_s(text, _TRUNCATE, L"Skate 3 crashed. The report is here:\n%s", g.s->report);
+    } else _snwprintf_s(text, _TRUNCATE, L"Skate 3 crashed. The report is here:\n%s", plain_report());
     if (MessageBoxW(nullptr, text, L"Skate 3", MB_OK | MB_ICONERROR | MB_SETFOREGROUND)) g.s->stage = kTold;
 }
 
@@ -604,10 +639,10 @@ void watch(int argc, char** argv) {
 
 void install(const Setup& setup) {
     if (g.spare) return;
-    wcsncpy_s(own.folder, setup.folder.c_str(), _TRUNCATE);
-    wcsncpy_s(own.log, setup.log.c_str(), _TRUNCATE);
+    wcsncpy_s(own.folder, skate3::io::long_path(setup.folder).c_str(), _TRUNCATE); // (here: it needs the heap, which a crash may not have)
+    wcsncpy_s(own.log, skate3::io::long_path(setup.log).c_str(), _TRUNCATE);
     wcsncpy_s(own.launcher, setup.launcher.c_str(), _TRUNCATE);
-    g.window = setup.window;
+    g.window = setup.window || test_run();
     own.patience = setup.patience_ms;
     g.freeze = setup.freeze_ms;
     SetEnvironmentVariableW(L"PYINSTALLER_RESET_ENVIRONMENT", L"1"); // (the launcher unpacks its own files, not those of the one that started this game)

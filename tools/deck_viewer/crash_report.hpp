@@ -16,8 +16,8 @@ struct Setup {
     std::filesystem::path log;      // the run's log, copied beside a report
     std::filesystem::path launcher; // launcher.exe; missing: a message box says where the report is
     bool window = true;             // false: a hidden run only writes the report, without the log, and has no watcher
-    unsigned patience_ms = 15000;   // how long the launcher may take to start and to show a report (tests: less)
-    unsigned freeze_ms = 20000;     // after this long without an answer the game counts as frozen (tests: less)
+    unsigned patience_ms = 15000;   // how long the launcher may take to start and to show a report (a test: less)
+    unsigned freeze_ms = 20000;     // after this long without an answer the game counts as frozen (a test: less)
 };
 
 // The first thing in main. This exe started as the watcher of a game (install starts it) waits here for that game's end, reports a crash the

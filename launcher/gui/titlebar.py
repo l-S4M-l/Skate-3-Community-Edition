@@ -54,17 +54,6 @@ class TitleButton(QToolButton):
         p.end()
 
 
-def resize_from_edge(window: QWidget, global_pos: QPoint, edge: int = 7) -> bool:
-    """A press within `edge` of a frameless window's border resizes it."""
-    if window.isMaximized() or not hasattr(window.windowHandle(), "startSystemResize"): return False
-    pos = window.mapFromGlobal(global_pos); x, y, w, h = pos.x(), pos.y(), window.width(), window.height(); edges = Qt.Edges()
-    if x <= edge: edges |= Qt.LeftEdge
-    elif x >= w - edge: edges |= Qt.RightEdge
-    if y <= edge: edges |= Qt.TopEdge
-    elif y >= h - edge: edges |= Qt.BottomEdge
-    return bool(edges) and bool(window.windowHandle().startSystemResize(edges))
-
-
 class TitleBar(QWidget):
     def __init__(self, window: QWidget, resources: Path):
         super().__init__(window)

@@ -36,12 +36,12 @@ def plain(name: str) -> str:
     return out.value.decode("latin-1") if ctypes.windll.dbghelp.UnDecorateSymbolName(name.encode("latin-1"), out, len(out), 0x1000) else name  # UNDNAME_NAME_ONLY
 
 
-def named(report: str, addresses: list[int], names: list[str], program: str = r"skate 3\.exe") -> str:
+def named(report: str, addresses: list[int], names: list[str]) -> str:
     def add(match: re.Match) -> str:
         at = int(match[1], 16)
         i = bisect.bisect_right(addresses, at) - 1
         return match[0] + (f"  {plain(names[i])} +0x{at - addresses[i]:X}" if i >= 0 else "")
-    return re.sub(rf"\b{program}\+0x([0-9A-Fa-f]+)", add, report, flags=re.IGNORECASE)
+    return re.sub(r"\bskate[\w .-]*\.exe\+0x([0-9A-Fa-f]+)", add, report, flags=re.IGNORECASE)  # (GitHub names a release's skate.3.exe)
 
 
 def main() -> int:

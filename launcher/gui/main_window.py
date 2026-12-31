@@ -37,7 +37,7 @@ from .cfss_importer_page import CfssImporterPage
 from .saved_skaters_page import SavedSkatersPage
 from .reel_page import ReelPage
 from .custom_maps_page import CustomMapsPage
-from .crash_report_dialog import show_crash_report
+from .crash_report_dialog import show_crash_report, show_problem_report
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .icons import INK, icon
@@ -289,6 +289,7 @@ class MainWindow(QMainWindow):
         self.exe_edit.editingFinished.connect(self.save_launch_settings); self.args_edit.editingFinished.connect(self.save_launch_settings)
         self.ui.profileCombo.currentIndexChanged.connect(self.select_profile); self.ui.importModButton.clicked.connect(self.import_mod)
         self.ui.gridButton.clicked.connect(lambda: self.set_mod_view("grid")); self.ui.listButton.clicked.connect(lambda: self.set_mod_view("list"))
+        self.report_button.clicked.connect(self.report_problem)
         self.open_logs_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.services.paths.logs))))
         self.ui.modSearch.textChanged.connect(self.refresh_mods); self.ui.modList.currentItemChanged.connect(self.show_mod)
         self.ui.modList.itemChanged.connect(self.mod_checkbox_changed)
@@ -342,7 +343,9 @@ class MainWindow(QMainWindow):
         card.add_row(setting_row("Launch options", "Extra command-line options for the game. Most players leave this empty.", self.args_edit, below=True))
         layout.addWidget(card); layout.addSpacing(2)
         layout.addWidget(section_title("Launcher"))
+        self.report_button = QPushButton("Report a problem"); self.report_button.setMinimumWidth(170)
         card = SettingsCard(); card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
+        card.add_row(setting_row("Problem report", "A crash, low fps or a bug: makes a report you can read first. Nothing is sent by itself.", self.report_button))
         self._add_update_rows(card)
         layout.addWidget(card); layout.addStretch(1)
         tabs.addTab(scroll_area(launch, GutterScrollArea), "Launch"); tabs.setCurrentIndex(0)
@@ -1015,6 +1018,11 @@ class MainWindow(QMainWindow):
         self._crashes_shown.add(str(path).casefold()); self.show_and_raise()
         if shown := show_crash_report(self.services, path, self): return shown
         self._crashes_shown.discard(str(path).casefold()); return False  # (it may be asked for again)
+
+    def report_problem(self) -> None:
+        try: show_problem_report(self.services, self)
+        except OSError as exc:
+            log.warning("No problem report: %s", exc); QMessageBox.information(self, "Report a problem", "No report could be made: the game's folder was not found, or cannot be written to.")
 
     def _offer_pending_update(self) -> None:
         result, self._pending_update = self._pending_update, None

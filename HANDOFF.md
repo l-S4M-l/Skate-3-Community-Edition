@@ -22,14 +22,29 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-A CRASH LEAVES A REPORT AND OPENS A WINDOW (2026-12-30, branch `crash-report`, on CE main 33f8ca94). docs/CRASH_REPORTS.md.
-- Before: the window vanished, the log had one CRASH line, and the next start wrote over it. Now the game writes gamedata\crash-reports\crash-<time>.txt
-  (what, when, every thread's stack, registers, loaded files with versions) and the launcher shows it in its own look, with the log, less names, chat, codes
-  and folders. An error the game can name (a lost card, no memory) opens the same window in place of the message box.
-- Nothing is sent: a report leaves the PC only when the player copies or attaches it. The Send Report button is hooked to nothing until the developers
-  decide where reports go (`send` in launcher/gui/crash_report_dialog.py). The report says what was added to the game.
-- `tools/crash_names.py` turns a report's addresses into function names with the build's map (local/crash-maps, kept by tools/make_playtest.py): keep that
-  folder, a release's reports cannot be read without it.
+A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (2026-12-31, branch `crash-reports` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-crash-reports`,
+  session Scope Sentry, with pull request 33 by daytryan merged into it; user: "i want to be able to allow the user to decide to send logs dont want it forced", "dont do sentry do it
+  inhouse", "ye join em ... check his code too ... remove his tests"; NOT merged into main, NOT pushed, nothing written on the pull request). docs/CRASH_REPORTS.md.
+- daytryan's: the game writes gamedata\crash-reports\crash-<time>.txt (every thread's stack, registers, loaded files, mods, the log), also for a crash Windows ends at once and for a freeze (a
+  small second copy of the game watches), the cleaning of names, chat and folders, and the window.
+- Added: Send on GitHub (opens GitHub's own page filled in and copies the report; the player presses Submit), the box for what the player was doing, the tick that turns the window off,
+  Settings > Launch > Report a problem, a SPEED line in every log each 10 s, no chat or lobby codes in the log at all. No key or account of ours anywhere.
+- Changed in daytryan's: his tests are out (user; one played Windows' error sound), testers' zips no longer take gamedata\crash-reports and last_run-2.log along (they would have), the window does not resize
+  from its edges (main has a new way for that; it maximises), crash_names.py also reads skate.3.exe, the map is made for the playtest build only.
+- His code was read in full before it ran: no network, no registry; it starts only the game, launcher.exe and Windows' own wevtutil, and writes only its reports and the log.
+- Test: launcher/tests/test_real_crash.py and tools/crash_game.py rip memory out of the real, hidden game (user: "force a crash by ripping a bunch of memory out at runtime").
+- `local/crash-maps/<build>.map.gz` (7 MB each, kept by make_playtest.py) turns a report's addresses into function names: keep it for every build that goes out, never ship it.
+- Fixed in daytryan's: its Windows calls took plain paths, so in a folder of over 260 letters no report could be written (ctest long_paths_runtime_opens failed on it): `install` makes folder and log long once,
+  and long_paths_check leaves crash_report.cpp's Windows calls out for that reason.
+- Each part of a report stands on its own (`part` in crash_report.cpp): with memory gone one that fails costs only itself. A report without a place takes it from the game's own CRASH line.
+- Checked in the real, hidden, silent game (packed build 111111): memory ripped out at 0.1, 2, 25 and 100 % and an end from outside: the window opened 5 of 5 (test_real_crash.py); of the
+  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance; all four name the place). Started without a launcher the
+  game opened the packed launcher.exe's crash window by itself, once, after a memory crash (3 of 3) and after a freeze of 25 s ended as Task Manager does. crash_names.py names the functions of a report. No
+  Windows user name or drive path in any of the reports. test_report.py 10 of 10; the launcher's other tests passed after the join (window sizes on a desktop of their own).
+- Tests on the final build: ctest 296, 0 failed, 3 skipped for want of the discs (foreign_pro_skaters, collar_fit, waist_fit). Launcher: 448 passed, 5 skipped, 4 window size tests failed without a
+  screen (test_ui_scale 3, test_cosmetic_builder 1); the four passed on a desktop of their own.
+- Main has moved on since (17fab227 and later): merging conflicts in this file only, keep both entries. Built and tested on e6f34009, NOT yet with the newer main.
+- NOT checked: Send on GitHub up to a real issue (it would be public), AMD or Intel cards, Windows 10, a crash while online, a crash of a player's own PC.
 
 LAUNCHER SETTINGS PAGE: THE GAME'S FIRST CHANGE TO AN OLDER config.ini SHOWS (2026-12-30, branch `launcher-old-value` on CE main c441bbfa; worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix it"; merged into CE main, "Merge it"; not pushed)

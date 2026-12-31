@@ -368,6 +368,7 @@ def make_zip(folder: Path) -> Path:
     partial = zip_path.with_name(zip_path.name + ".partial")
     top = Path(folder.name)
     skip_dirs = {("gamedata", "profile"), ("gamedata", "cache"), ("gamedata", "input_configs"),
+                 ("gamedata", "crash-reports"),  # ==== crash report ==== this PC's own
                  ("gamedata", "launcher"),  # the launcher's own state on this PC (settings, profiles, logs, installed mods)
                  ("gamedata", "demos"), ("gamedata", "videos"),  # this PC's own recordings and renders (docs/DEMOS.md)
                  ("gamedata", "cosmetics"),  # the launcher's copies of this PC's enabled cosmetics mods
@@ -378,7 +379,7 @@ def make_zip(folder: Path) -> Path:
         count += 1
         for p in sorted(folder.rglob("*")):
             rel = p.relative_to(folder)
-            if not p.is_file() or rel.parts[:2] in skip_dirs or rel.name in ("last_run.log",) or rel.suffix in (".partial", ".zip") \
+            if not p.is_file() or rel.parts[:2] in skip_dirs or (rel.name.startswith("last_run") and rel.suffix == ".log") or rel.suffix in (".partial", ".zip") \
                     or rel.parts[:1] in (("demos",), ("videos",)) \
                     or rel.as_posix().lower() in ("config.ini", "gamedata/config.ini", "pak.bat"):
                 continue
