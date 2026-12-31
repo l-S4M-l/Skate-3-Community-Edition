@@ -128,7 +128,7 @@ class MainWindow(QMainWindow):
         # only the Controllers page scales itself to fit (gui/ui_scale.py); every other page and the sidebar stay full size
         self.ui_scale = 1.0; self._ui_needs = {}; self.scaler = ui_scale.WindowScaler(self.ui.controllersPage, self._base_qss)
         self._fit_timer = QTimer(self); self._fit_timer.setSingleShot(True); self._fit_timer.setInterval(40); self._fit_timer.timeout.connect(self._fit_ui_scale)
-        self._connect(); self.clear_mod_details(); self.tray = TrayController(self, self.launch_game, services.paths.resources)
+        self._connect(); self.clear_mod_details(); self.tray = TrayController(self, self.launch_game, services.paths.resources); self.tray.set_on(self.tray_box.isChecked())
         self.watcher = QFileSystemWatcher([str(services.paths.data), str(services.paths.profiles), str(services.paths.mods)], self)
         self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self._folders_changed)
         # the window's own timer: none left once it closes. No lambda: told late, after the window is gone, it crashed the launcher
@@ -345,11 +345,18 @@ class MainWindow(QMainWindow):
         layout.addWidget(card); layout.addSpacing(2)
         layout.addWidget(section_title("Launcher"))
         self.report_button = QPushButton("Report a problem"); self.report_button.setMinimumWidth(170)
-        card = SettingsCard(); card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
+        self.tray_box = ToggleSwitch(bool(self.services.settings.get("ui.tray"))); self.tray_box.toggled.connect(self._set_tray)
+        card = SettingsCard()
+        card.add_row(setting_row("Keep running in the tray", "On: the launcher hides next to the clock when you play or close it. Off: it stays open while you play, and closing it quits.",
+                                 self.tray_box))
+        card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
         card.add_row(setting_row("Problem report", "A crash, low fps or a bug: makes a report you can read first. Nothing is sent by itself.", self.report_button))
         self._add_update_rows(card)
         layout.addWidget(card); layout.addStretch(1)
         tabs.addTab(scroll_area(launch, GutterScrollArea), "Launch"); tabs.setCurrentIndex(0)
+
+    def _set_tray(self, on: bool) -> None:
+        self.services.settings.set("ui.tray", on); self.tray.set_on(on)
 
     def _search_settings(self, text: str) -> None:
         tabs = self.ui.settingsTabs
