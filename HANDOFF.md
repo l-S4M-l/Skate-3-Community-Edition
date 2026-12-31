@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 955708 (2026-12-31, CE main 62d7f989; user: "put driiftys in the build playtest as fast as possible").
+  Replaces 825969, which is release V.0.5.5.
+- Everything merged after 825969: the entries between this one and PLAYTEST 825969. Notes since V.0.5.5: build-dist\discord-955708.md.
+- Not in it: `skate1-2-physics`, `linux-support`, `quick-pop-research`, `direct-read-inputs`, and GitHub main's 12 newest commits (df5a9f75, the undershirt under Skate 1 / 2 tops). Not pushed. A release needs its line in `other_version`.
+- Joins 0.3.9 servers only. build-dist\playtest refreshed in place, signed (build-dist\sce-release-955708.sig). Not zipped.
+- Checked: all 298 tests on exactly this code; the finished exe hidden: University (2,500 frames) and a 166 MB custom map pack with baked light (6 million triangles, 3,000 frames), both exit 0 and 0 validation messages. Not checked: by hand, online, AMD / Intel, frame rate.
+
 BIG CUSTOM MAPS: FAR BLOCKS DRAWN AS ONE RUN EACH (2026-12-31, branch `custom-map-lods` on CE main bae12203, worktree
   `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, session custom map LODs, started by the CE main session; user: "do build in a system for maps to have lods so if
   we do anything less risky but large map we can do it"; merged into CE main 2026-12-31; not pushed)
