@@ -9866,12 +9866,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // 63 / 65 / 78 false, the wipeout attributes ignored).
         namespace wpo=skate3::viewer::wipeout_owner;
         std::optional<wpo::Owner> wipeout;
+        std::string wipeout_limits; // the bail checks' limits as the game last set them (history_watch)
+        const auto wipeout_limits_now=[&]{std::string out;
+            const auto add=[&](const auto& part){out.append(reinterpret_cast<const char*>(&part),sizeof part);};
+            if(wipeout){add(wipeout->s.requests);add(wipeout->s.modes);add(wipeout->s.grind_post);}
+            return out;};
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         if(game_owner&&lab.skater()&&!host_wipeout){
             const auto& prof=lab.skater()->profile();
             wpo::BoneInputs bones;
             for(unsigned i=0;i<24;++i){bones.names[i]=prof.bones[i].name;bones.limit_words[i]={prof.bones[i].words[21],prof.bones[i].words[20]};}
-            wipeout.emplace(wpo::StockSettings::load(graph->collections(),bones));
+            wipeout.emplace(wpo::StockSettings::load(graph->collections(),bones));wipeout_limits=wipeout_limits_now();
             wipeout->board_ground.host_own_entity_contacts=host_board_own_contacts; // --host-board-own-contacts
             {char* e=nullptr;std::size_t n=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_OWN_CLOSING")==0&&e&&*e=='0'){wipeout->board_ground.test_skip_own_entity_closing=true;std::cout<<"WIPEOUT test: the rider's own records give no closing velocity (SKATE3_TEST_OWN_CLOSING=0)\n";}std::free(e);} // ==== nate pop ==== HOST test switch
             wpo::verify_normal_limits(*wipeout,*lab.skater());
@@ -16328,7 +16333,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // the ground deck-angle error a landing may have
             if(wipeout){for(std::size_t m=0;m<5;++m){auto& mode=wipeout->s.modes[m];mode.bad_landing_scale=st.bad_landing_scale[m];mode.check_bad_landing=st.check_bad_landing[m];
                     if(k(t.landing_tolerance)!=1.f){mode.bad_landing_scale*=t.landing_tolerance;if(t.landing_tolerance<1.f&&mode.bad_landing_scale>0.f)mode.check_bad_landing=true;}}
-                wipeout->s.requests.ground.max_deck_error=k(t.landing_tolerance)!=1.f?st.max_deck_error*t.landing_tolerance:st.max_deck_error;}
+                wipeout->s.requests.ground.max_deck_error=k(t.landing_tolerance)!=1.f?st.max_deck_error*t.landing_tolerance:st.max_deck_error;
+                wipeout_limits=wipeout_limits_now();}
         };
         const auto realistic_sync=[&]{
             skate3::RealisticTuning want;
@@ -17546,7 +17552,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // What a re-run from the load cannot repeat (not recorded yet): the first such tick marks every clip that reaches it unverifiable.
         const auto history_watch=[&]{
             // (0.4 s, after a teleport, is the longest the game ever sets this timer)
-            if(const bool same=viewer::code_watch().step()&&(!wipeout||wipeout->requests.cooldown<=.4f);history_code_same&&!same){
+            if(const bool same=viewer::code_watch().step()&&(!wipeout||wipeout->requests.cooldown<=.4f)&&wipeout_limits_now()==wipeout_limits;history_code_same&&!same){
                 history_code_same=false;history.set_owner(skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local(),true}));}
             if(dropper_live::city_touched){ // ==== city layer ==== the player built or cleared something before this tick: clips from here on show the map as it is now
                 history.taint(demo_tick-1,"what is built on the map was changed");history.change_world(demo_tick-1,demo_world_lines());}
