@@ -5,7 +5,7 @@ import logging
 import os
 import sys
 
-from PyQt5.QtCore import QLockFile, QThreadPool, Qt
+from PyQt5.QtCore import QLockFile, QThreadPool, QTimer, Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication
@@ -48,6 +48,12 @@ def update_and_play(argv: list[str]) -> int:
         return -1
 
 
+def crashed(argv: list[str]) -> str:
+    """`--crash-report FILE`: the game crashed and wrote FILE (tools/deck_viewer/crash_report.cpp); "" when absent."""
+    at = argv.index("--crash-report") + 1 if "--crash-report" in argv else len(argv)
+    return argv[at] if at < len(argv) else ""
+
+
 def main() -> int:
     updated_from = after_update(sys.argv[1:])
     play_after = update_and_play(sys.argv[1:])
@@ -61,7 +67,8 @@ def main() -> int:
         from backend.updater import Updater
         Updater.for_services(services).finish_after_update()
     controllers, input_configs = requested_page(sys.argv[1:])
-    message = (f"update-and-play|{play_after}" if play_after else "controllers|" + input_configs if controllers else "show").encode("utf-8")
+    crash = crashed(sys.argv[1:])
+    message = (f"crash-report|{crash}" if crash else f"update-and-play|{play_after}" if play_after else "controllers|" + input_configs if controllers else "show").encode("utf-8")
     if sys.platform == "win32":
         try:
             import ctypes
@@ -90,6 +97,9 @@ def main() -> int:
             try: lock_path.unlink(missing_ok=True)
             except OSError: return 1
             if not lock.tryLock(100): return 1
+    if crash:  # no launcher is open: only the crash window. The lock goes first, so the launcher can be opened beside it
+        from gui.crash_report_dialog import show_crash_report
+        lock.unlock(); show_crash_report(services, crash); logging.shutdown(); os._exit(0)
     from gui.main_window import MainWindow
     window = MainWindow(services)
     window.start_discord_status(); app.aboutToQuit.connect(window.stop_discord_status)  # "In the launcher" on Discord
@@ -100,6 +110,7 @@ def main() -> int:
         if connection:
             connection.waitForReadyRead(200); text = bytes(connection.readAll()).decode("utf-8", "replace")
             if text.startswith("controllers"): window.show_controllers(text.partition("|")[2] or None)
+            elif text.startswith("crash-report"): QTimer.singleShot(0, lambda: window.show_crash(text.partition("|")[2]))  # (it stays open: not in this slot)
             elif text.startswith("update-and-play"): window.update_and_play(int(text.partition("|")[2] or 0))  # (the game asked a running launcher)
             else: window.show_and_raise()
             connection.disconnectFromServer()

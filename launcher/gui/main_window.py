@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import ctypes
 import html
 import logging
+import time
 from ctypes import wintypes
+from pathlib import Path
 
 from packaging.version import Version
 from PyQt5.QtCore import QByteArray, QDir, QEasingCurve, QEvent, QFileSystemWatcher, QObject, QPropertyAnimation, QRunnable, QSize, QThreadPool, QTimer, Qt, QUrl, pyqtSignal
@@ -13,7 +13,7 @@ from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QImageReader, QPix
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView,
                              QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollBar, QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
-from backend import cosmetics, hotkeys
+from backend import cosmetics, crash_report, hotkeys
 from backend.cosmetics import COSMETICS_TYPE
 from backend.replay_fx import REPLAY_FX_TYPE, summary_of as replay_fx_summary
 from backend.tas import TAS_TYPE
@@ -37,6 +37,7 @@ from .cfss_importer_page import CfssImporterPage
 from .saved_skaters_page import SavedSkatersPage
 from .reel_page import ReelPage
 from .custom_maps_page import CustomMapsPage
+from .crash_report_dialog import show_crash_report, show_problem_report
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .icons import INK, icon
@@ -100,6 +101,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.services = services; self.selected_mod = ""; self.force_exit = False; self.details_animation = None
         self.pool = QThreadPool.globalInstance(); self.last_verification = None
+        self._launched_at, self._crashes_shown, self._crash_made = 0.0, set(), None  # ==== crash report ====
         self.discord = None  # ==== discord ==== the launcher's Discord status (start_discord_status: main.py, never the tests)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -287,6 +289,7 @@ class MainWindow(QMainWindow):
         self.exe_edit.editingFinished.connect(self.save_launch_settings); self.args_edit.editingFinished.connect(self.save_launch_settings)
         self.ui.profileCombo.currentIndexChanged.connect(self.select_profile); self.ui.importModButton.clicked.connect(self.import_mod)
         self.ui.gridButton.clicked.connect(lambda: self.set_mod_view("grid")); self.ui.listButton.clicked.connect(lambda: self.set_mod_view("list"))
+        self.report_button.clicked.connect(self.report_problem)
         self.open_logs_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.services.paths.logs))))
         self.ui.modSearch.textChanged.connect(self.refresh_mods); self.ui.modList.currentItemChanged.connect(self.show_mod)
         self.ui.modList.itemChanged.connect(self.mod_checkbox_changed)
@@ -340,7 +343,9 @@ class MainWindow(QMainWindow):
         card.add_row(setting_row("Launch options", "Extra command-line options for the game. Most players leave this empty.", self.args_edit, below=True))
         layout.addWidget(card); layout.addSpacing(2)
         layout.addWidget(section_title("Launcher"))
+        self.report_button = QPushButton("Report a problem"); self.report_button.setMinimumWidth(170)
         card = SettingsCard(); card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
+        card.add_row(setting_row("Problem report", "A crash, low fps or a bug: makes a report you can read first. Nothing is sent by itself.", self.report_button))
         self._add_update_rows(card)
         layout.addWidget(card); layout.addStretch(1)
         tabs.addTab(scroll_area(launch, GutterScrollArea), "Launch"); tabs.setCurrentIndex(0)
@@ -975,6 +980,7 @@ class MainWindow(QMainWindow):
     def _launch(self, invite: str = "") -> None:
         if self._install_queue:  # (the game would get the version it had, or half of the new one)
             QMessageBox.information(self, "Still importing", "A mod is still being imported. Press Play when it is done."); return
+        self._launched_at, self._crash_made = time.time(), None
         arguments = f"{self.services.settings.get('game.launch_arguments') or ''} --discord-join {invite}" if invite else None
         self.ui.playButton.setEnabled(False); self.ui.verificationLabel.setText("Verifying and launching…")
         def done(process: object) -> None:
@@ -987,7 +993,36 @@ class MainWindow(QMainWindow):
     def _on_game_exit(self, code: int) -> None:
         self.show_and_raise(); self.ui.verificationLabel.setText(f"Game exited with code {code}"); self.refresh()
         if self.discord: self.discord.set_game_running(False)  # "In the launcher" again
-        QTimer.singleShot(500, self._offer_pending_update)
+        if crash_report.is_crash(code): self._game_crashed(code)
+        else: QTimer.singleShot(500, self._offer_pending_update)
+
+    # ---- ==== crash report ==== (backend/crash_report.py)
+    def _game_crashed(self, code: int) -> None:
+        """The game's own report. When Windows ended it before it could write any its watcher does, within a moment; else one from the exit code."""
+        executable, since = Path(self.services.settings.get("game.executable")), self._launched_at
+        folder = crash_report.folder_of(executable)
+        if folder is None: QTimer.singleShot(500, self._offer_pending_update); return  # (not the Community Edition's game: it has no reports)
+        def tell() -> None:
+            try: self._crash_made = crash_report.of_run(executable, code, since); shown = self.show_crash(self._crash_made)
+            except OSError as exc: log.warning("No crash report: %s", exc); shown = False
+            if not shown: QMessageBox.critical(self, "Skate 3 crashed", crash_report.in_words(code))
+            QTimer.singleShot(500, self._offer_pending_update)
+        try: written = folder and crash_report.latest(folder, since)
+        except OSError: written = None
+        if written: return tell()
+        wait = QTimer(self, singleShot=True, interval=2000); wait.timeout.connect(tell); wait.start()
+
+    def show_crash(self, path: Path | str) -> bool:
+        """The crash window, once for a crash: the launcher sees the game end, and the game or its watcher asks for the window itself."""
+        if str(path).casefold() in self._crashes_shown or crash_report.drop_second(Path(path), self._crash_made): return True
+        self._crashes_shown.add(str(path).casefold()); self.show_and_raise()
+        if shown := show_crash_report(self.services, path, self): return shown
+        self._crashes_shown.discard(str(path).casefold()); return False  # (it may be asked for again)
+
+    def report_problem(self) -> None:
+        try: show_problem_report(self.services, self)
+        except OSError as exc:
+            log.warning("No problem report: %s", exc); QMessageBox.information(self, "Report a problem", "No report could be made: the game's folder was not found, or cannot be written to.")
 
     def _offer_pending_update(self) -> None:
         result, self._pending_update = self._pending_update, None
