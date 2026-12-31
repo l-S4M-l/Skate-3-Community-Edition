@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+LAUNCHER SETTINGS PAGE: THE GAME'S FIRST CHANGE TO AN OLDER config.ini SHOWS (2026-12-30, branch `launcher-old-value` on CE main c441bbfa; worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix it"; merged into CE main, "Merge it"; not pushed)
+- The first time the page opens a file that lacks keys it adds them. That save came before the watch, so nobody told it, and `_own_write` stayed set and swallowed the game's next
+  change. It is set only when the file is watched already.
+- Checked: the test (told_after) fails on the old code; an old file arriving while the page is open, written in place and swapped in; all launcher tests.
+
 MENUS: SCROLL BARS BY MOUSE, SMOOTH SCROLL, LT / RT TABS; CLASSIC LOOK STAYS (2026-12-30, branch `mouse-scroll` from CE main a4f4794f, worktree
   .CLAUDE WORKSPACES\skate3-ce-old-city-doors; user: "you cant click a scrollbar to move also make it when using keyboard stuff do
   smooth scroll, but still do snappy with controller"; a player: "menus where it tells you to use your trigger to tab over wont work")
@@ -50,7 +56,7 @@ THE LAUNCHER NO LONGER CRASHES WHEN A WATCHED FILE CHANGES AS ITS PANEL OR WINDO
   moved to `MainWindow._folders_changed`. New watchers: connect to the timer's `start`, never to a lambda.
 - Checked: old code crashes on the first panel and the first window, every time; fixed: about 150 panels and 287 windows a run without one. Two new tests (told_after) crash the
   old code and pass now.
-- FOUND, not fixed: the first time a panel opens a config.ini that lacks keys, it adds them and then misses the game's next change to the file, once (`_own_write` stays set: the
+- FOUND, fixed after it (entry above): the first time a panel opens a config.ini that lacks keys, it adds them and then misses the game's next change to the file, once (`_own_write` stays set: the
   watch starts after that save). The panel shows the old value until the change after that.
 
 THE LAUNCHER CAN BE RESIZED FROM ANY EDGE OR CORNER (2026-12-30, branch `launcher-resize` on CE main bc3e7854, worktree
