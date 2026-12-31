@@ -46,6 +46,19 @@ int main() {
         header.set("stance", "goofy"); // a key set twice keeps its place and the last value
         header.profile = "select\tArm\te58daa03f74c4aa1\t000053f903e38817\nscalar\ttruck\t0.7\nmale\t1\n";
 
+        { // ==== older demos ==== the version a verdict names
+            const auto version = [](std::string build, bool scoring, std::string_view mine) {
+                demo::Header h;
+                h.build = std::move(build);
+                if (scoring) h.set("scoring", "2");
+                return demo::other_version(h, mine);
+            };
+            check(version("372339", false, "111111") == "an older version, V.0.3.4 (build 372339)", "an older release is named");
+            check(version("276649", false, "111111") == "an older version (build 276649)", "an older playtest build has its number");
+            check(version("222222", true, "111111") == "another version (build 222222)", "a build that may be newer is not called older");
+            check(version("111111", true, "111111").empty() && version("dev", true, "dev").empty(), "this build's own demo names none");
+        }
+
         // a demo can come from anybody: its map is a name in the maps folder
         for (const auto& [name, single] : {std::pair<std::string, bool>{"University.skate", true}, {"Zen Plaza.s3map", true}, {"..map", true}, {"\\\\server\\share\\x.s3map", false},
                                            {"//server/x.blend", false}, {"..\\x.s3map", false}, {"C:x.s3map", false}, {"..", false}, {".. .", false}, {"", false}})

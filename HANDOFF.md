@@ -34,12 +34,21 @@ MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main e6f3400
   video rendered with several exposures (that has a real one).
 - Only the camera's motion is known: a car driving past is not smeared by its own speed.
 - The debug camera (F2) now tells its previous camera's real age, so Skate 1's own blur is right there too.
-- Checked: full build (0 warnings), 296 of 296 tests, the launcher's settings tests (14). Hidden rides on University at the map's own spawn with the user's skater and settings
+- Checked: full build (0 warnings), 296 of 296 tests (after main went in: 295, audio_out_tests ran dry once under load, then passed 10 of 10 alone), the launcher's settings tests (14). Hidden rides on University at the map's own spawn with the user's skater and settings
   (storm at night), the same seven ticks off, on (`--validation`: 0 messages) and with the build before: on smears ground, buildings and rails along the camera's way, the skater
   and the board stay sharp with no halo; off against the build before differs no more than two off runs of one build do (the wheels' spray and the rain are random).
   The row pictured in Video Settings > Graphics, switched on and off there: at once, both saved.
 - Seen: thin rain streaks nearly vanish in a fast turn with it on (they smear with what is behind them).
 - NOT checked: the fps cost (other builds were running), AMD / Intel cards, by hand in real play, Skate 1 / Skate 2 maps and HDR with it on.
+
+VALIDATE NAMES THE OLDER VERSION A DEMO WAS MADE ON (2026-12-31, branch `demo-older-version` on CE main 1eaa33fe, worktree `.CLAUDE WORKSPACES\skate3-ce-demo-version`, a side
+  session of the CE main session; user: "check why this doesnt verify as its a valid run", then "make it so if its on a older build say was on older build version x"; merged into CE main 2026-12-31, "Merge it"; NOT pushed).
+- Why an honest demo failed: skated on V.0.3.4 (build 372339), checked on 825969. V.0.3.4's own exe verifies all 61,080 ticks; the physics were corrected since. research/DEMO_FILES.md
+  "Validate names an older version".
+- Now: "Not verified: it was recorded on an older version, V.0.3.4 (build 372339), and plays differently on this one from tick ...". Words only: still not verified, still exit code 2.
+- **A new GitHub release needs its line in `other_version` (replay/demo/include/skate3/replay/demo_file.hpp)**; until then its demos say "another version (build N)".
+- Checked: playtest preset built; the six demo tests (four new checks in demo_file_tests); hidden game: the V.0.3.4 demo gets the new words and exit code 2, a V.0.5.4 PB demo still verifies.
+- NOT checked: the full ctest run; the words for a sealed file (this build had no release key, so the run said "its file says it was recorded on ..."); the popup, exit box and end notice on screen.
 
 CLASSIC LOOK IN HUD OPTIONS, HUD STYLE GONE (2026-12-31, branch `hud-options-classic-look` from CE main 17fab227, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "classic look and hud options can be merged forsure, also the ui and camera got stuck on from og
