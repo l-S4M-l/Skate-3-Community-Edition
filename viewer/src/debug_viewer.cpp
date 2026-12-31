@@ -2291,7 +2291,7 @@ struct DebugViewer::Impl {
             try {
                 std::vector<render::RetailIsland> islands;
                 islands.reserve(lods.size());
-                std::size_t levels[3]{};
+                std::size_t levels[4]{}, blocks = 0;
                 for (const auto& l : lods) {
                     render::RetailIsland island;
                     island.first_triangle = l.first_triangle;
@@ -2301,14 +2301,17 @@ struct DebugViewer::Impl {
                     island.maximum = {l.maximum[0], l.maximum[1], l.maximum[2]};
                     island.lod_near = l.from_distance;
                     island.lod_far = l.to_distance;
+                    island.lod_block = l.block;
+                    island.lod_merged = l.merged;
                     islands.push_back(island);
-                    levels[std::min<std::uint32_t>(l.level, 2)] += l.triangle_count;
+                    levels[std::min<std::uint32_t>(l.level, 3)] += l.triangle_count;
+                    if (l.merged) blocks = l.block;
                 }
                 const auto used = attach_island_clusters(data, islands);
                 data.host_islands = true;
                 std::cout << "CUSTOM_MAP levels of detail: " << used << " of " << islands.size() << " runs, " << data.opaque_clusters.size() + data.blend_clusters.size()
                           << " clusters; triangles " << levels[0] << " full, " << levels[1] << " / " << levels[2] << " simplified (cells "
-                          << options.custom_map->file.lod_cell_size << " m)\n";
+                          << options.custom_map->file.lod_cell_size << " m), " << levels[3] << " more in " << blocks << " far blocks\n";
             } catch (const std::exception& e) {
                 data.opaque_clusters.clear();
                 data.blend_clusters.clear();

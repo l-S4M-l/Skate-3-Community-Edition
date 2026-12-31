@@ -974,6 +974,8 @@ std::uint32_t attach_island_clusters(VisualMapData& data, std::span<const Retail
         c.has_area = island.area_tested;
         c.group = island.model;
         if (island.lod_far > 0.f) { // HOST: a level of detail of a custom map's cell
+            c.lod_block = island.lod_block;
+            c.lod_merged = island.lod_merged;
             c.lod_near2 = island.lod_near * island.lod_near;
             c.lod_far2 = std::isinf(island.lod_far) ? INFINITY : island.lod_far * island.lod_far;
             if (island.lod_near > 0.f && !blend) {

@@ -182,6 +182,7 @@ has the game pack the map into one file, `<map name>.s3map`, a *map pack*. The a
 - **Quick to draw.** The packer builds levels of detail: the map is cut into 32 m cells and each cell's pieces are
   simplified twice (to about a fifth and a tenth of their triangles), drawn from 48 m and from 128 m away. Every edge
   where pieces meet is kept as it is, so no gaps open between near and far cells. Up close you see the map as you made it.
+  From 128 m on, a whole 128 m block is drawn at once instead of cell by cell, so a big map (a town, a valley) stays quick.
 - **One way and sealed.** A pack has no `.blend` in it and nothing opens one back up: keep your `.blend`, it is the only
   way to change the map. The pack is sealed by the game: a pack that was changed after it was packed (or written by
   anything but the game) is refused with a message, not played.

@@ -22,6 +22,27 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+BIG CUSTOM MAPS: FAR BLOCKS DRAWN AS ONE RUN EACH (2026-12-31, branch `custom-map-lods` on CE main bae12203, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, session custom map LODs, started by the CE main session; user: "do build in a system for maps to have lods so if
+  we do anything less risky but large map we can do it"; merged into CE main 2026-12-31; not pushed)
+- Map packs already had three levels of detail per 32 m cell; on a big map the processor still paid for every far cell. Now 128 m blocks that are 128
+  m away or more are drawn as one run per kind of material: the same triangles, the same picture. Built when a pack is loaded: no new pack format, old
+  packs have it too. How, numbers and the price on the graphics card: research/CUSTOM_MAPS.md "The far level". `SKATE3_FAR_BLOCKS=0` = without it.
+- Checked: pictures with and without it are the same in nine views (a made-up town, copies of Grind and snow sesh; only the "Compiling shaders" bar
+  differs). On maps of ordinary size it makes no difference: Grind from up high (a copy, 1,687 cells) 377 frames per second with it and 370 without,
+  snow sesh from above (a copy, 267 cells) 935 and 943 (medians of four runs each, in balanced order; other builds were running beside it. Earlier
+  runs that always started with it on showed it a little slower: that was the order).
+- Full tests on this code (228b9f98): 291 pass, 3 skip (they need discs), `other_settings` failed twice, then passed 16 of 16: Windows now and then
+  refuses the rename in tools/deck_viewer/playtest_config.hpp (one try, no retry), so a setting is not saved. Not from this branch, not fixed.
+- 2026-12-31, later: `custom-map-baked-light` (7c7893f8, `s3_baked_light`: a material brings its whole light in its Lightmap image) is merged into this branch,
+  because a big map needs both: the live sun shadow ends 29 m from the camera. CE main is merged in as well (the one clash was two pairs of new members
+  side by side in vk_renderer.cpp). Main's ray tracing leaves out every simplified level, so also the far blocks. Full tests on that merge (ed007165, main a3c78356):
+  294 pass, 3 skip (they need discs), world_query_candidate left out (Malwarebytes stops it on this PC).
+- Checked on a real town of 1.4 million triangles (own use, not in the repo): from high above 341 -> 412 frames per second, on its square 758 -> 738; its baked
+  light in twelve places against the live light; rides from nine starts and six grinds (with the far blocks, before the light was baked).
+- NOT checked: a weak graphics card; ray tracing on a map with far blocks (only read in the code). The whole map is still loaded at once: this helps the
+  frame rate, not memory or loading. A `.blend` opened without packing has no levels of detail.
+
 A SKATER WITH A MISSING ITEM KEEPS ARMS AND LEGS (2026-12-31, branch `demo-skater-legs` on CE main 06fe525a, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
   "CE New Mods"; user: "fix the missing legs bug")
 - A demo's skater wearing an item this PC lacks (a pack that is off or gone, a game that is not set up) stood without lower legs in shorts, in the editor, a re-run and a video.

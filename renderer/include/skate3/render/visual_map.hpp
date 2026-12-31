@@ -266,6 +266,8 @@ struct RetailIsland {
     // HOST (custom maps' levels of detail, map packs' LODS): drawn while the eye is lod_near .. lod_far metres from its group's box
     // (the cell's). lod_far 0: always (a retail island).
     float lod_near = 0.f, lod_far = 0.f;
+    std::uint32_t lod_block = 0; // (DrawCluster::lod_block, lod_merged)
+    bool lod_merged = false;
 };
 // A map's TU3 cull data in the converted package's terms: its islands as runs of the map's source triangles, its anti-frustum quads.
 struct MapCullData {
