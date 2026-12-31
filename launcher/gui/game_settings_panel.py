@@ -60,7 +60,14 @@ GAME_KEYS_ADDED = [("verbose_log", "off", ("Verbose logging (on / off): on = mor
                     ("verbose_log", "fullscreen", "vsync", "max_fps")),
                    ("hotkeys", "", ("Hotkeys: the keyboard keys and controller buttons you changed, as action:key with a space between two (chat:Y",
                                     "pad_restart:RB+X). Empty = the game's own. The launcher sets them in Settings > Game > Hotkeys."),
-                    ("spectate_notice", "verbose_log", "fullscreen", "vsync", "max_fps"))]
+                    ("spectate_notice", "verbose_log", "fullscreen", "vsync", "max_fps")),
+                   # ==== item limits ==== (user 2026-12-30: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher")
+                   ("online_custom_item_mb", "30", ("Largest custom item (1 to 30): in MB, the most your game loads of another player's custom item or full character online.",
+                                                    "You see the game's own item (or the default skater) in place of a bigger one. Your own items are not limited by this."),
+                    ("online_replay_editor", "spectate_notice", "online_speed", "max_fps")),
+                   ("online_custom_mesh_triangles", "200000", ("Most triangles in a custom item (1000 to 200000): the same for the mesh of another player's custom item or full",
+                                                               "character. Lower it if other players' skaters slow your game down."),
+                    ("online_custom_item_mb",))]
 NUMBER_WIDTH, CHOICE_WIDTH, TEXT_WIDTH, PICK_WIDTH = 120, 180, 296, 78  # one width a kind: the controls make one column
 # ==== categories ==== what the player looks for, not where the file has it: name -> config.ini keys, in the order shown. A key that is
 # in none of them (a newer game's) is in OTHER, or in the category its section belongs to.
@@ -70,7 +77,8 @@ CATEGORIES = (
     ("Performance", ("max_fps", "vsync", "background_fps", "gpu_limit", "performance_mode", "fps_counter", "shader_notice", "vulkan")),
     ("Skating", ("online_speed", "online_physics", "clean_landings", "score_multiplier", "v10_bounce_pop", "no_board_magnetism", "instant_marker_teleport", "world_dmos",
                  "no_invisible_walls", "skate_out_of_bounds", "skate_barrier_break")),
-    ("Online", ("online_name", "online_server", "online_challenge", "online_free_roam", "online_replay_editor", "spectate_notice", "discord_status")),
+    ("Online", ("online_name", "online_server", "online_challenge", "online_free_roam", "online_replay_editor", "online_custom_item_mb", "online_custom_mesh_triangles",
+                "spectate_notice", "discord_status")),
     ("Controllers", ("button_prompts", "controller_profile", "ps3_files", "pad_trace")),
     ("Hotkeys", ("hotkeys",)),
     ("Maps and games", ("skate2_data", "skate1_data", "skate_it_data", "cosmetics_sources", "blender", "skaterxl_maps")),
@@ -83,7 +91,7 @@ CHOICE_NAMES = {"vulkan_1_3": "Vulkan 1.3", "vulkan_1_2": "Vulkan 1.2", "auto": 
 # would write "on"): all the game takes for them (tools/deck_viewer/playtest_config.hpp).
 FIXED_CHOICES = {"msaa": ["off", "2", "4", "8"], "clean_landings": ["retail", "strict"], "replay_editor": ["normal", "advanced"]}
 SUFFIXES = {"max_fps": " fps", "background_fps": " fps", "gpu_limit": " %", "resolution_scale": " %", "fov_percent": " %", "hdr_hud": " %",
-            "hdr_white": " nits", "hdr_peak": " nits"}
+            "hdr_white": " nits", "hdr_peak": " nits", "online_custom_item_mb": " MB"}
 # A key whose own comment starts after the one of a setting the game no longer has (config.ini kept the words, not the key): where it starts.
 OWN_WORDS = {"fov_percent": "Field of view"}
 
@@ -502,7 +510,7 @@ class GameSettingsPanel(QWidget):
                 w = QSpinBox()
                 lo, hi = int(lo), int(hi)
                 if s.maximum is None and s.key.endswith("_fps"): hi = max(1000, int(float(s.value)))
-                w.setSingleStep({"hdr_peak": 50, "hdr_white": 10}.get(s.key, 1))
+                w.setSingleStep({"hdr_peak": 50, "hdr_white": 10, "online_custom_mesh_triangles": 10000}.get(s.key, 1))
             w.setSuffix(SUFFIXES.get(s.key, ""))
             w.setRange(lo, hi)
             w.setValue(float(s.value) if s.decimals else int(float(s.value)))

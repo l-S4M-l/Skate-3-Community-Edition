@@ -1473,6 +1473,12 @@ void custom_items() {
         try { (void)items::encode_item(item); } catch (const std::invalid_argument&) { ok = true; }
         check(ok, std::string("a custom item is refused: ") + what);
     };
+    const auto small_refused = [](const Item& item, const char* what) { // past what an older server takes only
+        bool ok = false;
+        try { (void)items::encode_item(item, items::SMALL_LIMITS); } catch (const std::invalid_argument&) { ok = true; }
+        check(ok, std::string("a custom item is refused for an older server: ") + what);
+        check(items::decode_item(items::encode_item(item)) == item, std::string("and goes to a new one: ") + what);
+    };
     { auto i = test_item(false); i.flags = 64; refused(i, "unknown flag"); }
     { auto i = test_item(false); i.pack = ""; refused(i, "empty pack id"); }
     { auto i = test_item(false); i.pack = "../x"; refused(i, "pack id with a slash"); }
@@ -1502,7 +1508,25 @@ void custom_items() {
         m.positions = {{-1.f, -1.f, -1.f}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.001f}, {0.f, 0.f, 0.f}};
         m.indices.clear();
         for (int k = 0; k < 400; ++k) m.indices.insert(m.indices.end(), {0, 1, 2});
-        refused(i, "triangles through too many cubes");
+        small_refused(i, "triangles through too many cubes");
+        for (int k = 0; k < 600; ++k) m.indices.insert(m.indices.end(), {0, 1, 2});
+        refused(i, "triangles through too many cubes for any server");
+    }
+    { // 200,000 triangles go, and as many points as they need; one more of either does not
+        auto i = test_item(true);
+        auto& m = i.meshes[0];
+        const auto points = [&](std::size_t n) {
+            m.positions.resize(n, {0.f, 1.f, 0.f}); m.normals.resize(n, {0.f, 0.f, 1.f}); m.uvs.resize(n); m.joint_index.resize(n); m.weights.resize(n);
+        };
+        m.indices.assign(600'000, 0);
+        small_refused(i, "200,000 triangles");
+        m.indices.resize(600'003);
+        refused(i, "200,001 triangles");
+        m.indices.resize(3);
+        points(300'000);
+        small_refused(i, "300,000 points");
+        points(300'001);
+        refused(i, "300,001 points");
     }
     { auto i = test_item(true); i.meshes[0].normals[0][2] = 3.f; refused(i, "normal past 2"); }
     { auto i = test_item(true); i.meshes[0].uvs[0][0] = 100.f; refused(i, "uv past 64"); }
@@ -1560,7 +1584,7 @@ void custom_items() {
         for (auto& r : big) r.size = items::MAX_ITEM;
         big.push_back(big[0]); big.back().key = 99;
         big.push_back(big[0]); big.back().key = 98;
-        check(throws_invalid([&] { (void)items::manifest_message(big); }), "a manifest past 32 MiB summed is refused");
+        check(throws_invalid([&] { (void)items::manifest_message(big); }), "a manifest past 64 MiB summed is refused");
         auto zero = refs;
         zero[0].size = 0;
         check(throws_invalid([&] { (void)items::manifest_message(zero); }), "an item of no bytes is refused");
@@ -1580,7 +1604,7 @@ void custom_items() {
         chunk.data.clear();
         check(throws_decode([&] { (void)items::decode_server_item_message(items::encode_server_item_message(chunk)); }), "an empty chunk is refused");
         chunk.total = items::MAX_ITEM + 1; chunk.offset = 0; chunk.data.assign(4, 1);
-        check(throws_decode([&] { (void)items::decode_server_item_message(items::encode_server_item_message(chunk)); }), "a chunk of an item past 8 MiB is refused");
+        check(throws_decode([&] { (void)items::decode_server_item_message(items::encode_server_item_message(chunk)); }), "a chunk of an item past 30 MiB is refused");
         check(throws_invalid([&] { (void)items::chunk_message(refs[0].hash, 0, Bytes(items::CHUNK + 1, 0)); }), "a chunk past 16 KiB is not written");
         Bytes upload = items::encode_server_item_message({items::ServerItemMessage::Kind::Upload, 0, {}, refs[1].hash});
         check(items::decode_server_item_message(upload).hash == refs[1].hash, "item upload round trip");
@@ -1615,7 +1639,9 @@ void custom_items() {
         wrong[0] = 'X';
         check(!items::read_grant(wrong), "a grant with another magic is no grant");
         const auto high = items::read_grant(items::grant_bytes({0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu}));
-        check(high && high->features == (items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT) && high->max_item == items::MAX_ITEM && high->chunk == items::CHUNK, "a grant is held to this build's limits");
+        check(high && high->features == (items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT | items::FEATURE_BIG_ITEMS) && high->max_item == items::MAX_ITEM && high->chunk == items::CHUNK, "a grant is held to this build's limits");
+        check(high->limits() == items::Limits{}, "a server that grants big items takes this build's limits");
+        check(items::Grant{items::FEATURE_ITEMS, items::MAX_ITEM, items::MAX_MANIFEST_BYTES}.limits() == items::SMALL_LIMITS, "any other takes the old ones");
         check(items::connect_extension(items::FEATURE_ITEMS).size() == items::EXTENSION_BYTES, "the connect extension's size");
     }
 }
@@ -1672,7 +1698,7 @@ void custom_items_client() {
         TimePoint now = Clock::now();
         Bytes connect;
         auto run = start(true, std::nullopt, now, connect);
-        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
+        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT | items::FEATURE_BIG_ITEMS);
         check(connect.size() == 4 + 8 + KEY_BYTES + PROOF_BYTES + ask.size() && std::equal(ask.begin(), ask.end(), connect.end() - std::ptrdiff_t(ask.size())),
               "a client asking for items adds the extension after the proof");
         check(run.core.connected() && !run.core.grant(), "an accept without a grant leaves items off");
