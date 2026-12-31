@@ -3222,7 +3222,7 @@ private:
             break;
         case Kind::LobbyCode: // 0.3.7: the game's six-digit code, told to its host (shown under Host Actions alone: a line on screen would give a private game away on a stream)
             lobby_code_ = m.lobby_code;
-            std::cout << "ONLINE this game's lobby code: " << m.lobby_code << '\n';
+            std::cout << "ONLINE this game has its lobby code\n"; // (never the code: players post their logs)
             break;
         case Kind::Tournament: { // ==== tournament ==== the whole of it, at each change
             const auto before = std::exchange(tournament_, m.tournament);
@@ -3255,7 +3255,7 @@ private:
             break;
         case Kind::Chat: // into the event log (take_events), as the Rust port's: a line the game's prompt cannot make is not shown
             if (net::valid_chat(m.text)) {
-                std::cout << "ONLINE chat [" << name_of(m.user_id) << "]: " << m.text << '\n';
+                std::cout << "ONLINE chat line heard (" << m.text.size() << " letters)\n"; // (never the words: players post their logs)
                 events_.push_back({"", name_of(m.user_id), m.text, true, slot_of(m.user_id)});
             }
             break;

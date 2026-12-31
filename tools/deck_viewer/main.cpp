@@ -56,6 +56,7 @@
 #include "other_settings.hpp" // ==== Game Settings > Mods > Other ==== the rows' widgets and value lists
 #include "skate3/assets/hotkeys.hpp" // ==== hotkeys ==== the keys of play the player can change (config.ini hotkeys)
 #include "playtest_config.hpp" // ==== playtest ==== config.ini (max_fps, online_speed, [dev] online_speed_percent / debug_camera)
+#include "crash_report.hpp" // ==== crash report ====
 #include "playtest_layout.hpp" // ==== iso playtest ==== skate 3.exe + gamedata (the ISO, the DLC packages), the packed files
 static bool open_controller_settings(const std::filesystem::path& input_configs,bool dry_run=false); // ==== iso playtest ==== F8 / -controller (end of file)
 #include "skate3/replay/video_writer.hpp" // ==== demo render ==== a demo played back into a video file (replay/demo)
@@ -4597,7 +4598,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(!id){ // ==== plugins ==== a plugin mod's id (its pack decides whether it exists): taken as written, lower case
                     std::string name=v.substr(0,eq);for(char& c:name)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                     if(name.size()>=2&&std::all_of(name.begin(),name.end(),[](char c){return std::isalnum(static_cast<unsigned char>(c))||c=='-'||c=='_'||c=='.';}))id=name;}
-                if(!id||!on)throw std::invalid_argument("--mod expects <mod>=on|off (christmas, classic-look, clean-replays, custom-challenges, custom-font, custom-logos, graphics-overhaul, hud-colours, hud-style, media-controls, movable-hud, party-play-plus, pb-leaderboard, realistic-mod, weather): "+v);
+                if(!id||!on)throw std::invalid_argument("--mod expects <mod>=on|off (christmas, classic-look, clean-replays, custom-challenges, custom-font, custom-logos, graphics-overhaul, hud-colours, media-controls, movable-hud, party-play-plus, pb-leaderboard, realistic-mod, weather): "+v);
                 mod_launcher[*id]=*on;continue;}
             if(arg=="--performance-mode"&&i+1<argc){ // ==== performance mode ==== on / off (overrides config.ini performance_mode)
                 const auto on=playtest_config::parse_bool(argv[++i]);if(!on)throw std::invalid_argument(std::string("--performance-mode expects on or off: ")+argv[i]);
@@ -4748,7 +4749,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.score_multiplier)score_multiplier=*config.score_multiplier;
                 exposure_config=argv[i]; // ==== exposure ==== the file Up / Down write back to (and Game Settings > Mods its [mods] keys)
                 for(const auto& [key,on]:config.mods)if(const auto id=skate3::modding::mod_id(key))mod_launcher[*id]=on; // ==== mods ==== [mods]
-                playtest_config::remove_retired_keys(argv[i]); // ==== mods list ==== Regular Board Catch / Skater Trail are gone: their switches too (and the living world's keys)
+                { // ==== Classic Look ==== a HUD picked in HUD Style (a mod of its own until 2026-12-31) stays: its HUD row, once
+                    const auto classic=mod_launcher.find("classic-look");
+                    if(skate3::modding::take_hud_style("local",config.hud_style.value_or(true)&&!(classic!=mod_launcher.end()&&classic->second))){
+                        mod_launcher["classic-look"]=true;std::cout<<"MODS HUD Style's pick is Classic Look's HUD row now\n";
+                        try{playtest_config::save_mod(argv[i],"classic_look",true);}catch(const std::exception& e){std::cout<<"CONFIG classic_look not saved: "<<e.what()<<'\n';}}}
+                playtest_config::remove_retired_keys(argv[i]); // ==== mods list ==== Regular Board Catch / Skater Trail / HUD Style are gone: their switches too (and the living world's keys)
                 if(config.blender&&!config.blender->empty())blender_path=*config.blender; // ==== custom maps ====
                 if(config.skaterxl_maps)skate3::viewer::set_skaterxl_linked_folders(*config.skaterxl_maps); // ==== Skater XL maps ==== linked folders
                 if(config.exposure_ev)exposure_ev=*config.exposure_ev;
@@ -7345,6 +7351,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // only while its pack is installed, its rows handed to its code
         static viewer::map_bend_play::State map_bend_play; // ==== map bend ==== (kept over map loads)
         const auto& plugin_mods=viewer::plugins::load(viewer::plugins::roots(plugin_dirs,playtest_layout::executable_path().parent_path()),"local");
+        crash_report::keep_filter(); // ==== crash report ==== (a plugin or an overlay can have put its own there)
         std::string plugin_animation;viewer::plugins::skater()={}; // (this scene's skater: plugin_host.hpp)
         for(const auto& p:plugin_mods){
             skate3::modding::PackMod pack;
@@ -19657,18 +19664,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     |(test_pad_frames>0?test_pad_buttons:0);};
             {static auto log_flushed=now; // the log on disk every second (a game that crashes, or is closed on a hang, keeps it)
              if(now-log_flushed>=std::chrono::seconds(1)){log_flushed=now;std::cout.flush();}}
-            if(skate3::render::verbose_log()){ // ==== verbose log ====
-                // every 10 s a VERBOSE line: the time of day, the frame rate, the game's ticks, the memory left
-                static auto verbose_since=now;static std::uint64_t verbose_frames=0;
-                ++verbose_frames;
-                if(const double s=std::chrono::duration<double>(now-verbose_since).count();s>=10.){
+            { // ==== crash reports ==== every 10 s, in every log (a report of low fps held no fps): the time of day, the frame rate, the slowest
+              // frame, the game's ticks, the memory left
+                static auto speed_since=now;static std::uint64_t speed_frames=0;static double speed_slowest=0;
+                ++speed_frames;speed_slowest=std::max(speed_slowest,static_cast<double>(raw_frame_seconds));
+                if(const double s=std::chrono::duration<double>(now-speed_since).count();s>=10.){
                     MEMORYSTATUSEX memory{};memory.dwLength=sizeof(memory);GlobalMemoryStatusEx(&memory);
                     SYSTEMTIME t{};GetLocalTime(&t);
                     char line[200];
-                    std::snprintf(line,sizeof line,"VERBOSE %02u:%02u:%02u frame=%llu fps=%.1f tick=%llu free_ram_mb=%llu commit_free_mb=%llu\n",t.wHour,t.wMinute,t.wSecond,
-                                  static_cast<unsigned long long>(viewer.presented_frames()),static_cast<double>(verbose_frames)/s,static_cast<unsigned long long>(lab.ticks()),
+                    std::snprintf(line,sizeof line,"SPEED %02u:%02u:%02u fps=%.1f slowest_ms=%.1f frame=%llu tick=%llu free_ram_mb=%llu commit_free_mb=%llu\n",t.wHour,t.wMinute,t.wSecond,
+                                  static_cast<double>(speed_frames)/s,speed_slowest*1000.,static_cast<unsigned long long>(viewer.presented_frames()),static_cast<unsigned long long>(lab.ticks()),
                                   static_cast<unsigned long long>(memory.ullAvailPhys>>20),static_cast<unsigned long long>(memory.ullAvailPageFile>>20));
-                    std::cout<<line;verbose_since=now;verbose_frames=0;
+                    std::cout<<line;speed_since=now;speed_frames=0;speed_slowest=0;
                 }
             }
             if(g_pads){ // ==== controllers ==== the four slots' pad words (XInput pads unchanged; PS pads / RPCS3 configs mapped)
@@ -22066,7 +22073,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto online_first_char=online_typed.find_first_not_of(' ');
                         if(online_first_char==std::string::npos)return;
                         const std::string online_line=online_typed.substr(online_first_char,online_typed.find_last_not_of(' ')-online_first_char+1);
-                        std::cout<<(online_play::Session::instance().send_chat(online_line)?"ONLINE chat sent: ":"ONLINE chat line not sent: ")<<online_line<<'\n';};
+                        std::cout<<(online_play::Session::instance().send_chat(online_line)?"ONLINE chat sent\n":"ONLINE chat line not sent\n");};
                     if(menu->chat_typing()&&!online_chat.chat_enabled()){menu->close_chat();std::cout<<"ONLINE chat prompt closed (not in a game)\n";}
                     static const std::wstring online_chat_test=[]{wchar_t* e=nullptr;std::size_t n=0;std::wstring v;if(_wdupenv_s(&e,&n,L"SKATE3_ONLINE_TEST_CHAT")==0&&e)v=e;std::free(e);return v;}();
                     static const std::string online_chat_shots=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_SHOTS")==0&&e)v=e;std::free(e);return v;}();
@@ -28994,7 +29001,7 @@ static int deck_viewer_main(int argc,char** argv){
     // with the lines before it: the log is buffered, and a crash used to lose the last of them. (Not every end comes here: one that
     // Windows or the C++ runtime forces, a damaged heap say, only leaves the log of a second before.)
     ULONG crash_stack=65536;SetThreadStackGuarantee(&crash_stack); // (what the lines below need after a stack overflow)
-    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* crash)->LONG{
+    crash_report::set_filter([](EXCEPTION_POINTERS* crash)->LONG{ // ==== crash report ==== (SetUnhandledExceptionFilter, remembered)
         if(const HWND c=GetConsoleWindow())ShowWindow(c,SW_SHOW);
         const void* const at=crash->ExceptionRecord->ExceptionAddress;
         HMODULE module=nullptr;char file[MAX_PATH]="?";
@@ -29005,6 +29012,8 @@ static int deck_viewer_main(int argc,char** argv){
         std::fflush(stdout);
         // (not the game's own code, nor an error of its own nobody caught, 0xE06D7363: the driver, if it was compiling)
         if(module!=GetModuleHandleW(nullptr)&&crash->ExceptionRecord->ExceptionCode!=0xE06D7363)skate3::render::mark_compile_fault();
+        skate3::render::close_watchdog_hold(true); // (a crash while closing: the watchdog waits for the report)
+        crash_report::write(crash); // ==== crash report ==== the report and its window (a dev run has none: main installs it for the game)
         return EXCEPTION_CONTINUE_SEARCH;});
     FreePlaySession session;
     std::vector<std::string> arguments(argv,argv+argc);std::optional<MapTravelRequest> arrival;std::vector<std::string> saved_arguments;std::shared_ptr<void> carried_window,carried_renderer;std::unique_ptr<viewer::host::PauseMenuHost> carried_loader;
@@ -29561,6 +29570,7 @@ static std::vector<std::string> plain_arguments(){
 }
 
 int main(int argc,char** argv){
+    crash_report::watch(argc,argv); // ==== crash report ==== the second start of this exe, which waits for the game to end, stays in here
     auto given=plain_arguments();std::vector<char*> given_argv;for(auto& a:given)given_argv.push_back(a.data());
     if(!given.empty()){argc=static_cast<int>(given.size());given_argv.push_back(nullptr);argv=given_argv.data();}
     skate3::viewer::set_map_pack_key(skate3::online::map_pack_secret()); // ==== map packs ==== the key packs are sealed and opened with
@@ -29605,6 +29615,8 @@ int main(int argc,char** argv){
         return 1;
     }
     playtest_layout::redirect_output(*layout);
+    // ==== crash report ==== a crash leaves a report in gamedata\crash-reports and opens the launcher's crash window (crash_report.hpp)
+    crash_report::install({layout->gamedata/"crash-reports",layout->log,layout->root/"launcher.exe",!hidden});
     std::vector<std::string> args;
     try{
         if(!playtest_layout::vulkan_available())
@@ -29631,6 +29643,7 @@ int main(int argc,char** argv){
         return 1;
     }
     const std::string build=layout->pack?layout->pack->build_id:std::string("dev");
+    crash_report::set_build(build);
     std::cout<<"Skate 3 Native playtest build "<<build<<'\n';
     for(const auto& note:layout->notes)std::cout<<"PLAYTEST "<<note<<'\n';
     std::cout<<"PLAYTEST arguments:";
@@ -29654,9 +29667,10 @@ int main(int argc,char** argv){
     if(!code&&!g_demo_restart_arguments.empty())code=demo_restart_process(g_demo_restart_arguments,hidden,true); // ==== demo files ==== F9
     if(!hidden&&!code&&!g_exit_note.empty())playtest_layout::message_box(g_exit_note,false); // ==== demo render ==== the video is ready
     if(!hidden&&code&&!g_exit_problem.empty())playtest_layout::message_box(g_exit_problem,true);
-    else if(code!=0&&!hidden)
+    else if(code!=0&&!hidden&&!crash_report::closed_with_error(g_exit_error,code)) // ==== crash report ==== its window instead, where there is a launcher
         playtest_layout::message_box("The game closed with an error (code "+std::to_string(code)+")"+(g_exit_error.empty()?std::string("."):":\n\n"+g_exit_error)+
                                      "\n\nSend the build number ("+build+") and this file to whoever gave you this build:\n"+layout->log.string(),true);
     skate3::render::close_watchdog_hold(false);
+    crash_report::ended(); // ==== crash report ====
     return skate3::render::end_process_if_compiles_left(code); // ==== closing ==== a compile left running ends with the process
 }

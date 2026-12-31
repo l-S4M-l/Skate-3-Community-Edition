@@ -20,7 +20,7 @@
 //   gamedata\profile\      made by the game: the save (SKATER.P) and the career progress
 //   gamedata\input_configs RPCS3-style controller settings (F8 in the game opens the controller settings window)
 //   gamedata\cache\        made by the game: the packed files (cache\files, the working folder), the retail cache, Vulkan caches
-//   gamedata\last_run.log  this run's output, for bug reports
+//   gamedata\last_run.log  this run's output, for bug reports (a second copy of the game at the same time: last_run-2.log)
 //
 // Started without a map argument from a folder that has gamedata\ (a double-click), the exe does what launch.bat did: mounts
 // the ISO and DLC, unpacks its packed files into gamedata\cache\files when they changed, works from there, writes the log,
@@ -84,6 +84,7 @@
 #include <commdlg.h>
 #include <fcntl.h>
 #include <io.h>
+#include <share.h>
 #ifdef _MSC_VER
 #pragma comment(lib, "comdlg32.lib")
 #endif
@@ -683,14 +684,30 @@ inline void take_start_map(std::vector<std::string>& args) {
     }
 }
 
-// stdout / stderr -> gamedata\last_run.log (overwritten each run), unless the caller already redirected them.
-inline void redirect_output(const Layout& l) {
+// stdout / stderr -> gamedata\last_run.log (overwritten each run), unless the caller already redirected them. A second copy of the game
+// writes to last_run-2.log and so on: l.log says which one it is.
+inline void redirect_output(Layout& l) {
 #ifdef _WIN32
     const DWORD type = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE));
     if (type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE) return; // a test run that captures the output itself
-    FILE* out = nullptr;
-    if (_wfreopen_s(&out, skate3::io::long_path(l.log).c_str(), L"w", stdout) != 0 || !out) return;
+    // (to nowhere first: after an output that could not be opened the first line written ends the process)
+#pragma warning(suppress : 4996)
+    if (!_wfreopen(L"NUL", L"w", stdout)) return;
+    // The first log that can be written and that no other copy of the game has (_SH_DENYWR: others may read it while the game runs, and a
+    // crash report takes a copy then: crash_report.cpp). None: the output stays nowhere.
+    const fs::path first = l.log;
+    std::FILE* file = nullptr;
+    for (int i = 1; !file && i < 10; ++i) {
+        if (i > 1) l.log = first.parent_path() / (first.stem().wstring() + L"-" + std::to_wstring(i) + first.extension().wstring());
+        file = _wfsopen(skate3::io::long_path(l.log).c_str(), L"w", _SH_DENYWR);
+    }
+    if (file) {
+        _dup2(_fileno(file), _fileno(stdout));
+        std::fclose(file);
+    } else l.log.clear();
     if (_fileno(stderr) >= 0) _dup2(_fileno(stdout), _fileno(stderr));
+    for (std::FILE* f : {stdout, stderr}) // (a program the game starts must not keep the log taken after the game is gone)
+        if (_fileno(f) >= 0) SetHandleInformation(reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(f))), HANDLE_FLAG_INHERIT, 0);
     std::setvbuf(stdout, nullptr, _IOLBF, 1 << 16);
     std::cout.clear();
     std::cerr.clear();

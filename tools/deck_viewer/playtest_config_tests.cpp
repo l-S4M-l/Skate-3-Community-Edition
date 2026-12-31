@@ -341,8 +341,10 @@ int main() {
         { // ==== mods list ==== the retired mods' switches (and their comments) leave a player's file; the rest stays as it was
             const auto old_file = dir / "retired.ini";
             write_bytes(old_file, "max_fps = 60\r\n[mods]\r\n# HUD Colours: recolour.\r\nhud_colours = on\r\n# Regular Board Catch: in regular\r\n"
-                                  "# stance ...\r\nregular_board_catch = off\r\n# Skater Trail: a trail.\r\nskater_trail = on\r\nweather = on\r\n"
-                                  "[dev]\r\ndebug_camera = off\r\n");
+                                  "# stance ...\r\nregular_board_catch = off\r\n# Skater Trail: a trail.\r\nskater_trail = on\r\n# HUD Style: a HUD.\r\n"
+                                  "hud_style = off\r\nweather = on\r\n[dev]\r\ndebug_camera = off\r\n");
+            const auto older = pc::load(old_file);
+            require(older.hud_style && !*older.hud_style && older.mods.size() == 2, "HUD Style's switch is read, not as a mod");
             require(pc::remove_retired_keys(old_file), "the retired [mods] keys are removed");
             std::ifstream in(old_file, std::ios::binary);
             const std::string after((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());

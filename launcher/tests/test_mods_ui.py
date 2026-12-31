@@ -300,12 +300,14 @@ def test_grid_cards_share_out_the_row_and_list_rows_fill_it(qtbot, services, tmp
 
 
 def test_hud_options_is_one_card_with_a_switch_for_each(qtbot, services, tmp_path, monkeypatch) -> None:
-    # the game lists HUD Colours, HUD Style and Movable HUD as one card, HUD Options (user, 2026-12-09: "Group them")
+    # the game lists HUD Colours, Movable HUD and Classic Look as one card, HUD Options (user, 2026-12-09: "Group them"; 2026-12-31).
+    # HUD Style is a row of Classic Look: its switch, still in an older config.ini, is not listed
     from gui.main_window import HUD_OPTIONS_ID
     from gui.mod_cards import ROLE_SUBTITLE
     from gui.widgets import ToggleSwitch
     monkeypatch.setitem(globals(), "CONFIG", CONFIG + "# HUD Colours: recolour the HUD.\nhud_colours = on\n"
-                        "# HUD Style: Skate 3's, 2's or 1's HUD.\nhud_style = on\n# Movable HUD: move the HUD.\nmovable_hud = off\n")
+                        "# HUD Style: Skate 3's, 2's or 1's HUD.\nhud_style = on\n# Movable HUD: move the HUD.\nmovable_hud = off\n"
+                        "# Classic Look: the look of the map's game.\nclassic_look = on\n")
     window = _game_window(qtbot, services, tmp_path, monkeypatch)
     view = window.ui.modList
     assert _ids(window) == ["builtin:graphics_overhaul", "builtin:media_controls", HUD_OPTIONS_ID, "quick_toggle"]
@@ -316,7 +318,7 @@ def test_hud_options_is_one_card_with_a_switch_for_each(qtbot, services, tmp_pat
     assert window.selected_mod == HUD_OPTIONS_ID and window.ui.detailTitle.text() == "HUD Options"
     assert not window.hud_options_box.isHidden() and window.ui.toggleModButton.isHidden() and window.ui.removeModButton.isHidden()
     switches = {s.objectName(): s for s in window.hud_options_box.findChildren(ToggleSwitch) if not s.isHidden()}
-    assert sorted(switches) == ["hudOptionsSwitch_hud_colours", "hudOptionsSwitch_hud_style", "hudOptionsSwitch_movable_hud"]
+    assert sorted(switches) == ["hudOptionsSwitch_classic_look", "hudOptionsSwitch_hud_colours", "hudOptionsSwitch_movable_hud"]
     assert switches["hudOptionsSwitch_hud_colours"].isChecked() and not switches["hudOptionsSwitch_movable_hud"].isChecked()
     switches["hudOptionsSwitch_movable_hud"].click()
     config = tmp_path / "game" / "gamedata" / "config.ini"

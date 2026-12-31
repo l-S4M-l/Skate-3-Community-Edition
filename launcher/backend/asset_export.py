@@ -81,4 +81,4 @@ def read_report(run: ExportRun, exit_code: int) -> tuple[bool, str]:
         return True, text[len("exported "):]
     if text.startswith("failed: "):
         return False, text[len("failed: "):]
-    return False, f"The game closed (code {exit_code}) without exporting. Its log is gamedata\\last_run.log beside skate 3.exe."
+    return False, f"The game closed (code {exit_code}) without exporting."

@@ -1,4 +1,8 @@
-# HUD Style (CE mod `hud-style`, config `hud_style`)
+# HUD Style (Classic Look's HUD row; until 2026-12-31 the CE mod `hud-style`)
+
+2026-12-31 (user: "classic look and hud options can be merged forsure"): HUD Style is no mod of its own any more. Its row is Classic Look's
+HUD row (Game Settings > Mods > HUD Options > Classic Look), which asks for the HUD the same way (`set_hud_style`); a HUD picked before is
+moved over once (`modding::take_hud_style`). The rest of this page is the HUDs themselves and still holds.
 
 User, 2026-12-09: "insode hud mods add a section to switch between skate 3/2/1 uis, keep the pause menu skate 3 just the HUD".
 

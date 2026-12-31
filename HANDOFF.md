@@ -32,8 +32,50 @@ RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-1
 - Different from the old Render Video: no music or city ambience in the sound (as Quick Export); the regular editor's slow motion and colours ARE in it.
 - The hidden copy stays for Export to Blender, Validate, a loaded file's missing sound, `--render` on the command line and the launcher's Reel page.
 - State: not merged; checks follow.
+
+CLASSIC LOOK IN HUD OPTIONS, HUD STYLE GONE (2026-12-31, branch `hud-options-classic-look` from CE main 17fab227, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "classic look and hud options can be merged forsure, also the ui and camera got stuck on from og
+  in the demo", then "it didnt show the hud in replay only in a render"; merged into CE main 2026-12-31, "Merge it"; not pushed)
+- Game Settings > Mods > HUD Options holds Classic Look (Look, HUD, Colours, Effects, Camera), HUD Colours and Movable HUD; the launcher's too. HUD Style
+  is gone: Classic Look's HUD row did the same. A Skate 1 / Skate 2 pick made in HUD Style is moved there once (`take_hud_style`), with Classic Look
+  switched on and its camera left at Skate 3's; `hud_style` in an older config.ini is read for that and dropped.
+- The render: Render Video starts a second copy of the game, which reads Classic Look's picks from its saved file. Saved before `mouse-scroll` they are
+  not readable (`b:1`), so that copy fell back to Match Map: Skate 1's HUD and camera in the video, Skate 3's in the game and the replay. The save
+  itself was fixed in `mouse-scroll`; a player whose picks were saved before that picks once more. No code for it here.
+- A copy that plays the ride again also films with this game's own camera settings, not the recorded camera. Left as it is: branch `render-from-frames`
+  has Render Video draw the editor's recorded frames instead. The launcher's export and Export to Blender still play the ride again.
+- Checked, 2026-12-31: builds without warnings; mods_builtin (with the Skate 1 and Skate 2 files), classic_look, playtest_config_exposure,
+  camera_skate1, camera_skate2; the launcher's test_mods_ui. Hidden runs: an old HUD Style pick is moved; a demo of another map opened in the Replay
+  Editor and left again leaves nothing behind on the HUD or the camera (its last score fades after a moment). A hidden render on the Skate 1 map comes
+  out with Skate 1's HUD and camera with `b:1` picks and with Skate 3's with readable ones.
+- NOT checked: the user's own render that showed it (none of the saved videos has it); the launcher's page on screen.
+
+A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (2026-12-31, branch `crash-reports` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-crash-reports`,
+  session Scope Sentry, with pull request 33 by daytryan merged into it; user: "i want to be able to allow the user to decide to send logs dont want it forced", "dont do sentry do it
+  inhouse", "ye join em ... check his code too ... remove his tests"; merged into CE main 2026-12-31, "Merge it"; NOT pushed, nothing written on the pull request). docs/CRASH_REPORTS.md.
+- daytryan's: the game writes gamedata\crash-reports\crash-<time>.txt (every thread's stack, registers, loaded files, mods, the log), also for a crash Windows ends at once and for a freeze (a
+  small second copy of the game watches), the cleaning of names, chat and folders, and the window.
+- Added: Send on GitHub (opens GitHub's own page filled in and copies the report; the player presses Submit), the box for what the player was doing, the tick that turns the window off,
+  Settings > Launch > Report a problem, a SPEED line in every log each 10 s, no chat or lobby codes in the log at all. No key or account of ours anywhere.
+- Changed in daytryan's: his tests are out (user; one played Windows' error sound), testers' zips no longer take gamedata\crash-reports and last_run-2.log along (they would have), the window does not resize
+  from its edges (main has a new way for that; it maximises), crash_names.py also reads skate.3.exe, the map is made for the playtest build only.
+- His code was read in full before it ran: no network, no registry; it starts only the game, launcher.exe and Windows' own wevtutil, and writes only its reports and the log.
+- Test: launcher/tests/test_real_crash.py and tools/crash_game.py rip memory out of the real, hidden game (user: "force a crash by ripping a bunch of memory out at runtime").
+- `local/crash-maps/<build>.map.gz` (7 MB each, kept by make_playtest.py) turns a report's addresses into function names: keep it for every build that goes out, never ship it.
+- Fixed in daytryan's: its Windows calls took plain paths, so in a folder of over 260 letters no report could be written (ctest long_paths_runtime_opens failed on it): `install` makes folder and log long once,
+  and long_paths_check leaves crash_report.cpp's Windows calls out for that reason.
+- Each part of a report stands on its own (`part` in crash_report.cpp): with memory gone one that fails costs only itself. A report without a place takes it from the game's own CRASH line.
+- Checked in the real, hidden, silent game (packed build 111111): memory ripped out at 0.1, 2, 25 and 100 % and an end from outside: the window opened 5 of 5 (test_real_crash.py); of the
+  four memory crashes the game wrote two reports itself and the watcher two, on the final build (what is left to write with is chance; all four name the place). Started without a launcher the
+  game opened the packed launcher.exe's crash window by itself, once, after a memory crash (3 of 3) and after a freeze of 25 s ended as Task Manager does. crash_names.py names the functions of a report. No
+  Windows user name or drive path in any of the reports. test_report.py 10 of 10; the launcher's other tests passed after the join (window sizes on a desktop of their own).
+- Tests on the final build: ctest 296, 0 failed, 3 skipped for want of the discs (foreign_pro_skaters, collar_fit, waist_fit). Launcher: 448 passed, 5 skipped, 4 window size tests failed without a
+  screen (test_ui_scale 3, test_cosmetic_builder 1); the four passed on a desktop of their own.
+- Those checks ran on CE main e6f34009; the merged code (main 6cef07b3 in it) is built and tested after the merge, see the next commit.
+- NOT checked: Send on GitHub up to a real issue (it would be public), AMD or Intel cards, Windows 10, a crash while online, a crash of a player's own PC.
+
 CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `online-item-limits` on top of `replay-editor-names`, CE main bae12203 in it, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`; server: Rust port branch `item-limits` on Wispp's 4e1edbf, worktree `.CLAUDE WORKSPACES\skate2-item-limits`; session "Online";
-  user: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher"; merged into CE main 2026-12-31 on the user's word, not pushed; the server branch: not pushed, no PR yet)
+  user: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher"; merged into CE main 2026-12-31 on the user's word, not pushed; the server branch `item-limits`: PR 59 to Wispp, opened 2026-12-31, https://github.com/skate6743/skate2-rust-port/pull/59)
 - An item: 30 MiB (was 8), a mesh 200,000 triangles and 300,000 points (65,536 and 65,535), a player's items 64 MiB (32). A full character: 200,000 triangles (was 50,000 points). research/ONLINE.md "Bigger custom items".
 - NEEDS THE NEW SERVER for single items: older games leave a server at a manifest past the old sizes and older servers drop who sends one, so the new sizes hold only where the server grants feature bit 4 (value 16). On today's server this game keeps to the old ones. Characters go up to 200,000 triangles on today's server too, between updated games.
 - Launcher, Settings > Game > Online: Largest custom item (1 to 30 MB) and Most triangles in a custom item (1,000 to 200,000), what this player's game loads of others' items and characters (`online_custom_item_mb`, `online_custom_mesh_triangles`). A bigger one shows as the game's own item, or the default skater.
