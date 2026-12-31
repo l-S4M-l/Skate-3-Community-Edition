@@ -32,6 +32,8 @@ Blender has (no add-on registered), so every setting it reads is an ordinary cus
              s3_*              anything else is passed to the game as text (the challenge boxes' settings)
   Material   s3_surface        "concrete", "asphalt", "wood", "metal", "grass", ... (SURFACES below)
              s3_alpha          "opaque", "clip" or "blend" (default: from the material, see Alpha below)
+             s3_baked_light    on: its Lightmap image is the whole light, sun and shadows too, as in the game's own worlds (stored as
+                               the square root of the light: 0.12 in open shade, 0.33 more in full sun); the live sun is left out
   Mesh       an edge attribute "s3_grind" (boolean): the edges that are grind rails
              a UV map called "Lightmap": the second UV set for baked lighting
   Node       an Image Texture node labelled "Lightmap" in a material: its baked lighting image
@@ -703,6 +705,8 @@ class MapData:
             entry["cutoff"] = float(getattr(material, "alpha_threshold", 0.5) or 0.5)
             if not material.use_backface_culling:
                 entry["flags"] |= 1  # two sided
+            if material.get("s3_baked_light"):
+                entry["flags"] |= 2
         self.materials.append(entry)
         self._materials[key] = len(self.materials) - 1
         return self._materials[key]

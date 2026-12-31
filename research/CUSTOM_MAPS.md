@@ -67,6 +67,12 @@ whose casters are the map's own triangles. A lightmap baked in Blender (the `Lig
 sun out of deep creases (under 0.35), where the shadow map cannot reach. The add-on's Bake Lighting makes it (Cycles
 ambient occlusion, one image per material and object).
 
+The live sun shadow ends 29 m from the camera, so a big map looks flat further off. A material with the custom property
+`s3_baked_light` on (and a `Lightmap` image) is lit like a retail district instead: the image is its whole light, sun and
+shadows too. It holds the square root of the light: 0.12 in open shade and 0.33 x N.L more in the sun, whose direction
+must be the one of the world `s3_sky` names (the log's `RETAIL_SHADOWS` line has it). Dynamic Lighting, weather and night
+read it as they read a district's.
+
 **Textures.** RGBA8 with a full mip chain made on the GPU. They are not block compressed (the repo has no encoder for the
 game's formats); a map's textures cost four bytes a texel.
 
@@ -434,7 +440,7 @@ A string is `u16 length` + UTF-8. Positions are in the game's axes.
 | --- | --- |
 | `INFO` | strings: title, sky, .blend path, Blender version |
 | `TEXS` | `u32 count`; each: name, `u32 width, height, kind (0 colour, 1 lightmap), packed size`, zlib(RGBA8, rows bottom-up) |
-| `MATS` | `u32 count`; each: name, `i32 albedo, lightmap` (texture index, -1 none), `f32 rgba[4]`, `u32 alpha mode (0 opaque, 1 clip, 2 blend)`, `f32 cutoff`, `u32 flags (1 two sided)`, surface name |
+| `MATS` | `u32 count`; each: name, `i32 albedo, lightmap` (texture index, -1 none), `f32 rgba[4]`, `u32 alpha mode (0 opaque, 1 clip, 2 blend)`, `f32 cutoff`, `u32 flags (1 two sided, 2 the lightmap is the whole light)`, surface name |
 | `MESH` | `u32 vertices, indices`; vertices 48 bytes: position 3f, normal 3f, uv 2f, lightmap uv 2f, `u32 material`, `u32 has lightmap uv`; then `u32` indices |
 | `COLL` | `u32 triangles`; 9 floats per triangle; then per triangle `u32 material`; `u32 object`; `u32 flags (1 out of bounds)` |
 | `RAIL` | `u32 count`; each: name, type, `u8 closed`, `u32 points`, 3 floats per point |
