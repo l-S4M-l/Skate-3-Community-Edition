@@ -556,10 +556,11 @@ void check_render_clock() {
     expect(row >= 0, "the editor menu has Render Video");
     answer(row);
     expect(opened == 1 && !editor.exporting(), "which opens its settings");
-    editor.start_export(30);
+    editor.start_export(30, 3);
     expect(editor.exporting() && !editor.export_ready() && std::abs(editor.take().param - 0.2) < 1e-9, "a render goes to the trim's start");
-    for (int i = 0; i < 13; ++i) step(); // the picture's new size, the HUD of another tick fading out
-    expect(!editor.export_ready(), "the HUD has its time first");
+    step();
+    step(); // the picture's new size, the HUD playing up to the first frame
+    expect(!editor.export_ready() && editor.export_lead() == 1, "the HUD has its time first");
     step();
     expect(editor.export_ready() && std::abs(editor.take().param - 0.2) < 1e-9, "the video starts at the trim's start");
     editor.export_hold = true;
@@ -577,7 +578,7 @@ void check_render_clock() {
     answer(0);
     step();
 
-    editor.start_export(60);
+    editor.start_export(60, 3);
     for (int i = 0; i < 40; ++i) step();
     press(0x2000);
     expect(editor.export_cancelled(), "B cancels");
@@ -586,7 +587,7 @@ void check_render_clock() {
     answer(0);
     step();
 
-    editor.start_export(60); // on a fast screen: the cancelling B stays down through frames shorter than a tick and opens nothing
+    editor.start_export(60, 3); // on a fast screen: the cancelling B stays down through frames shorter than a tick and opens nothing
     step();
     editor.pad({.buttons = 0x2000}, 0.002);
     expect(editor.export_cancelled(), "B cancels in a short frame, before the first one is in too");
@@ -624,10 +625,11 @@ void check_render_clock() {
     studio.load_project(edit);
     keys({});
     const double was = studio.time();
-    studio.start_export(30);
+    studio.start_export(30, 3);
     expect(studio.can_export() && !studio.export_ready() && studio.time() == studio.project().in_point(), "Advanced Editor: from the trim's start");
-    for (int i = 0; i < 13; ++i) keys({});
-    expect(!studio.export_ready(), "Advanced Editor: the HUD has its time first");
+    keys({});
+    keys({});
+    expect(!studio.export_ready() && studio.export_lead() == 1, "Advanced Editor: the HUD has its time first");
     keys({});
     studio.export_hold = true;
     keys({});
@@ -639,7 +641,7 @@ void check_render_clock() {
     expect(studio.export_complete() && studio.time() <= studio.project().out_point() + 1e-6 && studio.export_progress() > 0.98, "Advanced Editor: to the trim's end");
     studio.end_export("Video saved");
     expect(!studio.exporting() && studio.time() == was, "Advanced Editor: back where it was");
-    studio.start_export(30);
+    studio.start_export(30, 3);
     keys({0x1B});
     expect(studio.export_cancelled(), "Advanced Editor: Esc cancels");
     studio.end_export({});

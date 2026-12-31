@@ -147,9 +147,10 @@ public:
     // second of video): take().param is the frame to show. The host draws and writes them (editor_host.hpp). While it runs the pad
     // only cancels (B) and this screen is not drawn.
     bool can_export() const; // there is a clip to write
-    void start_export(int rate);
+    void start_export(int rate, int lead); // `lead`: passes at the first frame before the video's
     bool export_hold = false; // the host: the frame shown is not in the video yet (a minimised window draws none): stay on it
     bool exporting() const { return export_rate_ > 0; }
+    int export_lead() const { return export_lead_; }
     bool export_ready() const { return exporting() && !export_lead_; } // this frame goes into the video
     bool export_complete() const { return export_complete_; }
     bool export_cancelled() const { return export_cancelled_; }
@@ -288,7 +289,7 @@ private:
     std::string name_line_; // HOST: the line shown once Name Replay closes (the save's, else the rename's)
     // ==== render video ====
     int export_rate_ = 0; // > 0 while exporting
-    int export_lead_ = 0; // frames shown before the video's first
+    int export_lead_ = 0;
     bool export_complete_ = false, export_cancelled_ = false;
     double export_back_ = 0.0; // the playhead to go back to
     // pad

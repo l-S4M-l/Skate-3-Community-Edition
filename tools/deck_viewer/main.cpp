@@ -22578,10 +22578,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     hud_screens.fade=[&]{return menu->party_fade();};hud_screens.set_fade=[&](float world,float screen){menu->set_party_fade(world,screen);};
                     menu->set_demo_playing(demo_round_playing()&&!demo_render&&!demo_verify);
                     const auto show_trick_feed=[&](assets::TrickDisplayScreen& td,const demo_hud::TrickPlayer::Feed& feed){ // a replay's trick records on the display
-                        if(feed.reset){score_feed.watched_reset();hud_editor_input={};
-                            if(menu->replay_editor().rendering()){ // ==== render video ==== the names of the tick before fade out now, not in the video's first seconds
-                                assets::TrickDisplayInput none;none.available=true;td.publish(none,{.close_tricks=td.skate1()});for(int i=0;i<40;++i)td.update(.25);}
-                            if(feed.steps.empty())td.publish(hud_editor_input,{});}
+                        if(feed.reset){score_feed.watched_reset();hud_editor_input={};if(feed.steps.empty())td.publish(hud_editor_input,{});}
                         const bool jump=feed.reset&&td.skate1(); // Skate 1's movie queues each new trick: a jump gives it only where it ends
                         for(const auto& step:feed.steps){assets::TrickDisplayEvents ev{};if(score_feed.watched_step(step,hud_editor_input,ev)&&!jump)td.publish(hud_editor_input,ev);}
                         if(jump&&!feed.steps.empty())td.jump(hud_editor_input);};
@@ -22591,7 +22588,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const bool hud_party_live=false,hud_round_live=false;
 #endif
                     if(menu->replay_active()&&menu->replay_hud()){
-                        const auto t=menu->replay_editor().shown_tick();
+                        const auto t=menu->replay_editor().hud_tick();
                         const std::span<const replay::demo::Note> hud_notes=editor_demo_file?std::span<const replay::demo::Note>(editor_demo_notes):std::span<const replay::demo::Note>(history.notes());
                         const int hud_source=editor_demo_file?2:1;
                         if(std::exchange(hud_playback_shown,false)){hud_tape_play.clear(hud_screens);}

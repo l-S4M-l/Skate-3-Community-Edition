@@ -173,9 +173,15 @@ public:
     bool rendering() const { return render_now_.has_value(); }
     bool render_shows_hud() const { return render_now_ && render_now_->choice.show != demo::RenderShow::no_hud; }
     double render_progress() const { return !render_begun_ ? 0.0 : studio_active() ? studio->export_progress() : screen->export_progress(); } // 0..1
-    bool render_leads() const { return rendering() && !render_begun_; } // at the first frame, not in the video yet
-    // The HUD's seconds since the last pass: the video's; before its first frame a quarter each, so what showed at another tick has faded out.
-    double render_step() const { return render_leads() ? 0.25 : render_drawn_ ? 1.0 / render_rate() : 0.0; }
+    // The passes before a video's first frame: the picture gets its new size, and the HUD plays the 3.5 s up to that frame (hud_tick), so what
+    // was on show where the replay stood is gone and what the ride still showed there is as far as it was.
+    static constexpr int render_lead = 28;
+    static constexpr double render_lead_step = 0.125;
+    double render_step() const { return !render_begun_ ? render_lead_step : render_drawn_ ? 1.0 / render_rate() : 0.0; } // the HUD's seconds since the last pass
+    std::uint64_t hud_tick() const {
+        const int left = !rendering() ? 0 : studio_active() ? studio->export_lead() : screen->export_lead();
+        return shown_tick_ - std::min(shown_tick_, static_cast<std::uint64_t>(left * render_lead_step * 60.0));
+    }
 
     bool active() const { return screen && screen->is_open(); }
     bool studio_active() const { return active() && studio && studio->is_open(); }
@@ -534,7 +540,7 @@ private:
             viewer.set_render_resolution(size);
             if (ask.anisotropy > 0.f) viewer.set_max_anisotropy(ask.anisotropy);
             viewer.set_vsync(false); // (no wait for the monitor between two frames)
-            editor([this](auto& e) { e.start_export(render_rate()); return true; });
+            editor([this](auto& e) { e.start_export(render_rate(), render_lead); return true; });
             std::cout << "REPLAY render " << io::name_text(ask.file) << ": " << ask.choice.width << 'x' << ask.choice.height << " at " << ask.choice.fps
                       << " frames a second, quality " << ask.choice.quality << ", shows " << demo::render_show_names[static_cast<std::size_t>(ask.choice.show)]
                       << ", sound " << (ask.choice.sound ? "on" : "off") << ", " << factor << "x supersampling, " << ask.blur.renders << " exposure(s) a frame\n";

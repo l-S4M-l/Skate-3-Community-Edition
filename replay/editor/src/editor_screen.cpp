@@ -1334,11 +1334,11 @@ void EditorScreen::save_and_name(const char* prompt, const std::function<std::st
     } else if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
 }
 
-void EditorScreen::start_export(int rate) {
+void EditorScreen::start_export(int rate, int lead) {
     end_orbit(); // as RB (play): the instant replay's follow camera ends first
     export_back_ = take_.param;
     export_rate_ = std::max(rate, 1);
-    export_lead_ = 14; // the picture's new size, the host's screen laid out on it, and the HUD of the tick before faded out (EditorHost::render_step)
+    export_lead_ = lead;
     export_complete_ = export_cancelled_ = false;
     take_.param = take_.start_head;
     camera_edit_active_ = false; // as in play: no camera collision, which moves keys

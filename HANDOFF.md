@@ -31,8 +31,7 @@ RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-1
 - The Advanced Editor's MSAA choice is "at least" now: a running game cannot change its MSAA, so more than it has is drawn with supersampling.
 - Different from the old Render Video: no music or city ambience in the sound (as Quick Export); the regular editor's slow motion and colours ARE in it; the ground has
   the Replay Editor's own motion blur as the editor shows it (TU3's: SetICEMatrix keeps the last frame's camera), where a re-run ride had play's picture without it.
-- The HUD at the first frame: 14 passes come before it, each a quarter second for the HUD, and the trick display is run empty first (its names took 2 s to fade from
-  wherever the replay stood).
+- The HUD at the first frame: 28 passes come before it, in which the HUD alone plays the 3.5 s up to it (`EditorHost::hud_tick`), as the old render's run-up did.
 - The hidden copy stays for Export to Blender, Validate, a loaded file's missing sound, `--render` on the command line and the launcher's Reel page.
 - State: not merged; checks follow.
 

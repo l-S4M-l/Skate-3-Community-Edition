@@ -109,9 +109,10 @@ public:
     // ---- Render Video (the host writes the frames: replay/editor editor_host.hpp): the trim drawn frame by frame, `rate` of them for a
     // second of video (the speed track's slow motion as more frames). No panels and no input meanwhile; Esc or B cancels.
     bool can_export() const { return project_.out_point() - project_.in_point() >= .1; } // there is a clip to write
-    void start_export(int rate);
+    void start_export(int rate, int lead); // `lead`: passes at the first frame before the video's
     bool export_hold = false; // as EditorScreen's
     bool exporting() const { return export_rate_ > 0; }
+    int export_lead() const { return export_lead_; }
     bool export_ready() const { return exporting() && !export_lead_; } // this frame goes into the video
     bool export_complete() const { return export_complete_; } // every frame of the trim has been shown
     bool export_cancelled() const { return export_cancel_; }
@@ -246,7 +247,7 @@ private:
     bool wheel_used_ = false;               // a slider took this frame's wheel (the panel does not scroll)
     // Render Video
     int export_rate_ = 0; // > 0 while exporting
-    int export_lead_ = 0; // frames shown before the video's first
+    int export_lead_ = 0;
     bool export_complete_ = false, export_cancel_ = false;
     double export_back_ = 0.0; // the playhead to go back to
     std::string message_;

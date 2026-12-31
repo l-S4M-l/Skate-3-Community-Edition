@@ -184,9 +184,10 @@ Video had a hidden copy play the demo again, and Quick Export, a second row, did
   step from the trim's start to its end, as the editor plays it (the regular editor's Speed clips / the speed track: slow motion is more
   frames, each a blend of the two recorded ticks around it). So trim, cameras, shake, colours, effects and the overhaul are playback's code.
 - The picture is the video's size x the supersampling (`DebugViewer::set_render_resolution`, fixed), texture filter as asked
-  (`set_max_anisotropy`: the map's two samplers made again), vsync off; all three are the player's again at the end. Fourteen frames of lead
-  (`export_lead_`): the new size, the HUD laid out on it, and a quarter second of HUD time each (`render_step`), so what was on show where the
-  replay stood has faded; `show_trick_feed` also runs the trick display empty first. Then `set_offline_render(1 / rate, sink, layer, masks)` (fixed frame time, textures
+  (`set_max_anisotropy`: the map's two samplers made again), vsync off; all three are the player's again at the end. Then 28 passes at the first
+  frame (`EditorHost::render_lead`): the new size, the HUD laid out on it, and the HUD playing the 3.5 s of the ride up to that frame
+  (`hud_tick`, `render_step`: an eighth of a second each), so a trick that landed 3 s before the trim has faded, a "GO!" is still there and
+  nothing is left of where the replay stood. Then `set_offline_render(1 / rate, sink, layer, masks)` (fixed frame time, textures
   waited for) hands every drawn frame over; `FrameBlender` averages it; `video::Writer` (Media Foundation / ffmpeg) writes it.
 - In the video: what playing shows without menus. Show decides about the HUD (not the menu's HUD row), the Controller row about the controller;
   `PauseMenuHost::render_video_picture` keeps only those. World / Skater / HUD Only: the layer and the two masks, as in a demo's render. The

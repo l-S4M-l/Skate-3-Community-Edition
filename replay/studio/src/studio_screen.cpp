@@ -563,10 +563,10 @@ void StudioScreen::toggle_preset(const FxPreset& p) {
 }
 
 // ------------------------------------------------------------------ Render Video
-void StudioScreen::start_export(int rate) {
+void StudioScreen::start_export(int rate, int lead) {
     popup_ = Popup::none;
     export_rate_ = std::max(rate, 1);
-    export_lead_ = 14; // as EditorScreen::start_export
+    export_lead_ = lead;
     export_complete_ = export_cancel_ = false;
     export_back_ = t_;
     t_ = project_.in_point();
