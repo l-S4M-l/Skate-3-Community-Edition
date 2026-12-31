@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CLASSIC LOOK IN HUD OPTIONS, HUD STYLE GONE (2026-12-31, branch `hud-options-classic-look` from CE main 17fab227, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "classic look and hud options can be merged forsure, also the ui and camera got stuck on from og
+  in the demo", then "it didnt show the hud in replay only in a render"; merged into CE main 2026-12-31, "Merge it"; not pushed)
+- Game Settings > Mods > HUD Options holds Classic Look (Look, HUD, Colours, Effects, Camera), HUD Colours and Movable HUD; the launcher's too. HUD Style
+  is gone: Classic Look's HUD row did the same. A Skate 1 / Skate 2 pick made in HUD Style is moved there once (`take_hud_style`), with Classic Look
+  switched on and its camera left at Skate 3's; `hud_style` in an older config.ini is read for that and dropped.
+- The render: Render Video starts a second copy of the game, which reads Classic Look's picks from its saved file. Saved before `mouse-scroll` they are
+  not readable (`b:1`), so that copy fell back to Match Map: Skate 1's HUD and camera in the video, Skate 3's in the game and the replay. The save
+  itself was fixed in `mouse-scroll`; a player whose picks were saved before that picks once more. No code for it here.
+- A copy that plays the ride again also films with this game's own camera settings, not the recorded camera. Left as it is: branch `render-from-frames`
+  has Render Video draw the editor's recorded frames instead. The launcher's export and Export to Blender still play the ride again.
+- Checked, 2026-12-31: builds without warnings; mods_builtin (with the Skate 1 and Skate 2 files), classic_look, playtest_config_exposure,
+  camera_skate1, camera_skate2; the launcher's test_mods_ui. Hidden runs: an old HUD Style pick is moved; a demo of another map opened in the Replay
+  Editor and left again leaves nothing behind on the HUD or the camera (its last score fades after a moment). A hidden render on the Skate 1 map comes
+  out with Skate 1's HUD and camera with `b:1` picks and with Skate 3's with readable ones.
+- NOT checked: the user's own render that showed it (none of the saved videos has it); the launcher's page on screen.
+
 A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (2026-12-31, branch `crash-reports` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-crash-reports`,
   session Scope Sentry, with pull request 33 by daytryan merged into it; user: "i want to be able to allow the user to decide to send logs dont want it forced", "dont do sentry do it
   inhouse", "ye join em ... check his code too ... remove his tests"; merged into CE main 2026-12-31, "Merge it"; NOT pushed, nothing written on the pull request). docs/CRASH_REPORTS.md.

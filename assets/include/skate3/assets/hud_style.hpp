@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-// ==== HUD Style ==== (the HUD Style mod in HUD Options; research/modding/HUD_STYLE.md) which game's HUD the gameplay HUD is: Skate 3's
+// ==== HUD Style ==== (Classic Look's HUD row; research/modding/HUD_STYLE.md) which game's HUD the gameplay HUD is: Skate 3's
 // own, Skate 2's or Skate 1's. User, 2026-12-09: "insode hud mods add a section to switch between skate 3/2/1 uis, keep the pause menu
 // skate 3 just the HUD".
 //

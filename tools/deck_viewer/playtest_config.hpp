@@ -241,14 +241,15 @@ struct Config {
     std::optional<std::string> vulkan;             // ==== vulkan 1.2 ==== "auto" / "vulkan_1_3" / "vulkan_1_2" (checked text; render/vulkan_mode.hpp), unset = auto
     std::optional<bool> last_run_window;           // [dev] ==== QOL: the last run's two seconds ==== unset = on (not in default_text)
     std::vector<std::pair<std::string, bool>> mods; // [mods] ==== mods ==== the keys the file has (mod_keys), in file order
+    std::optional<bool> hud_style;                  // [mods] ==== Classic Look ==== (older files) the switch of HUD Style, now Classic Look's HUD row
     std::optional<std::string> blender;             // [maps] ==== custom maps ==== blender.exe (or its folder); empty = found by the game
     std::optional<std::string> skaterxl_maps;       // [maps] ==== Skater XL maps ==== linked folders (';' between); empty = no Skater XL maps
 };
 
 // ==== mods ==== the [mods] keys: one per mod built into the game (skate3::modding::builtin_mods' config_key).
-inline constexpr std::array<std::string_view, 16> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
+inline constexpr std::array<std::string_view, 15> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
                                                            "party_play_plus", "media_controls", "realistic_mod", "weather", "christmas",
-                                                           "movable_hud", "custom_font", "hud_style", "custom_challenges",
+                                                           "movable_hud", "custom_font", "custom_challenges",
                                                            "pb_leaderboard", "trick_packs",
                                                            "classic_look"};
 
@@ -476,9 +477,6 @@ inline const char* default_text =
     "# Custom Font: any font for the game's text (a .ttf, .otf or .woff dropped on the game or put in gamedata\\fonts), a title\n"
     "# font, and the HUD and menu text sizes (Game Settings > Mods > Custom Font; the game's own Futura until you pick one).\n"
     "custom_font = on\n"
-    "# HUD Style: Skate 3's, Skate 2's or Skate 1's HUD while you skate (Game Settings > Mods > HUD Options > HUD Style; Skate 3's\n"
-    "# until you pick another). Skate 2 / Skate 1 need their game files (skate2_data / skate1_data). The menus stay Skate 3's.\n"
-    "hud_style = on\n"
     "# Custom Challenges: the challenge packs' games in Party Play (Smokeys Challenges.sce: the comp menu's sessions); install a\n"
     "# challenges .sce in the launcher. Off: Party Play lists only the game's own challenges.\n"
     "custom_challenges = on\n"
@@ -489,8 +487,8 @@ inline const char* default_text =
     "# Trick Packs: new flick tricks from the trick packs you install ; install a tricks .sce in the launcher\n"
     "# and flick a trick's pattern with the right stick. Off: every flick is the game's own.\n"
     "trick_packs = on\n"
-    "# Classic Look: the HUD, colours and screen effects of the game the map comes from, or a picked one's (Game Settings >\n"
-    "# Mods > Classic Look; Skate 1 / Skate 2 need their game files; off by default).\n"
+    "# Classic Look: the HUD, colours, screen effects and camera of the game the map comes from, or a picked one's (Game\n"
+    "# Settings > Mods > HUD Options > Classic Look; Skate 1 / Skate 2 need their game files; off by default).\n"
     "classic_look = off\n"
     "\n"
     "# Custom maps: every .blend file in the maps folder is a map. The game reads them with Blender (blender.org). Leave\n"
@@ -963,6 +961,8 @@ inline Config load(const std::filesystem::path& path) {
         } else if (std::find(mod_keys.begin(), mod_keys.end(), std::string_view(key)) != mod_keys.end()) { // ==== mods ==== [mods]
             if (const auto on = parse_bool(value)) config.mods.emplace_back(key, *on);
             else std::cout << "CONFIG line " << number << ": " << key << " needs on or off, got \"" << value << "\"\n";
+        } else if (key == "hud_style") { // ==== Classic Look ==== (older files; remove_retired_keys takes it out)
+            config.hud_style = parse_bool(value);
         } else {
             std::cout << "CONFIG line " << number << ": unknown setting \"" << key << "\"\n";
         }
@@ -1093,7 +1093,7 @@ inline bool save_setting(const std::filesystem::path& path, std::string_view key
 // key it finds, so a switch left there would do nothing). The same for the settings before the first heading the game no longer has:
 // the living world and the Skate 1 & 2 peds and traffic (user, 2026-12-11: "people don't want it even as a option", "remove skate 3s
 // living world too"). The file is not written when it has none.
-inline constexpr std::array<std::string_view, 2> retired_mod_keys{"regular_board_catch", "skater_trail"};
+inline constexpr std::array<std::string_view, 3> retired_mod_keys{"regular_board_catch", "skater_trail", "hud_style"};
 inline constexpr std::array<std::string_view, 4> retired_top_keys{"living_world", "classic_pedestrians", "classic_traffic", "dlc_challenges_all"};
 inline bool remove_retired_keys(const std::filesystem::path& path) {
     std::vector<std::string> lines;
