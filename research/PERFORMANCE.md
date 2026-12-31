@@ -1457,3 +1457,44 @@ The player's 48 ms against 12.5 here is a factor of 3.8, so about 7 ms a tick th
 - Same bits: `once_rounded_identical` (tests/joint_builder_tests.cpp) holds it against the instruction (random bits, near cancellations, all pairs and
   triples of special values), `fast_path_identical` runs both ways; aside, 98 million more with exact ties and values near the smallest.
 - `fmaf` can only be replaced in the playtest exe (the C library built in); the preset `game` (shared C library) keeps the slow one: 2.04.
+
+## 26. All shaders read once more: two copies gone, five ideas dropped (2026-12-31, branch `shader-squeeze`)
+
+User: "just start auditing shader code and try and optimize more shi, that includes like graphics overhaul too". Every fragment shader and the passes round them were read; what looked
+wasteful got a switch and was measured by turns in one build (section 24's method). 2560 x 1440, no anti-aliasing, University `248.2,74.6,-455.7`, RTX 4070 Ti SUPER, hidden and uncapped.
+
+**Kept** (`SKATE3_PERF_OFF=300000000000`: both off):
+
+| Switch | What | User's own look in a storm, card time when off |
+|---|---|---|
+| 100000000000 `perf_post_swap` | the last colour step's picture is the frame's from there on, not copied back | +0.024 +- 0.005 of 1.399 ms (1.7 %) |
+| 200000000000 `perf_weather_depth` | rain without anti-aliasing: the scene draws its depth into the pair the next frame's wet ground reads, no copy | +0.047 +- 0.007 ms (3.3 %) |
+| both | | +0.071 +- 0.012 ms (5.1 %) |
+| no switch | the painted signs' glow pass runs BEFORE the wet ground's copy | see below |
+
+- The game before the branch against this one, runs in turn (3 and 2 of them): 1.579, 1.571, 1.580 ms against 1.440, 1.440: **-0.137 ms, 8.7 %**. More than the switches show: the glow pass after the copy was part of it
+  (the step from the scene's end to the copy's, 15-16: 0.163 to 0.074 ms).
+- No gain in fps on this PC: the processor is the limit there (4.5 ms a frame on the small cores against 1.4 on the card). It is for cards that are the limit.
+- `perf_weather_depth` stands back where a later step reads the scene's depth: rays, corner shading, depth of field, sun and god rays, motion blur, Classic Look, park worlds. `perf_post_swap` where one reads
+  the picture through a descriptor set: lens, replay looks, a menu's blur, HDR, a render size below the window's.
+
+**Dropped** (their code is out):
+
+| Idea | Why |
+|---|---|
+| Leaves' holes as opacity micromaps (VK_EXT_opacity_micromap, 64 parts a triangle) for the rays | storm -0.097 +- 0.039 of 6.2 ms, dusk -0.005 +- 0.065, full sun **+0.087 +- 0.018 of 2.5 ms (slower)**; 200 to 275 ms more at a map's start; stale when a sharper texture streams in. Every leaf solid, the most it could give: -0.39 storm, -0.25 sun |
+| A bounced or mirrored hit's sun by the world's shadow map first | storm 0.021 +- 0.040, sun 0.009 +- 0.024, dusk 0.028 +- 0.050: nothing |
+| No copy for the wet ground while the reflections' rays are on | 0.030 +- 0.019 of 6.2 ms, and it takes the shine off wet surfaces of the blended and moving passes, which have no rays (`s3_rays` false) and still read it |
+| The rays' sky cube at most 60 faces a second | 0.010 ms in its own step: a face is almost free |
+| Corner shading (`ambient_occlusion.frag`) without matrix inverses a sample | only Skater XL maps have it and none is here to test on |
+
+- Neutral before anything was written (every ray on, storm): one path a pixel less, no ordered traversal, passes without groups (40000): all within +- 0.13 ms.
+- **Every effect of the overhaul on but the rays**: 1.52 ms by day, 1.70 at dusk. God, lamp and sun rays with depth of field 0.36 / 0.46, motion blur and blooms 0.21 / 0.19. None stands out.
+- What the rays cost there (High, storm, 6.2 ms): reflections 1.40, light 1.26, bounce 0.99, world 0.81.
+- Left: the wet ground's colour copy, most of the 0.074 ms. The scene's picture would have to change places with the pair's in about ten descriptor sets.
+
+Traps: a new saving on an old switch reads the old one's gain as its own (the sky cube on 800, `perf_paced`: 0.13 ms that were the live cube's). With every ray on, a switch that does nothing there read +0.087 +- 0.055: believe
+the step's own number, not the frame's. A DownTown still in the storm differs from itself by up to 27 of 255 from run to run (Live Reflections off: 0.12 % of the pixels, as two equal runs).
+
+Checked: full build without warnings, ctest 298 of 298 (without world_query_candidate); Vulkan's validation layer in the rain, with 4 x anti-aliasing and with every ray: 0 messages; stills, both on against both off: University in the rain 0.03 % of the pixels by at most 2 of 255, DownTown dry 0.001 % by 2, Skate 2 in the rain 0.005 % by 2, DownTown in the rain no more than two equal runs, University with every ray 0.05 of 255 in the mean.
+NOT checked: AMD and Intel cards, by hand in play, a gain on a slower card.

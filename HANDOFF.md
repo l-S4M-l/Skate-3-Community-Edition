@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SHADERS READ ONCE MORE, TWO COPIES GONE (2026-12-31, branch `shader-squeeze` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
+  user: "just start auditing shader code and try and optimize more shi, that includes like graphics overhaul too"; NOT merged, not pushed: waits for the user's word)
+- About 9 % less card time in the rain without anti-aliasing (1.58 to 1.44 ms, University, the user's own look), 0.02 ms elsewhere. No more fps on the user's PC: the processor is the limit there.
+- Kept: `perf_post_swap` (100000000000), `perf_weather_depth` (200000000000), and the signs' glow pass before the wet ground's copy. Only vk_renderer.cpp, no shader changed.
+- Dropped after measuring, with numbers: opacity micromaps, the sun by the shadow map in rays, two more. research/PERFORMANCE.md section 26.
+- Checked: full build without warnings, ctest 298 of 298 (without world_query_candidate); Vulkan's validation layer in the rain, with 4 x anti-aliasing and with every ray: 0 messages; stills, both on against both off: University in the rain 0.03 % of the pixels by at most 2 of 255, DownTown dry 0.001 % by 2, Skate 2 in the rain 0.005 % by 2, DownTown in the rain no more than two equal runs, University with every ray 0.05 of 255 in the mean.
+- NOT checked: AMD and Intel cards, by hand in play, a gain on a slower card.
+
 THE LAUNCHER'S TRAY CAN BE TURNED OFF (2026-12-31, branch `launcher-tray-option` on CE main 921e0cf5, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
   session bug shi; user: "make it so you can turn off the launcher from going to tray please"; merged into CE main 2026-12-31; not pushed)
 - Settings > Launch > Launcher > Keep running in the tray (`ui.tray` in the launcher's settings.json), on as before. On: Play hides the launcher in the

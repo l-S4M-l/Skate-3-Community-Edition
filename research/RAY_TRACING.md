@@ -202,6 +202,9 @@ The last two switches together, same camera path before and after, 7 frames each
 
 The commit of the last two switches says 33.2 ms for all off: that was read from the unfinished run; 36.0 is the whole run's.
 
+**Tried later and dropped** (2026-12-31, PERFORMANCE.md section 26): opacity micromaps for the leaves (slower in full sun), the sun at a hit by the world's shadow map, no copy for the wet ground with
+rays on, the rays' sky cube at 60 faces a second.
+
 **NOT measured**: the last two switches together in a real build, San Vanelona (its three runs ended at once: a hidden run there needs `SKATE1_DATA` and `SKATE2_DATA` set to the two ISOs), Medium and Low, rain
 and snow, and any card but this one. Only seen on driifty's own screen: University at Medium 67 to 82 fps, Industrial at Medium 61 to 70, San Vanelona about 40 at High and 52 at Low.
 
