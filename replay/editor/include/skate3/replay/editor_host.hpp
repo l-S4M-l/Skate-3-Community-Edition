@@ -180,7 +180,8 @@ public:
     double render_step() const { return !render_begun_ ? render_lead_step : render_drawn_ ? 1.0 / render_rate() : 0.0; } // the HUD's seconds since the last pass
     std::uint64_t hud_tick() const {
         const int left = !rendering() ? 0 : studio_active() ? studio->export_lead() : screen->export_lead();
-        return shown_tick_ - std::min(shown_tick_, static_cast<std::uint64_t>(left * render_lead_step * 60.0));
+        // (there a pass early: a frame's HUD is laid out before that frame's tick is known)
+        return shown_tick_ - std::min(shown_tick_, static_cast<std::uint64_t>(std::max(left - 1, 0) * render_lead_step * 60.0));
     }
 
     bool active() const { return screen && screen->is_open(); }

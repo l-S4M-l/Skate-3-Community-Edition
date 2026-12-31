@@ -33,7 +33,13 @@ RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-1
   the Replay Editor's own motion blur as the editor shows it (TU3's: SetICEMatrix keeps the last frame's camera), where a re-run ride had play's picture without it.
 - The HUD at the first frame: 28 passes come before it, in which the HUD alone plays the 3.5 s up to it (`EditorHost::hud_tick`), as the old render's run-up did.
 - The hidden copy stays for Export to Blender, Validate, a loaded file's missing sound, `--render` on the command line and the launcher's Reel page.
-- State: not merged; checks follow.
+- Checked, on CE main 9d596b0a merged in: full build (0 warnings), 296 of 296 tests; after that one line (`hud_tick`, a pass early), built with the replay editor's test and
+  the Party Play render again. Hidden renders on the NVIDIA card, sizes and frame counts right, sound in each: the live ride from the editor's menu (1080p60), a saved demo
+  (720p60: 2.2 s, the hidden copy 18.8 s for the same clip, same moments and scores), World Only with both masks, 4K without the HUD, a cancel half way (no file left, the
+  game's size and filter back), the Advanced Editor's Best Quality (56 s for 1 s of 1080p60: 32 renders a frame at 4 times the pixels), a Party Play demo ("Go!", timer and score
+  right from the first frame).
+- NOT checked: by hand with a pad, AMD / Intel cards, Skate 1 / Skate 2 maps and their HUDs, keyed cameras and slow motion in a real video (tests only), a minimised window.
+- State: NOT merged; waits for the user's word.
 
 MOTION BLUR, OFF BY DEFAULT (2026-12-30, branch `motion-blur` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
   user: "yo add motion blur option in the setting DO NOT TURN IT ON BY DEFAULT"; merged into CE main 2026-12-31, "Merge it"; not pushed)
