@@ -65,10 +65,11 @@ A character goes as S3CI version 1 items the server's check_item already takes (
   triangle);
 - parts: slot `CharacterPart`, model = the character id, material = the part key (`0xCE62 << 48 | FNV-1a(hex id ":" index)`),
   base_under_material = the index, location opaque / mask / blend, cloth = the alpha cutoff; pictures image (base colour, factor
-  baked), normal, roughness (occlusion / roughness / metallic packed), emissive; one skinned mesh on every joint, at most 65,536
-  triangles a part.
+  baked), normal, roughness (occlusion / roughness / metallic packed), emissive; one skinned mesh on every joint, at most
+  as many triangles and points a part as the server takes of a mesh (`items::Limits`: 200,000 and 300,000, an older server 65,536 and 65,535).
 
-Limits: 50,000 points (online_items.hpp character_stream_vertices) and 20 parts; past them the sender sends nothing for the character
+Limits: 200,000 triangles (online_items.hpp character_stream_triangles; 50,000 points before 2026-12-31, which such a game still holds
+to) and 20 parts; past them the sender sends nothing for the character
 and receivers draw the default skater. A receiver keeps the items by hash, assembles the character only when every announced item is
 here (assemble_character: parts of that character on that skeleton, the joint graph a tree, the limits again), then builds it on its own
 reference skater. Until then, past the limits, or with **Custom Meshes** off (Mods > Other, config.ini `online_custom_meshes`) or this

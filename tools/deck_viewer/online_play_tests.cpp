@@ -325,6 +325,102 @@ void textures_off_tests() {
     check(exchange.take_requests().size() == 1, "switched on again: asked for now");
 }
 
+// ==== item limits ==== the most the player lets their game load: a bigger item is not asked for, one with more triangles not used.
+void item_limit_tests() {
+    namespace items = online::items;
+    const auto ref = [](std::uint64_t key, std::uint8_t hash, std::uint32_t size) { items::ItemRef r; r.key = key; r.hash.fill(hash); r.size = size; return r; };
+    const std::uint64_t skeleton = 0xCE61000000000001ull, part = 0xCE62000000000001ull;
+    check(online_items::is_character_item_key(skeleton) && online_items::is_character_item_key(part) && !online_items::is_character_item_key(0xCE5C000000000001ull), "a character's items");
+    {
+        online_items::Exchange game;
+        game.set_wanted({100, 1});
+        game.manifest(7, {ref(1, 1, 100), ref(2, 2, 101)});
+        check(game.take_requests().size() == 1, "an item past the player's size is not asked for");
+        game.manifest(8, {ref(skeleton, 3, 10), ref(part, 4, 60), ref(part + 1, 5, 60)});
+        check(game.take_requests().empty(), "nor any of a character past it");
+        game.set_wanted({130, 1});
+        game.manifest(8, {ref(skeleton, 3, 10), ref(part, 4, 60), ref(part + 1, 5, 60)});
+        check(game.take_requests().size() == 3, "all of one within it");
+    }
+    items::Item item;
+    item.pack = "their_pack"; item.key = item.name = "Tee"; item.model = 1;
+    items::Item::Texture t;
+    t.width = t.height = 4;
+    t.data.assign(items::texture_bytes(t.format, 4, 4), 0);
+    item.textures.push_back(t);
+    items::Item::Shape m;
+    m.joints = {"Hips"};
+    m.positions = {{0.f, 1.f, 0.f}, {0.1f, 1.f, 0.f}, {0.f, 1.1f, 0.f}};
+    m.normals.assign(3, {0.f, 0.f, 1.f}); m.uvs.resize(3); m.joint_index.resize(3); m.weights.assign(3, {1.f, 0.f, 0.f, 0.f});
+    m.indices = {0, 1, 2, 0, 1, 2};
+    item.slot = "OuterTorso";
+    item.meshes.push_back(m);
+    const auto bytes = items::encode_item(item);
+    for (const std::size_t triangles : {1u, 2u}) {
+        online_items::Exchange game;
+        game.set_wanted({items::MAX_ITEM, triangles});
+        items::ServerItemMessage chunk;
+        chunk.kind = items::ServerItemMessage::Kind::Chunk;
+        chunk.hash = online::sha256(bytes); chunk.total = static_cast<std::uint32_t>(bytes.size()); chunk.data = bytes;
+        game.manifest(7, {{5, chunk.hash, chunk.total}});
+        game.chunk(chunk);
+        for (int k = 0; k < 5000 && game.checking(); ++k) { game.tick(0); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        check(game.take_ready().size() == (triangles == 2 ? 1u : 0u), "an item of 2 triangles is used up to the player's limit");
+    }
+}
+
+// A character cut into parts shares few points between them, whatever order its file lists its triangles in (scattered here).
+void character_parts_tests() {
+    namespace items = online::items;
+    constexpr std::uint32_t side = 60, line = side + 1;
+    std::vector<float> points, uvs;
+    std::vector<std::uint32_t> corners;
+    for (std::uint32_t y = 0; y < line; ++y)
+        for (std::uint32_t x = 0; x < line; ++x) {
+            points.insert(points.end(), {float(x) / side, 1.8f * float(y) / side, 0.f});
+            uvs.insert(uvs.end(), {float(x) / side, float(y) / side});
+        }
+    for (std::uint32_t i = 0; i < side * side; ++i) {
+        const auto q = i * 1009 % (side * side), a = q / side * line + q % side;
+        corners.insert(corners.end(), {a, a + 1, a + line, a + line, a + 1, a + line + 1});
+    }
+    const auto n = [](std::size_t v) { return std::to_string(v); };
+    std::string json = R"({"asset":{"version":"2.0"},"nodes":[{"name":"Hips","children":[1]},{"mesh":0}],"skins":[{"joints":[0]}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},"indices":2}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":)" + n(line * line) +
+        R"(,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":)" + n(line * line) + R"(,"type":"VEC2"},{"bufferView":2,"componentType":5125,"count":)" + n(corners.size()) +
+        R"(,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":)" + n(points.size() * 4) + R"(},{"buffer":0,"byteOffset":)" + n(points.size() * 4) +
+        R"(,"byteLength":)" + n(uvs.size() * 4) + R"(},{"buffer":0,"byteOffset":)" + n((points.size() + uvs.size()) * 4) + R"(,"byteLength":)" + n(corners.size() * 4) +
+        R"(}],"buffers":[{"byteLength":)" + n((points.size() + uvs.size() + corners.size()) * 4) + "}]}";
+    while (json.size() % 4) json += ' ';
+    const auto bytes = static_cast<std::uint32_t>((points.size() + uvs.size() + corners.size()) * 4), text = static_cast<std::uint32_t>(json.size());
+    const std::uint32_t head[] = {0x46546C67u, 2u, 28 + text + bytes, text, 0x4E4F534Au}, bin[] = {bytes, 0x004E4942u};
+    const auto file = std::filesystem::temp_directory_path() / "skate3_online_play_tests_character.glb";
+    {
+        skate3::io::ofstream out(file, std::ios::binary | std::ios::trunc);
+        const auto put = [&](const void* data, std::size_t size) { out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size)); };
+        put(head, sizeof head); put(json.data(), json.size()); put(bin, sizeof bin);
+        put(points.data(), points.size() * 4); put(uvs.data(), uvs.size() * 4); put(corners.data(), corners.size() * 4);
+    }
+    const auto id = assets::full_character_id("pack", "man");
+    assets::set_full_characters({{"pack", "Pack", "man", "Man", id, false, file, {}}});
+    items::Limits limits;
+    limits.indices = 6000; // 2000 triangles a part
+    std::string why;
+    const auto made = online_items::make_character_items(id, limits, why);
+    check(made && made->size() == 5, "7200 triangles go as a skeleton and four parts " + why);
+    if (made && made->size() == 5) {
+        std::vector<items::Item> got;
+        for (const auto& [key, item] : *made) got.push_back(items::decode_item(item));
+        const std::vector<const items::Item*> parts{&got[1], &got[2], &got[3], &got[4]};
+        const auto whole = online_items::assemble_character(got[0], parts);
+        std::size_t triangles = 0;
+        for (const auto& p : whole.primitives) triangles += p.indices.size() / 3;
+        check(triangles == 7200 && whole.vertex_count() < line * line * 5 / 4, "whole again, with " + n(whole.vertex_count()) + " points for its " + n(line * line));
+    }
+    assets::set_full_characters({});
+    std::filesystem::remove(file);
+}
+
 // ==== live rename ==== when the second connection, under the new name, takes over from the player's old self (user 7).
 void rename_tests() {
     using Next = op::Rename::Next;
@@ -413,6 +509,8 @@ int main(int argc, char** argv) {
         steady_tests();
         round_pace_tests();
         textures_off_tests();
+    item_limit_tests();
+    character_parts_tests();
         afk_tests();
         rename_tests();
         auto bank = std::make_shared<anim::abin::Bank>(anim::abin::Bank::load(argv[1]));

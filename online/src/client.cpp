@@ -281,7 +281,7 @@ void ClientCore::update(TimePoint now) {
             const Key32& key = handshake_->public_key();
             Bytes connect = connect_datagram(nonce_, key, build_.connect_proof(nonce_, key));
             if (ask_items_) { // ==== custom items ==== asked after the proof (a server without them reads up to the proof only)
-                const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
+                const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT | items::FEATURE_BIG_ITEMS);
                 connect.insert(connect.end(), ask.begin(), ask.end());
             }
             outgoing_.push_back(std::move(connect));

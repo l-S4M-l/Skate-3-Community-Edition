@@ -149,7 +149,8 @@ Every Replay Editor's menu (a demo's or your own game's) also has **HUD: On / Of
 moment on screen (scrubbing too): the trick display with its score, and in a challenge the score bar (a Session Spot's
 cumulative score), timer, leaderboard and the rest. On by default; Off for clean footage. It is the HUD of the run the editor
 shows: a demo's from its file, your own game's from this map's run (with a Party Play or online round still going on, that
-round's HUD stays as it is now). A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
+round's HUD stays as it is now). In an online free skate the other players' names are never in the editor's
+picture. A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
 Render Video has its own choice (Show, below).
 
 Every Replay Editor's menu also has **Quick Export** (under **Export...** when there is more to export to): the clip between the two heads, played once inside the game and written

@@ -2922,6 +2922,7 @@ struct OnlineItemsState {
     std::vector<online_items::Exchange::Ready> pending;
     std::future<Applied> apply_job;
     bool set_up=false;
+    online_items::items::Limits limits=online_items::items::SMALL_LIMITS,make_limits,character_limits; // what this game's items are made for, and each job's
     // ==== full characters ==== (online_items.hpp) this game's character as items (made on a worker, once a character), and the
     // characters other players wear: their items by hash (built into their puppets once every one of them is here)
     std::uint64_t character=0;bool character_dirty=false;
@@ -2937,7 +2938,7 @@ struct OnlineItemsState {
     std::map<online_items::items::Hash,std::string> picture_names;
     struct PictureDone{online_items::items::Hash hash{};std::uint64_t key=0;std::string name,why;};
     std::vector<std::future<PictureDone>> picture_jobs;
-    bool pictures_capped_logged=false;
+    bool capped_logged=false;
 };
 // ==== full characters ==== (user 2026-12-08: "allow a toggle in other that turns off custom mesh rendering") Game Settings > Mods > Other >
 // Custom Meshes: off, other players' characters are the default skater (their items are not even asked for) and their pack items with a
@@ -2995,6 +2996,8 @@ static std::vector<std::shared_ptr<const online_items::items::Item>> online_char
         if(r.key==character)skeleton=it->second;else parts.push_back(it->second);
     }
     if(!skeleton||parts.empty())return out;
+    std::size_t triangles=0;for(const auto& p:parts)for(const auto& m:p->meshes)triangles+=m.indices.size()/3;
+    if(triangles>online.items().wanted().triangles)return out; // more than this game loads: the default skater
     std::sort(parts.begin(),parts.end(),[](const auto& a,const auto& b){return a->base_under_material<b->base_under_material;});
     out.push_back(skeleton);out.insert(out.end(),parts.begin(),parts.end());
     return out;
@@ -3097,33 +3100,40 @@ static void online_items_frame(online_play::Session& online){
             if(assets::is_full_character(key)||online_items::is_character_part_key(key))return !db||!online_custom_meshes();
             if(online_items::is_picture_key(key))return !assets::custom_logos_shown(); // ==== custom pictures online ==== always asked for (by hash: once), none with Custom Logos off
             return !db||db->materials.contains(key)||db->models.contains(key);});
+        exchange.set_wanted({std::uint64_t(g_session_config.online_custom_item_mb.value_or(playtest_config::default_online_custom_item_mb))<<20,
+                             std::size_t(g_session_config.online_custom_mesh_triangles.value_or(playtest_config::default_online_custom_mesh_triangles))});
+    }
+    if(s.limits!=exchange.limits()){ // a server with other limits than the last: this game's items again, for them
+        s.limits=exchange.limits();
+        s.made.clear();s.wear_dirty=true;
+        s.character_made.clear();s.character_made_for=0;s.character_dirty=true;
     }
     // ==== full characters ==== this game's character as items: made on a worker, once a character, then announced with the rest
-    // ==== custom pictures online ==== then the pictures, while the manifest's limits hold (24 items, 32 MiB): past them a picture stays
-    // home (the others see that part without it), as does anything after it
+    // ==== custom pictures online ==== then the pictures. All while the manifest's limits hold (24 items, 64 MiB; an older server's 32): what
+    // does not fit stays home (the others see that part without it), a character whole
     const auto set_local=[&]{
         std::vector<online_items::Exchange::Local> local;
-        for(const auto key:s.wear)if(const auto it=s.made.find(key);it!=s.made.end())local.push_back(it->second);
-        if(s.character&&s.character_made_for==s.character)local.insert(local.end(),s.character_made.begin(),s.character_made.end());
-        std::uint64_t bytes=0;for(const auto& l:local)bytes+=l.bytes->size();
-        std::size_t left_home=0;
-        for(const auto& p:s.pictures)if(const auto it=s.made.find(p.key);it!=s.made.end()){
-            if(local.size()+1>online_items::items::MAX_MANIFEST_ITEMS||bytes+it->second.bytes->size()>online_items::items::MAX_MANIFEST_BYTES){++left_home;continue;}
-            bytes+=it->second.bytes->size();local.push_back(it->second);}
-        if(left_home&&!s.pictures_capped_logged){s.pictures_capped_logged=true;std::cout<<"ONLINE custom pictures: "<<left_home<<" not shared (a player shares 24 items and 32 MiB at most)\n";}
+        std::uint64_t bytes=0;std::size_t left_home=0;
+        const auto add=[&](const std::vector<online_items::Exchange::Local>& together){
+            std::uint64_t size=0;for(const auto& l:together)size+=l.bytes->size();
+            if(local.size()+together.size()>online_items::items::MAX_MANIFEST_ITEMS||bytes+size>s.limits.manifest){left_home+=together.size();return;}
+            bytes+=size;local.insert(local.end(),together.begin(),together.end());};
+        for(const auto key:s.wear)if(const auto it=s.made.find(key);it!=s.made.end())add({it->second});
+        if(s.character&&s.character_made_for==s.character)add(s.character_made);
+        for(const auto& p:s.pictures)if(const auto it=s.made.find(p.key);it!=s.made.end())add({it->second});
+        if(left_home&&!s.capped_logged){s.capped_logged=true;std::cout<<"ONLINE custom items: "<<left_home<<" not shared (a player shares 24 items and "<<(s.limits.manifest>>20)<<" MiB at most)\n";}
         exchange.set_local(std::move(local));};
     if(s.character_job.valid()&&s.character_job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         auto [id,made]=s.character_job.get();
-        s.character_made_for=id;s.character_made=std::move(made);
-        set_local();
+        if(s.character_limits==s.limits){s.character_made_for=id;s.character_made=std::move(made);set_local();} // (else: being made again)
     }
     if(s.character_dirty&&!s.character_job.valid()){
         s.character_dirty=false;
         if(!s.character||s.character==s.character_made_for)set_local();
-        else s.character_job=std::async(std::launch::async,[id=s.character]{
+        else s.character_job=std::async(std::launch::async,[id=s.character,limits=s.character_limits=s.limits]{
             std::vector<online_items::Exchange::Local> out;std::string why;
             const auto began=std::chrono::steady_clock::now();
-            if(auto items=online_items::make_character_items(id,why)){
+            if(auto items=online_items::make_character_items(id,limits,why)){
                 for(auto& [key,bytes]:*items){
                     online_items::Exchange::Local l;l.key=key;l.hash=online_play::net::sha256(bytes);
                     l.bytes=std::make_shared<const online_play::net::Bytes>(std::move(bytes));out.push_back(std::move(l));}
@@ -3136,15 +3146,14 @@ static void online_items_frame(online_play::Session& online){
     // this game's own: made on a worker, once each
     if(s.make_job.valid()&&s.make_job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         auto made=s.make_job.get();
-        for(const auto& l:made)s.made[l.key]=l;
-        set_local(); // (with the character's items, ==== full characters ====)
+        if(s.make_limits==s.limits){for(const auto& l:made)s.made[l.key]=l;set_local();} // (with the character's items, ==== full characters ====)
     }
     if(s.wear_dirty&&!s.make_job.valid()){
         s.wear_dirty=false;
         std::vector<std::uint64_t> todo;for(const auto key:s.wear)if(!s.made.contains(key))todo.push_back(key);
         std::vector<online_items::WornPicture> pictures;for(const auto& p:s.pictures)if(const auto m=s.made.find(p.key);m==s.made.end()||m->second.still!=p.still)pictures.push_back(p); // (a GIF from the face onto a shirt: with its frames now)
         if(todo.empty()&&pictures.empty())set_local(); // (a picture taken off: announced without it)
-        else s.make_job=std::async(std::launch::async,[todo,pictures]{
+        else s.make_job=std::async(std::launch::async,[todo,pictures,limits=s.make_limits=s.limits]{
             std::vector<online_items::Exchange::Local> out;
             for(const auto& p:pictures){ // ==== custom pictures online ====
                 std::string why;
@@ -3160,7 +3169,7 @@ static void online_items_frame(online_play::Session& online){
             for(const auto key:todo){
                 std::string why;
                 const auto began=std::chrono::steady_clock::now();
-                if(auto bytes=online_items::make_item(key,why)){
+                if(auto bytes=online_items::make_item(key,limits,why)){
                     // test aid (HOST): SKATE3_ONLINE_TEST_BAD_ITEM=container sends a broken container under its own hash (the server's
                     // structure check refuses it), =hash sends other bytes than the hash announced (the server's SHA-256 check refuses them)
                     char* bad=nullptr;std::size_t bad_n=0;std::string bad_mode;if(_dupenv_s(&bad,&bad_n,"SKATE3_ONLINE_TEST_BAD_ITEM")==0&&bad)bad_mode=bad;std::free(bad);
@@ -4762,6 +4771,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.no_board_magnetism)no_board_magnetism=*config.no_board_magnetism; // ==== no board magnetism ====
                 if(!g_session_config.online_custom_meshes)g_session_config.online_custom_meshes=config.online_custom_meshes; // ==== full characters ==== a choice made in play wins over the file
                 if(!g_session_config.online_custom_textures)g_session_config.online_custom_textures=config.online_custom_textures; // ==== custom textures ==== (the same)
+                g_session_config.online_custom_item_mb=config.online_custom_item_mb;g_session_config.online_custom_mesh_triangles=config.online_custom_mesh_triangles;
                 if(config.shader_notice)viewer::host::PauseMenuHost::shader_notice()=*config.shader_notice; // ==== shader notice ====
                 if(config.instant_marker_teleport)instant_marker_teleport=*config.instant_marker_teleport; // ==== instant marker teleport ====
                 if(config.online_free_roam)online_free_roam=*config.online_free_roam; // ==== online free roam ====
@@ -26198,8 +26208,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                     out.maps=std::move(loaded.maps);};
                                 try{
                                     if(!online_text.empty()&&online_character_id){ // ==== full characters ==== its items, else the default skater (below)
-                                        if(online_character.empty())out.what="the default skater (their character is not here: still coming, over the "+
-                                            std::to_string(online_items::character_stream_vertices)+"-vertex limit, or Custom Meshes off)";
+                                        if(online_character.empty())out.what="the default skater (their character is not here: still coming, past this game's limits, or Custom Meshes off)";
                                         else{
                                             std::vector<const online_items::items::Item*> parts;
                                             for(std::size_t k=1;k<online_character.size();++k)parts.push_back(online_character[k].get());
@@ -26387,7 +26396,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                          <<" hips steps turned back, step "<<online_m.least<<" to "<<online_m.most<<" m, shown "<<view.playout_delay<<" ticks behind its newest frame\n";
                                 online_m.frames=online_m.stalled=online_m.back=online_m.hips_back=0;online_m.least=1e9f;online_m.most=0.f;}
                         }
-                        if(online_font&&park_editor::label_font_scale){
+                        if(online_font&&park_editor::label_font_scale&&!(menu&&menu->replay_active())){ // (user 2026-12-30: no player names in the Replay Editor)
                             const std::size_t first=online_labels.size();
                             park_editor::append_label(online_labels,*online_font,*park_editor::label_font_scale,{puppet.hips[12],puppet.hips[13]+1.3f,puppet.hips[14]},{online_eye.x,online_eye.y,online_eye.z},view.name);
                             int online_team=online_host&&online_host->team_challenge()&&view.round_index>=0?online_host->player_team(view.round_index):-1; // ==== team mode ====
@@ -28813,7 +28822,7 @@ static int deck_viewer_main(int argc,char** argv){
         if(!c){std::cerr<<"CHARACTER_ONLINE no character "<<argv[2]<<" in this game's packs\n";return 1;}
         try{
             std::string why;
-            auto made=online_items::make_character_items(*id,why);
+            auto made=online_items::make_character_items(*id,{},why);
             if(!made){std::cout<<"CHARACTER_ONLINE not sent: "<<why<<'\n';return 2;}
             std::vector<online_items::items::Item> got;std::size_t bytes=0;
             for(const auto& [key,b]:*made){bytes+=b.size();got.push_back(online_items::items::decode_item(b));

@@ -2215,7 +2215,7 @@ this game plays as before.
   - Limit: the game has to open an item to draw it, so someone who takes the running game's memory apart on their own PC can still get at it.
 - **Sending** (`online_items_wear` / `online_items_frame`, main.cpp): the created skater's select lines name its pack items;
   each is made once on a worker (`make_item`: its images scaled to at most 1024, the maps 512, BC-compressed; its meshes as
-  `read_custom_cosmetic_mesh` reads them; smaller pictures until it fits 8 MiB) and announced after the look (`Session`, never within
+  `read_custom_cosmetic_mesh` reads them; smaller pictures until it fits the server's limit, see "Bigger custom items") and announced after the look (`Session`, never within
   2 s of the last manifest). Uploads are paced at 1 MiB/s and only while under 96 reliable fragments are in flight
   (`ClientCore::send_uploads`), so the game's own messages never wait behind item data. Only this game's installed packs go.
 - **Receiving.** A manifest's item this game lacks (`known`: its database, own packs or received) is read from `<gamedata or
@@ -2248,6 +2248,22 @@ this game plays as before.
   read back exactly; `custom_items_client`: the connect without / with the ask, no grant from an older server, item messages only
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
+
+### Bigger custom items (2026-12-30, branch online-item-limits; the Rust port's branch item-limits)
+
+User: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher". DESIGN, this port's own.
+- **Limits** (`ce_items.hpp`): an item 30 MiB (was 8), a player's items 64 MiB (32), a mesh 200,000 triangles (65,536) and 300,000 points
+  (65,535), its 2 cm cubes 1,000,000 (300,000). The old ones are `SMALL_LIMITS`. A picture of the player's stays within them (6 MiB).
+- **Older games and servers.** A game from before leaves the server at a manifest past `SMALL_LIMITS`, and a server from before drops the
+  player who sends one (and silences one who uploads a mesh past them). So the connect asks for feature bit 4 (`FEATURE_BIG_ITEMS`, 16), a
+  new server grants it with the new sizes, and `Grant::limits()` is what this game's items are made for: `SMALL_LIMITS` without the bit.
+  The new server leaves the items past the old sizes out of what it tells a connection without the bit.
+- **Another server than the last** with other limits: `Exchange::set_limits` drops what is announced and main.cpp makes the items again.
+- **Full characters** go up to 200,000 triangles on every server (their parts are split at the server's mesh limits); a game from before
+  shows the default skater past 50,000 points.
+- **The player's own limits** (`online_custom_item_mb`, `online_custom_mesh_triangles`; `Exchange::Wanted`): what is bigger is not asked
+  for (its size is in the manifest, a character's summed), and one with more triangles is kept in the cache but not used. Both count as
+  missing, so the game's own version shows, or the default skater.
 
 ### Custom items shadowban (2026-12-23, branch item-shadowban)
 
@@ -2861,7 +2877,8 @@ modifyibg wispps server".
   (512 px at 24 fps for up to 1 s; 256 px at 12+ fps up to 8 s; else 128 px at 8+ fps, cut at 384 frames), laid out in rows on up
   to six 1024 x 1024 pages, the six texture roles in turn (the server only checks that roles are distinct and below 6);
   material = the frame count, base_under_material = frame_ms | side << 16 | pages << 32. At most 6 MiB an item. The manifest's
-  limits (24 items, 32 MiB a player) are kept by the sender: the character's and pack items first, pictures while they fit.
+  limits (24 items, 64 MiB a player, an older server's 32) are kept by the sender: pack items first, then the character, then pictures,
+  each while it fits.
 - **Sending.** `online_items_wear` reads the look's `stamp_png` lines (`worn_pictures`, the player's own `local-png:` names only),
   the make job builds each picture once (`make_picture_item`: `load_local_cas_graphic` at 1024, or `local_cas_movie_ms` +
   `sample_local_cas_movie`), `set_local` announces them after the look.
