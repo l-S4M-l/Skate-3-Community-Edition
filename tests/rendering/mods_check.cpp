@@ -90,7 +90,7 @@ int main() {
             constexpr Expected expected[] = {
                 {"christmas", "christmas", true}, {"classic-look", "classic_look", false}, {"clean-replays", "clean_replays", true}, {"custom-challenges", "custom_challenges", true},
                 {"custom-font", "custom_font", true}, {"custom-logos", "custom_logos", true}, {"graphics-overhaul", "graphics_overhaul", true},
-                {"hud-colours", "hud_colours", true}, {"hud-style", "hud_style", true}, {"media-controls", "media_controls", false},
+                {"hud-colours", "hud_colours", true}, {"media-controls", "media_controls", false},
                 {"movable-hud", "movable_hud", true}, {"party-play-plus", "party_play_plus", true}, {"pb-leaderboard", "pb_leaderboard", true},
                 {"realistic-mod", "realistic_mod", false}, {"trick-packs", "trick_packs", true},
                 {"weather", "weather", true}};
@@ -100,8 +100,8 @@ int main() {
                 keys = keys && all[i].config_key == expected[i].key;
                 defaults = defaults && all[i].default_on == expected[i].on;
             }
-            check(ids, "the game has sixteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, HUD Style and Custom "
-                       "Challenges in 2026-12-09, PB Leaderboard 2026-12-11, Trick Packs 2026-12-16, Classic Look 2026-12-26)");
+            check(ids, "the game has fifteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, Custom Challenges in "
+                       "2026-12-09, PB Leaderboard 2026-12-11, Trick Packs 2026-12-16, Classic Look 2026-12-26 with HUD Style in it since 2026-12-31)");
             check(keys, "each has its on / off key for the launcher's config.ini");
             check(defaults, "every mod starts on but Classic Look, Media Controls and the Realistic Mod");
             check(modding::mod_id("Graphics_Overhaul") == std::optional<std::string>("graphics-overhaul") && !modding::mod_id("nope"),
@@ -260,6 +260,22 @@ int main() {
                 (void)next_map.take_log();
                 check(kept() && row("Look").text() == "Skate 2" && row("HUD").text() == "Skate 1", "Classic Look: the picks stay on the next map");
             }
+            mm.set_enabled("classic-look", false);
+            fs::remove_all(priv / "mod-data" / "classic-look");
+            // a HUD picked in HUD Style, a mod of its own until 2026-12-31, is Classic Look's HUD row, once; with `use` off it only goes
+            const auto old_pick = priv / "mod-data" / "hud-style" / "storage.txt";
+            const auto pick = [&](const char* game) { fs::create_directories(old_pick.parent_path()); std::ofstream(old_pick) << "game\ts:" << game << '\n'; };
+            pick("skate2");
+            check(modding::take_hud_style(priv, true) && !fs::exists(old_pick) && !modding::take_hud_style(priv, true), "HUD Style's Skate 2 HUD is taken, once");
+            mm.set_enabled("classic-look", true);
+            const auto now = assets::classic_look();
+            check(now.on && now.look == P::match_map && now.hud == P::skate2 && now.colours == P::same_as_look && now.effects == P::same_as_look &&
+                      now.camera == P::skate3,
+                  "Classic Look has it: the HUD alone, the rest as without the mod");
+            pick("skate1");
+            check(!modding::take_hud_style(priv, false) && !fs::exists(old_pick), "one that was off, or under Classic Look, changes nothing");
+            pick("skate3");
+            check(!modding::take_hud_style(priv, true) && row("HUD").text() == "Skate 2", "Skate 3's neither");
             mm.set_enabled("classic-look", false);
             fs::remove_all(priv / "mod-data" / "classic-look");
         }
@@ -672,14 +688,14 @@ int main() {
             tick(90);
         };
 
-        // A mod's page, from the Mods list by its card's name (==== mods list ==== the host's cards; HUD Colours, HUD Style and Movable
+        // A mod's page, from the Mods list by its card's name (==== mods list ==== the host's cards; Classic Look, HUD Colours and Movable
         // HUD are the rows of HUD Options' page).
         auto open_mod = [&](std::string_view name) {
             for (int k = 0; k < 4 && (options->is_open() || mods->is_open()); ++k) press(assets::FeInput::back);
             tick(60);
             host->open_screen("Mods");
             tick(120);
-            const bool grouped = name == "HUD Colours" || name == "HUD Style" || name == "Movable HUD";
+            const bool grouped = name == "Classic Look" || name == "HUD Colours" || name == "Movable HUD";
             const std::string_view card = grouped ? std::string_view("HUD Options") : name;
             const auto view = mods->mod_list();
             int index = -1;
@@ -689,8 +705,8 @@ int main() {
             if (mods->mod_list()->selected != index) throw std::runtime_error("the cursor did not reach " + std::string(card));
             press(assets::FeInput::select);
             tick(90);
-            if (grouped) { // HUD Options' page: HUD Colours, HUD Style, Movable HUD
-                if (name != "HUD Colours") press(assets::FeInput::down);
+            if (grouped) { // HUD Options' page: Classic Look, HUD Colours, Movable HUD
+                if (name != "Classic Look") press(assets::FeInput::down);
                 if (name == "Movable HUD") press(assets::FeInput::down);
                 press(assets::FeInput::select);
                 tick(90);
@@ -713,8 +729,8 @@ int main() {
         check(mods->is_open() && !options->is_open(), "Options opens Mods directly via the pause menu");
         print_shown("in Mods");
         check(has(u"HUD Options") && has(u"Graphics Overhaul") && has(u"Custom Logos") && !has(u"Clean Replays") && !has(u"HUD Colours") &&
-                  !has(u"HUD Style"),
-              "Mods lists the mods by name (HUD Colours, HUD Style and Movable HUD as HUD Options; Clean Replays runs but is not listed)");
+                  !has(u"Classic Look"),
+              "Mods lists the mods by name (Classic Look, HUD Colours and Movable HUD as HUD Options; Clean Replays runs but is not listed)");
 
         press(assets::FeInput::back);
         tick(120);
@@ -1701,11 +1717,11 @@ int main() {
             }
         }
 
-        // ==== HUD Style ==== (research/modding/HUD_STYLE.md) HUD Options > HUD Style: the HUD row (Skate 3 / Skate 2 / Skate 1) builds the
-        // HUD screens from that game's own movies (Skate 2's found as "skate 2 data\data" up the tree or SKATE2_DATA, Skate 1's from
-        // SKATE1_DATA: without them those checks are skipped); the menus stay Skate 3's.
+        // ==== Classic Look ==== (research/modding/HUD_STYLE.md) HUD Options > Classic Look: the HUD row (Same as Look / Skate 3 / Skate 2 /
+        // Skate 1) builds the HUD screens from that game's own movies (Skate 2's found as "skate 2 data\data" up the tree or SKATE2_DATA,
+        // Skate 1's from SKATE1_DATA: without them those checks are skipped); the menus stay Skate 3's.
         {
-            const auto style_storage = [&] { return read(priv / "mod-data" / "hud-style" / "storage.txt"); };
+            const auto style_storage = [&] { return read(priv / "mod-data" / "classic-look" / "storage.txt"); };
             const auto source = [&] { auto* hud = host->trick_display_screen(); return hud ? std::string(hud->source()) : std::string(); };
             const auto draws = [&] { // the trick display with a trick up: something drawn, tilted in Skate 2's HUD only
                 auto* hud = host->trick_display_screen();
@@ -1806,15 +1822,19 @@ int main() {
             using G = assets::HudGame;
             check(host->hud_game() == G::skate3 && source().ends_with("hud2/trickdisplay2.apt") && !source().starts_with("[Skate") && draws() &&
                       chat_shows(),
-                  "HUD Style starts on Skate 3's HUD (its chat line shown)");
-            open_mod("HUD Style");
-            print_shown("in HUD Style");
-            check(has(u"HUD") && has(u"Skate 3") && has(u"The pause menu and the other menus stay Skate 3's"),
-                  "its page: HUD (Skate 3), the menus staying Skate 3's");
+                  "the game starts on Skate 3's HUD (its chat line shown)");
+            mm.set_enabled("classic-look", true);
+            pump();
+            open_mod("Classic Look");
+            print_shown("in Classic Look");
+            check(has(u"Look") && has(u"Match Map") && has(u"HUD") && has(u"Same as Look") && has(u"Camera") && host->hud_game() == G::skate3,
+                  "Classic Look's page: Look (Match Map), HUD and the others (Same as Look); a Skate 3 map keeps Skate 3's HUD");
+            press(assets::FeInput::down); // Look
             press(assets::FeInput::down); // HUD
+            press(assets::FeInput::right); // Skate 3
             press(assets::FeInput::right);
             tick();
-            check(style_storage().find("game\ts:skate2") != std::string::npos && has(u"Skate 2"), "Right: Skate 2, saved");
+            check(style_storage().find("hud\ts:skate2") != std::string::npos && has(u"Skate 2"), "HUD, Right twice: Skate 2, saved");
             if (assets::hud_game_available(G::skate2)) {
                 check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] ") && source().ends_with("hud2/trickdisplay2.apt") && draws() &&
                           host->hud_central_screen() && host->hud_leaderboard_screen() && host->hud_countdown_screen() && chat_shows(),
@@ -1828,10 +1848,10 @@ int main() {
                 host->build_hud_screens();
                 check(!usual.empty() && std::ranges::equal(usual, wide, [](float a, float b) { return std::abs(a - b) < .001f; }),
                       "on a 21:9 screen every tilted piece looks as it does at 16:9");
-            } else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
+            } else check(host->hud_game() == G::skate3 && has(u"Needs your Skate"), "without Skate 2's files: Skate 3's HUD, the page says so");
             press(assets::FeInput::right);
             tick();
-            check(style_storage().find("game\ts:skate1") != std::string::npos && has(u"Skate 1"), "Right: Skate 1, saved");
+            check(style_storage().find("hud\ts:skate1") != std::string::npos && has(u"Skate 1"), "Right: Skate 1, saved");
             if (assets::hud_game_available(G::skate1))
                 check(host->hud_game() == G::skate1 && source().starts_with("[Skate 1] ") && source().ends_with("hudComponents/trickdisplay.apt") &&
                           host->trick_display_screen()->skate1() && draws() && host->hud_timer_screen() && host->hud_timer_screen()->skate1() &&
@@ -1887,50 +1907,33 @@ int main() {
             }
             press(assets::FeInput::right);
             tick();
-            check(style_storage().find("game\ts:skate3") != std::string::npos && host->hud_game() == G::skate3 && !source().starts_with("[Skate") && draws(),
-                  "Right again: back to Skate 3's own HUD");
-            if (assets::hud_game_available(G::skate2)) {
-                press(assets::FeInput::right); // Skate 2
-                tick();
-                mm.set_enabled("hud-style", false);
-                pump();
-                tick();
-                check(host->hud_game() == G::skate3 && !source().starts_with("[Skate"), "HUD Style off: Skate 3's HUD");
-                mm.set_enabled("hud-style", true);
-                pump();
-                tick();
-                check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] "), "on again: Skate 2's, as saved");
-                open_mod("HUD Style");
-                press(assets::FeInput::down);
-                press(assets::FeInput::left);
-                tick();
-                check(host->hud_game() == G::skate3 && style_storage().find("game\ts:skate3") != std::string::npos, "and back to Skate 3's for the rest");
-            }
-            // ==== Classic Look ==== on, it sets the HUD (the map's game), whatever HUD Style picks or does; off, HUD Style's pick is back
+            check(style_storage().find("hud\ts:look") != std::string::npos && host->hud_game() == G::skate3 && !source().starts_with("[Skate") && draws(),
+                  "Right again: Same as Look, back to Skate 3's own HUD");
             if (assets::hud_game_available(G::skate2)) {
                 assets::set_map_game(G::skate2);
+                pump();
+                tick();
+                check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] "), "a Skate 2 map: Skate 2's HUD");
+                mm.set_enabled("classic-look", false);
+                pump();
+                tick();
+                check(host->hud_game() == G::skate3 && !source().starts_with("[Skate"), "Classic Look off: Skate 3's HUD there too");
                 mm.set_enabled("classic-look", true);
                 pump();
                 tick();
-                check(host->hud_game() == G::skate2, "Classic Look on a Skate 2 map: Skate 2's HUD");
-                mm.set_enabled("hud-style", false);
-                pump();
-                tick();
-                check(host->hud_game() == G::skate2, "HUD Style off leaves Classic Look's HUD");
+                check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] "), "on again: Skate 2's");
                 open_mod("Classic Look");
                 check(has(u"Off (Video Settings)") && assets::look_now().effects == G::skate3, "its Screen Effects wait for Video Settings > Classic Effects");
                 assets::set_classic_effects(true);
                 open_mod("Classic Look");
                 check(!has(u"Off (Video Settings)") && assets::look_now().effects == G::skate2, "on: the row's game, a Skate 2 map's Skate 2");
                 assets::set_classic_effects(false);
-                mm.set_enabled("hud-style", true);
-                pump();
-                mm.set_enabled("classic-look", false);
-                pump();
-                tick();
-                check(host->hud_game() == G::skate3, "Classic Look off: HUD Style's own pick again");
                 assets::set_map_game(G::skate3);
             }
+            mm.set_enabled("classic-look", false);
+            pump();
+            tick();
+            check(host->hud_game() == G::skate3, "Classic Look off, Skate 3's HUD for the rest");
         }
 
         // ==== the ocean ==== the Water section: quality presets over the sea's parts, each still switchable (research/WATER.md 7c)

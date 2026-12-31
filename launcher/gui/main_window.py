@@ -54,17 +54,17 @@ MOD_FILTERS = ("all", "enabled", "builtin", "installed")  # the Mods page's All 
 # ==== support ==== the launch page's orange Support us button (user, 2026-12-09) opens this in the browser
 SUPPORT_URL = "https://ko-fi.com/skate3community"
 # ==== mods list ==== [mods] switches the game's own Mods list does not show (modding/src/builtin_mods.cpp), so no card here either:
-# Clean Replays still runs but is unlisted (user, 2026-12-08); Regular Board Catch and Skater Trail were taken out (the game drops
-# their keys at its next start, playtest_config::retired_mod_keys; a config.ini read before that still has them).
-UNLISTED_BUILTIN_MODS = {"clean_replays", "regular_board_catch", "skater_trail"}
+# Clean Replays still runs but is unlisted (user, 2026-12-08); Regular Board Catch and Skater Trail were taken out and HUD Style is a row
+# of Classic Look (the game drops their keys at its next start, playtest_config::retired_mod_keys; a config.ini read before that still has them).
+UNLISTED_BUILTIN_MODS = {"clean_replays", "regular_board_catch", "skater_trail", "hud_style"}
 # the game's mods that draw nothing without a pack: [mods] key -> (the pack's mod type, the game's folder for it, its name)
 PACK_MODS = {"weather": (WEATHER_TYPE, weather_folder, "Weather Pack"), "christmas": (CHRISTMAS_TYPE, christmas_folder, "Christmas Pack")}
-# ==== mods list ==== HUD Options: the game lists HUD Colours, HUD Style and Movable HUD as one card whose page opens each (user,
-# 2026-12-08 / 09); so does this page (user, 2026-12-09: "Group them"): one card with an arrow, its details a switch for each.
+# ==== mods list ==== HUD Options: the game lists HUD Colours, Movable HUD and Classic Look as one card whose page opens each (user,
+# 2026-12-08 / 31); so does this page (user, 2026-12-09: "Group them"): one card with an arrow, its details a switch for each.
 HUD_OPTIONS_ID = "builtin-group:hud_options"
-HUD_OPTIONS_MODS = ("hud_colours", "hud_style", "movable_hud")
-HUD_OPTIONS_SUMMARY = ("HUD Colours, HUD Style and Movable HUD: recolour the HUD and the menus, Skate 3's, 2's or 1's HUD, move and size "
-                       "every part of the HUD.")
+HUD_OPTIONS_MODS = ("hud_colours", "movable_hud", "classic_look")
+HUD_OPTIONS_SUMMARY = ("Classic Look, HUD Colours and Movable HUD: Skate 3's, 2's or 1's HUD, colours and camera, recolour the HUD and the "
+                       "menus, move and size every part of the HUD.")
 # ==== PB Leaderboard ==== a built-in mod's own switches (its page in the game, Game Settings > Mods > <mod>) on its card's details too
 # (user, 2026-12-11: "where is the toggle to turn on and off auto demo pbs"): config key -> (mod id, [(storage key, name, line)]). The
 # game reads them from the mod's storage at each run (viewer/examples/pb_book.hpp pb::setting); both start on.
