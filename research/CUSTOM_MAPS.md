@@ -632,6 +632,9 @@ level. MESH holds every level's triangles in runs (cell, level, material); LODS 
   On maps of ordinary size it makes no difference: Grind from up high (a copy, 1,687 cells) 377 frames per second with it and
   370 without, snow sesh from above (a copy, 267 cells) 935 and 943 (medians of four runs each, in balanced order; other builds
   were running beside it. Earlier runs that always started with it on showed it a little slower: that was the order).
+  A real town (1.4 million triangles, 2,072 cells, 1 x 1.5 km; twelve small cores, another session's hidden game beside it; off, on, on,
+  off, the median of the last half of 6,000 frames): from 220 m above 340 / 343 frames per second without it, 413 / 412 with it. On its
+  square 751 / 766 without, 737 / 740 with: 0.03 ms a frame lost where houses hide most of the far blocks.
 - snow sesh: 267 cells; 387,101 triangles, 69,566 at level 1, 32,416 at level 2; the pack 8.1 -> 8.5 MB, 5 s longer to pack. At the
   spawn (inside the tunnel) 104k -> 97k triangles drawn and the same picture (difference 0.0002); 927 clusters (the runs) instead
   of 4,286 HOST blocks, overdraw unchanged (1.71 per pixel).

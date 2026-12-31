@@ -34,7 +34,13 @@ BIG CUSTOM MAPS: FAR BLOCKS DRAWN AS ONE RUN EACH (2026-12-31, branch `custom-ma
   runs that always started with it on showed it a little slower: that was the order).
 - Full tests on this code (228b9f98): 291 pass, 3 skip (they need discs), `other_settings` failed twice, then passed 16 of 16: Windows now and then
   refuses the rename in tools/deck_viewer/playtest_config.hpp (one try, no retry), so a setting is not saved. Not from this branch, not fixed.
-- NOT checked: riding a big map with it, a weak graphics card, the merge with a newer main. The whole map is still loaded at once: this helps the
+- 2026-12-31, later: `custom-map-baked-light` (7c7893f8, `s3_baked_light`: a material brings its whole light in its Lightmap image) is merged into this branch,
+  because a big map needs both: the live sun shadow ends 29 m from the camera. CE main is merged in as well (the one clash was two pairs of new members
+  side by side in vk_renderer.cpp). Main's ray tracing leaves out every simplified level, so also the far blocks. Full tests on that merge (ed007165, main a3c78356):
+  294 pass, 3 skip (they need discs), world_query_candidate left out (Malwarebytes stops it on this PC).
+- Checked on a real town of 1.4 million triangles (own use, not in the repo): from high above 341 -> 412 frames per second, on its square 758 -> 738; its baked
+  light in twelve places against the live light; rides from nine starts and six grinds (with the far blocks, before the light was baked).
+- NOT checked: a weak graphics card; ray tracing on a map with far blocks (only read in the code). The whole map is still loaded at once: this helps the
   frame rate, not memory or loading. A `.blend` opened without packing has no levels of detail.
 
 DRIFTY'S 95 COMMITS OF 12-29 TO 12-31 JOINED (2026-12-31, branch `join-drifty-dec31` from CE main 9d596b0a with GitHub main 2ca22df7, worktree
