@@ -2874,6 +2874,7 @@ private:
             signed_in_ = true;
             user_id_ = event.user_id;
             items_granted_ = event.grant && event.grant->items(); // ==== online ==== custom items
+            if (items_granted_) items_.set_limits(event.grant->limits());
             tournaments_granted_ = event.grant && event.grant->tournaments();
             std::cout << "ONLINE tournaments: " << (tournaments_granted_ ? "this server has them" : "not on this server") << '\n';
             std::cout << "ONLINE custom items: " << (!ask_items() ? "not asked for (SKATE3_ONLINE_NO_ITEMS)" : items_granted_ ? "this server carries them" : "this server does not carry them") << '\n';

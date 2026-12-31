@@ -371,6 +371,10 @@ User: "Replay editor doesn't exiat in freeplay, it shouldn't exist anywhere else
   last sample.
 - A round loading while the editor is open (a free skate that becomes a challenge): main.cpp closes it first
   (`PauseMenuHost::close_replay_editor`, "REPLAY_EDITOR closed by the game"). CE's own `EditorHost::request_exit` went in the merge.
+- No player names in it (2026-12-30, user: "when in replay editor hide all player names please too, and then renable when you exit"): not over
+  the others' heads (main.cpp, the online block's labels), and with the HUD row On not the session's player box (the online box with layout 11 is
+  names alone; a round's scoreboard in a demo stays) nor the lines the session said ("X joined"): `PauseMenuHost::frame`, `editor_names`. All of
+  it is back as the editor closes.
 - Checked (local 0.3.7 server, one client, `--online-join`): ONLINE_FREESKATE's rows `[multiplayer] OnlineChallengeMap HostOptions
   PlayerList MyCareerTeam QuitSession [create] ReplayEditor [learn] TrickGuide(off) OnScreenHelp [options] ...`; pause, right, A:
   `FE push ReplayEditor`, the session on to a clean shutdown. Not run: the round-loading exit (no free skate session starts a round on

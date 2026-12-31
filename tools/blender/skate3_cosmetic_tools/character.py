@@ -21,7 +21,6 @@ BONE_NAME = re.compile(r"^[A-Za-z0-9_]{1,48}$")
 MAX_BONES = 255
 MAX_MATERIALS = 16
 MAX_VERTICES = 250000
-ONLINE_VERTICES = 50000         # past this, other players see the default skater
 MOVED = 0.005                   # metres: a game bone this far from where it was counts as moved
 
 
@@ -237,7 +236,7 @@ def check(arm):
         errors.append("The character has no mesh (a mesh with an Armature modifier on the skeleton, or parented to one of its bones)")
     names = {b.name for b in bones}
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    vertices, materials = 0, set()
+    vertices, triangles, materials = 0, 0, set()
     for o in meshes:
         me = o.data
         if not me.uv_layers:
@@ -250,6 +249,7 @@ def check(arm):
         if not o.material_slots or not any(s.material for s in o.material_slots):
             warnings.append("\"%s\" has no material (it will be plain grey)" % o.name)
         vertices += gltf_points(o, depsgraph)
+        triangles += export.triangles(o.evaluated_get(depsgraph).data)
         if o.parent is arm and o.parent_type == "BONE":
             if o.parent_bone not in names:
                 errors.append("\"%s\" is parented to a bone that is not there (\"%s\")" % (o.name, o.parent_bone))
@@ -265,9 +265,9 @@ def check(arm):
         errors.append("%d materials: the most is %d" % (len(materials), MAX_MATERIALS))
     if vertices > MAX_VERTICES:
         errors.append("%d points: the most is %d" % (vertices, MAX_VERTICES))
-    elif vertices > ONLINE_VERTICES:
-        warnings.append("%d points: past %d, other players online see the default skater instead (you still see yours)" % (vertices, ONLINE_VERTICES))
-    info.append("%d mesh(es), about %d points in the game, %d material(s)" % (len(meshes), vertices, len(materials)))
+    if triangles > export.ONLINE_TRIANGLES:
+        warnings.append("%d triangles: past %d, other players online see the default skater instead (you still see yours)" % (triangles, export.ONLINE_TRIANGLES))
+    info.append("%d mesh(es), %d triangles, about %d points in the game, %d material(s)" % (len(meshes), triangles, vertices, len(materials)))
     return errors, warnings, info
 
 
@@ -285,17 +285,19 @@ def fix_transforms(arm):
 # ---- export
 
 def glb_facts(path):
-    """What the game will see in the .glb: skins, joints, points (from its JSON chunk)."""
+    """What the game will see in the .glb: skins, joints, points, triangles (from its JSON chunk)."""
     with open(path, "rb") as f:
         data = f.read()
     length = struct.unpack_from("<I", data, 12)[0]
     g = json.loads(data[20:20 + length])
-    points = 0
+    points = triangles = 0
     for m in g.get("meshes", []):
         for p in m["primitives"]:
-            points += g["accessors"][p["attributes"]["POSITION"]]["count"]
+            count = g["accessors"][p["attributes"]["POSITION"]]["count"]
+            points += count
+            triangles += (g["accessors"][p["indices"]]["count"] if "indices" in p else count) // 3
     skins = g.get("skins", [])
-    return {"skins": len(skins), "joints": len(skins[0]["joints"]) if skins else 0, "points": points,
+    return {"skins": len(skins), "joints": len(skins[0]["joints"]) if skins else 0, "points": points, "triangles": triangles,
             "materials": len(g.get("materials", []))}
 
 
@@ -341,8 +343,8 @@ def export_character(arm, name, cid, out_path, author="", version="1.0.0", descr
             raise ValueError("the .glb has %d skins (the game needs exactly one)" % facts["skins"])
         if facts["points"] > MAX_VERTICES:
             raise ValueError("%d points in the .glb: the most is %d" % (facts["points"], MAX_VERTICES))
-        if facts["points"] > ONLINE_VERTICES:
-            report("WARNING: %d points in the .glb: past %d, other players online see the default skater" % (facts["points"], ONLINE_VERTICES))
+        if facts["triangles"] > export.ONLINE_TRIANGLES:
+            report("WARNING: %d triangles in the .glb: past %d, other players online see the default skater" % (facts["triangles"], export.ONLINE_TRIANGLES))
         entry = {"id": cid, "name": name, "character": True, "gender": gender, "mesh_file": mesh_file}
         thumb = None
         if pictures:

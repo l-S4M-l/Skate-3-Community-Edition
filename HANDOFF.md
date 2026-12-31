@@ -24,7 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (2026-12-31, branch `crash-reports` on CE main e6f34009, worktree `.CLAUDE WORKSPACES\skate3-ce-crash-reports`,
   session Scope Sentry, with pull request 33 by daytryan merged into it; user: "i want to be able to allow the user to decide to send logs dont want it forced", "dont do sentry do it
-  inhouse", "ye join em ... check his code too ... remove his tests"; NOT merged into main, NOT pushed, nothing written on the pull request). docs/CRASH_REPORTS.md.
+  inhouse", "ye join em ... check his code too ... remove his tests"; merged into CE main 2026-12-31, "Merge it"; NOT pushed, nothing written on the pull request). docs/CRASH_REPORTS.md.
 - daytryan's: the game writes gamedata\crash-reports\crash-<time>.txt (every thread's stack, registers, loaded files, mods, the log), also for a crash Windows ends at once and for a freeze (a
   small second copy of the game watches), the cleaning of names, chat and folders, and the window.
 - Added: Send on GitHub (opens GitHub's own page filled in and copies the report; the player presses Submit), the box for what the player was doing, the tick that turns the window off,
@@ -43,8 +43,26 @@ A CRASH LEAVES A REPORT AND OPENS A WINDOW; THE PLAYER DECIDES WHAT IS SENT (202
   Windows user name or drive path in any of the reports. test_report.py 10 of 10; the launcher's other tests passed after the join (window sizes on a desktop of their own).
 - Tests on the final build: ctest 296, 0 failed, 3 skipped for want of the discs (foreign_pro_skaters, collar_fit, waist_fit). Launcher: 448 passed, 5 skipped, 4 window size tests failed without a
   screen (test_ui_scale 3, test_cosmetic_builder 1); the four passed on a desktop of their own.
-- Main has moved on since (17fab227 and later): merging conflicts in this file only, keep both entries. Built and tested on e6f34009, NOT yet with the newer main.
+- Those checks ran on CE main e6f34009; the merged code (main 6cef07b3 in it) is built and tested after the merge, see the next commit.
 - NOT checked: Send on GitHub up to a real issue (it would be public), AMD or Intel cards, Windows 10, a crash while online, a crash of a player's own PC.
+
+CUSTOM ITEMS ONLINE UP TO 30 MB AND 200,000 TRIANGLES (2026-12-30, branch `online-item-limits` on top of `replay-editor-names`, CE main bae12203 in it, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`; server: Rust port branch `item-limits` on Wispp's 4e1edbf, worktree `.CLAUDE WORKSPACES\skate2-item-limits`; session "Online";
+  user: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher"; merged into CE main 2026-12-31 on the user's word, not pushed; the server branch `item-limits`: PR 59 to Wispp, opened 2026-12-31, https://github.com/skate6743/skate2-rust-port/pull/59)
+- An item: 30 MiB (was 8), a mesh 200,000 triangles and 300,000 points (65,536 and 65,535), a player's items 64 MiB (32). A full character: 200,000 triangles (was 50,000 points). research/ONLINE.md "Bigger custom items".
+- NEEDS THE NEW SERVER for single items: older games leave a server at a manifest past the old sizes and older servers drop who sends one, so the new sizes hold only where the server grants feature bit 4 (value 16). On today's server this game keeps to the old ones. Characters go up to 200,000 triangles on today's server too, between updated games.
+- Launcher, Settings > Game > Online: Largest custom item (1 to 30 MB) and Most triangles in a custom item (1,000 to 200,000), what this player's game loads of others' items and characters (`online_custom_item_mb`, `online_custom_mesh_triangles`). A bigger one shows as the game's own item, or the default skater.
+- The items a player shares are now all held to the 24 items and the sum (before, pack items past them made the game throw). An item its owner cannot send yet is asked for up to 5 times (was 3).
+- Cosmetic Tools add-on: warns past 200,000 triangles.
+- A full character past one part is now cut by height: cut in the file's own order, a scattered 176,000 triangle one shared so many points between its parts that receivers refused it.
+- Checked, 2026-12-31: the game builds without warnings; online_net, online_play_pose, online_boundary, playtest_config_exposure, full_character, custom_cosmetics, no_new_private_reads, challenge_map_panel, help_overlay, the launcher's settings tests, the add-on's headless tests and the server's 236 tests pass.
+- Checked with players on local servers: on the new one a 24 MB item of 200,000 triangles arrives in 35 s, a player set to 10 MB never asks for it, one set to 100,000 triangles does not use it, the game from before hears only of the small item and stays in; on the 0.3.9 server everyone keeps to the old sizes and stays in. A hidden game and a second player each got the other's 176,256 triangle shirt (7.3 MB); the game built that skater in under a second. A 176,256 triangle character comes back whole, a 705,024 triangle one is not sent.
+- NOT checked: a 30 MB item between two real PCs, several big ones at once, fps with many of them in view. The server's allowance (512 MB an hour and address, 40 GB a day) is spent by about 1,365 sends of 30 MB a day.
+
+NO PLAYER NAMES IN THE REPLAY EDITOR (2026-12-30, branch `replay-editor-names` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`, session "Online";
+  user: "when in replay editor hide all player names please too, and then renable when you exit"; merged into CE main 2026-12-31 with the entry above, not pushed)
+- In an online free skate, the only place the editor opens online: while it is open, no names over the other players, no player box and no "X joined" lines, whatever its
+  HUD row says. All back as it closes. A round's scoreboard in a loaded demo stays (the HUD row turns that off). research/REPLAY_EDITOR.md section 8.
+- Checked, 2026-12-31: a hidden game in a free skate with a second player in view: name and player box there before, both gone in the instant replay and in the timeline, back after leaving.
 
 LAUNCHER SETTINGS PAGE: THE GAME'S FIRST CHANGE TO AN OLDER config.ini SHOWS (2026-12-30, branch `launcher-old-value` on CE main c441bbfa; worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Fix it"; merged into CE main, "Merge it"; not pushed)
