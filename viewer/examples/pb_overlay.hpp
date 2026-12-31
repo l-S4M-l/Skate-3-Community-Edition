@@ -21,6 +21,7 @@
 
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/hotkeys.hpp"
+#include "skate3/assets/list_glide.hpp"
 #include "skate3/render/ui.hpp"
 
 #include <algorithm>
@@ -37,6 +38,9 @@
 #include <vector>
 
 namespace skate3::viewer::host {
+
+// ==== mouse ==== a page's scroll bar as last drawn, UI units, and its list in rows (total 0: no bar): PauseMenuHost::note_host_bar
+struct ListBar { std::array<float, 4> track{}, thumb{}; int total = 0, shown = 0, top = 0; };
 
 // ---- the Mods list's drawing as a kit (pause_menu_host.hpp render_mod_list's helpers, the same numbers): 720-high UI units, `width`
 // wide; HUD Colours: text the text swatch, the halo / frame / arrows the glow swatch (strength scales them).
@@ -76,6 +80,10 @@ struct CeListKit {
         for (int i = 0; i < 4; ++i) o.colour[i] = c[static_cast<std::size_t>(i)];
         o.texture = texture;
         v.push_back(o);
+    }
+    // ==== smooth scroll ==== (list_glide.hpp) the rows drawn since `first_vertex` / `first_batch`, `top` down their list, in the window y0..y1
+    void glide(assets::ListGlide& g, std::size_t first_vertex, std::size_t first_batch, float top, float y0, float y1, std::size_t list = 0) {
+        g.rows(v, b, first_vertex, first_batch, top / 360.f, {-1.f, y0 / 360.f - 1.f, 1.f, y1 / 360.f - 1.f}, list);
     }
     std::uint32_t mark() const { return static_cast<std::uint32_t>(v.size()); }
     void batch(std::uint32_t first, bool wrapped = false) {
@@ -595,6 +603,7 @@ public:
             k.text(b, .5f * (left + right) - .5f * k.advance(b, 17.f), list_top + .5f * list_h + 4.f, 17.f, soft, false);
         }
         const float x0 = left + pad, x1 = right - pad;
+        const std::size_t rows_vertex = k.v.size(), rows_batch = k.b.size();
         for (int line = 0; line < shown; ++line) {
             const int i = scroll_ + line;
             if (i >= count) break;
@@ -607,6 +616,8 @@ public:
             if (sel) k.highlight_frame(x0 - 2.f, ry0 - 2.f, x1 + 2.f, ry1 + 2.f, 9.f);
             layout.rows.push_back({i, {x0, ry0, x1, ry1}});
         }
+        k.glide(glide_, rows_vertex, rows_batch, static_cast<float>(scroll_) * (row_h + row_gap), list_top - 5.f, list_top + list_h + 5.f,
+                sessions_view_ ? 1 : std::hash<std::string>{}(key_));
         // the scroll arrows: more above / below
         const auto arrow = [&](float cx, float cy, bool up) {
             const Rgba c = k.glow_tint({.22f, .65f, 1.f, 1.f});
@@ -902,6 +913,7 @@ public: // (==== tournament ==== its screen draws the same buttons)
     std::vector<pb::Book::Summary> summaries_;
     int selected_ = 0, scroll_ = 0;
     bool scroll_by_mouse_ = false;
+    assets::ListGlide glide_;
     std::string question_;
     std::filesystem::path question_file_;
     // ==== delete ==== the question asks to delete: a run (remove_run_) or every run of a session (remove_key_)

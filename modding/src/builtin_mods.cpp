@@ -122,6 +122,7 @@ struct Storage {
     void set(const std::string& key, bool v) { values[key] = std::string("b:") + (v ? "1" : "0"); }
     void set(const std::string& key, double v) { std::ostringstream o; o.precision(17); o << v; values[key] = "n:" + o.str(); }
     void set(const std::string& key, const std::string& v) { values[key] = "s:" + v; }
+    void set(const std::string& key, const char* v) { set(key, std::string(v)); } // a literal or a Choice's key: else it is taken as the bool
 };
 
 // What a running mod sees of the game.

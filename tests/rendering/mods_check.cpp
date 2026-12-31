@@ -234,6 +234,35 @@ int main() {
                       read(priv / "mod-data" / "party-play-plus" / "storage.txt").find("box_wall_opacity\tn:90") != std::string::npos,
                   "and at 90%, saved as the mod's number");
         }
+        // ---- Classic Look's picks outlive a map change: every map starts the mods again from what they saved
+        {
+            const auto row = [](const std::string& title) {
+                const auto& all = assets::host_settings();
+                const int at = all.find("core:mods/classic-look");
+                if (at >= 0) for (const auto& r : all.screens[static_cast<std::size_t>(at)].rows) if (r.title == title) return r;
+                throw std::runtime_error("no " + title + " row on Classic Look's page");
+            };
+            using P = assets::LookPick;
+            mm.set_enabled("classic-look", true);
+            row("Look").change(2);
+            row("HUD").change(3);
+            row("Colours").change(1);
+            row("Screen Effects").change(4);
+            row("Camera").change(2);
+            const auto kept = [] {
+                const auto& now = assets::classic_look();
+                return now.on && now.look == P::skate2 && now.hud == P::skate1 && now.colours == P::skate3 && now.effects == P::off && now.camera == P::skate2;
+            };
+            check(kept(), "Classic Look: a game picked on each row");
+            {
+                modding::ModManager next_map(priv);
+                next_map.load_all();
+                (void)next_map.take_log();
+                check(kept() && row("Look").text() == "Skate 2" && row("HUD").text() == "Skate 1", "Classic Look: the picks stay on the next map");
+            }
+            mm.set_enabled("classic-look", false);
+            fs::remove_all(priv / "mod-data" / "classic-look");
+        }
         // ---- Realistic Mod: off by default (the request is stock), on = its saved settings asked of the game, off = stock again
         check(!info("realistic-mod").enabled && !info("realistic-mod").loaded && !modding::realistic_request().on &&
                   !modding::realistic_request().changes_physics(),

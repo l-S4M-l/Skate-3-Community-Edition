@@ -379,8 +379,9 @@ void RealisticScreen::draw_rows(modding::RealisticControl& ctl) {
     const float content = static_cast<float>(rows.size()) * kRow + 8.f;
     const float max_scroll = std::max(0.f, content - body_.h);
     bool wheel_used = false; // a slider took the wheel this frame
+    if (std::exchange(glide_list_, list_key) != list_key) glide_ = {}, bar_ = {};
     canvas_.push_clip(body_);
-    float y = body_.y + 4.f - scroll;
+    float y = body_.y + 4.f - glide_.follow(scroll);
     int lane = 0;
     for (std::size_t i = 0; i < rows.size(); ++i, y += kRow) {
         const auto& row = rows[i];
@@ -458,6 +459,9 @@ void RealisticScreen::draw_rows(modding::RealisticControl& ctl) {
         const rui::Rect bar{body_.right() - 9.f, body_.y + 2.f, 4.f, body_.h - 4.f};
         canvas_.rect(bar, kPanelDark);
         const float h = std::max(20.f, bar.h * body_.h / content);
+        const bool over = in_.x() >= bar.x - 2.f && in_.x() <= bar.right() + 6.f && in_.y() >= bar.y && in_.y() <= bar.bottom(); // (the rows end left of it)
+        if (in_.pointer)
+            if (const auto to = bar_.move(in_.left_pressed, in_.left, over, in_.y(), bar.y, bar.h, h, scroll, max_scroll)) scroll = *to;
         canvas_.rect({bar.x, bar.y + (bar.h - h) * scroll / max_scroll, bar.w, h}, kTextFaint);
     }
 }
@@ -501,9 +505,10 @@ void RealisticScreen::draw_presets(modding::RealisticControl& ctl) {
     if (list.contains(in_.pointer) && in_.wheel != 0.f) preset_scroll_ -= in_.wheel * kPresetRow;
     preset_scroll_ = std::clamp(preset_scroll_, 0.f, max_scroll);
     canvas_.push_clip(list);
+    const float preset_at = preset_glide_.follow(preset_scroll_);
     for (std::size_t i = 0; i < items_.size(); ++i) {
         const auto& item = items_[i];
-        const rui::Rect row{list.x, list.y + static_cast<float>(i) * kPresetRow - preset_scroll_, list.w, kPresetRow};
+        const rui::Rect row{list.x, list.y + static_cast<float>(i) * kPresetRow - preset_at, list.w, kPresetRow};
         if (row.bottom() < list.y || row.y > list.bottom()) continue;
         remember("preset:" + std::to_string(i), row);
         const bool hot = row.contains(in_.pointer) && list.contains(in_.pointer);

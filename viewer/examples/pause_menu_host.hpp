@@ -1940,6 +1940,7 @@ public:
         std::size_t group=0,cursor=0,scroll=0; // cursor: in the list shown (random_picker_shown); scroll: its first line shown
         std::string search; // (user: "add a search bar at the top thats clickable, and lets you type") typed in the menu search's entry
         GridLayout layout;  // last frame's card
+        assets::ListGlide glide;
         std::function<void(const std::string&,const std::vector<std::string>&)> pack; // ==== challenge maker ==== the Pack as .sce card (open_pack_picker)
     };
     // lines of two challenges on the card (it scrolls a line at a time), each a title alone: (user: "make the space between rows alot
@@ -2963,10 +2964,12 @@ public:
         using A=MenuMouse::Act;using K=assets::FeInput;
         auto drawn=assets::apt_drawn();drawn.insert(drawn.end(),host_drawn_.begin(),host_drawn_.end()); // (the host's settings grid too)
         for(const auto& o:menu_mouse_.frame(drawn,clip,left,right,wheel,letter)){
+            if(o.act==A::scroll){menu_scroll_to(*o.bar,o.count,pad_menu);continue;}
             std::optional<K> in;
             switch(o.act){
             case A::up:in=K::up;break;case A::down:in=K::down;break;case A::left:in=K::left;break;case A::right:in=K::right;break;
             case A::select:in=K::select;break;case A::back:in=K::back;break;case A::tab_next:in=K::tab_next;break;case A::tab_previous:in=K::tab_previous;break;
+            case A::scroll:break;
             case A::button:{ // a prompt's picture: the pad button it names
                 static const std::map<std::string,K,std::less<>> by_name{{"A",K::select},{"B",K::back},{"X",K::option},{"Y",K::legend},
                     {"L_Bumper",K::tab_previous},{"R_Bumper",K::tab_next},{"L_Trigger",K::tab_previous},{"R_Trigger",K::tab_next},{"LT",K::tab_previous},{"RT",K::tab_next}};
@@ -2985,6 +2988,23 @@ public:
                 {K::legend,XINPUT_GAMEPAD_Y},{K::tab_next,XINPUT_GAMEPAD_RIGHT_SHOULDER},{K::tab_previous,XINPUT_GAMEPAD_LEFT_SHOULDER}};
             if(const auto b=pad.find(*in);b!=pad.end())for(int i=0;i<o.count&&mouse_pad_.size()<32;++i)mouse_pad_.push_back(b->second);
         }
+    }
+    // ==== smooth scroll ==== a list by its scroll bar or the wheel: up / down presses until its row `top` is at the top (a list of the
+    // host's: at once). At most 3 ms of them a frame, the rest in the next ones; MenuMouse ends it there.
+    void menu_scroll_to(const assets::AptObject& bar,int top,bool pad_menu){
+        using K=assets::FeInput;
+        const auto at=[&]{return MenuMouse::rows_of(bar).top;};
+        const int from=at();const bool down=from<top;
+        if(bar.native){const auto to=assets::AptValue::of(top);bar.native({},std::span(&to,1));return;}
+        if(pad_menu){if(mouse_pad_.empty())mouse_pad_.push_back(down?XINPUT_GAMEPAD_DPAD_DOWN:XINPUT_GAMEPAD_DPAD_UP);return;}
+        const auto start=std::chrono::steady_clock::now();
+        int presses=0;
+        for(int before=from;down?at()<top:at()>top;before=at()){
+            if(down?at()<before:at()>before){input(down?K::up:K::down);break;} // (it wrapped round its end: back)
+            if(presses>=500||std::chrono::steady_clock::now()-start>std::chrono::milliseconds(3))break;
+            input(down?K::down:K::up);++presses;}
+        bar_scrolled_=true;
+        std::cout<<"MENU_MOUSE scroll "<<from<<" -> "<<at()<<" (to "<<top<<", "<<presses<<" presses)\n";
     }
     // main.cpp, once a frame where it reads the pad: the next queued press (a frame down, a frame up), 0 none
     WORD take_mouse_pad(){
@@ -3008,6 +3028,8 @@ public:
     assets::ChallengeMapModel& mission_map_model(){return challenge_map_model;}
     assets::ChallengeMapScreen* mission_map_screen(){return challenge_map.get();}
     bool in_challenge_map() const { return pause_fe->in_challenge_map(); }
+    // The triggers turn a menu's tabs; not where they are something else's (Edit Skater turns the skater, the park and replay editors)
+    bool trigger_tabs() const { return pause_fe->active()&&!cas_open()&&!park_editor_on_top()&&(!replay_active()||render_over_editor_); }
     assets::PauseFrontEnd& pause_frontend(){return *pause_fe;} // test scripts (--menu-input challenge_map)
     std::string selected_crossbar_item()const{const auto* i=crossbar->selected_item();return i?i->name:std::string{};}
     bool in_free_skate_options()const{return pause_fe->in_free_skate_options();}
@@ -3121,8 +3143,13 @@ public:
             const auto m0=mixmap_audio?mixmap_audio->level(viewer::audio::mixmap_keys::master,0):14568;
             const auto m1=mixmap_audio?mixmap_audio->level(viewer::audio::mixmap_keys::master,1):14568;
             engine.frame();fe_hud.update(engine,static_cast<float>(dt),m0,m1,audio_volume*settings_.sfx_volume);}
+        const bool bar_scrolled=std::exchange(bar_scrolled_,false);
         auto dispatch_sound=[&](const std::string& cue){
             if((!frontend_sound&&!fe_engine)||!sound_db||mute_audio)return;
+            if(bar_scrolled&&cue.starts_with("FE_SOUND_CORE_NAV_")){ // (a dragged scroll bar presses many times a frame: a click every 60 ms)
+                const auto now=std::chrono::steady_clock::now();
+                if(now-bar_sound_<std::chrono::milliseconds(60))return;
+                bar_sound_=now;}
             std::string record;const assets::AttribCollection* c=nullptr;
             if(cue.starts_with("FE_SOUND_")){
                 record=cue.substr(9);std::transform(record.begin(),record.end(),record.begin(),[](unsigned char ch){return static_cast<char>(std::tolower(ch));});
@@ -4011,7 +4038,8 @@ private:
                         skate_feed_->page.render(kit,[this](std::string_view letter){return button_picture(letter);});
                         const auto back=skate_feed_->page.back_box(); // ==== mouse ==== a click on "B Back"
                         const auto picture=button_picture("B");
-                        note_host_drawn("skatefeed.mButton0",1,back[0],back[1],back[2],back[3],picture?picture->first.slot:0u);};
+                        note_host_drawn("skatefeed.mButton0",1,back[0],back[1],back[2],back[3],picture?picture->first.slot:0u);
+                        note_host_bar(feed_bar_,skate_feed_->page.bar(),[this](int row){skate_feed_->page.scroll_to(row);});};
                     screen=std::move(feed);}
                 else if(name=="Leaderboards"){auto records=std::make_unique<RecordsScreen>(context);records_=records.get(); // ==== Leaderboards ====
                     if(o.game_big_dir)try{ // the retail page's own pictures
@@ -4031,7 +4059,8 @@ private:
                             const auto at=records_art_.find(picture);return at==records_art_.end()?std::nullopt:std::optional(at->second);});
                         for(const auto& part:records_->page.parts()){ // ==== mouse ==== the rows, tabs, arrows and prompts
                             const auto picture=part.button.empty()?std::nullopt:button_picture(part.button);
-                            note_host_drawn("records."+part.path,part.frame,part.box[0],part.box[1],part.box[2],part.box[3],picture?picture->first.slot:0u);}};
+                            note_host_drawn("records."+part.path,part.frame,part.box[0],part.box[1],part.box[2],part.box[3],picture?picture->first.slot:0u);}
+                        note_host_bar(records_bar_,records_->page.bar(),[this](int row){records_->page.scroll_to(row);});};
                     screen=std::move(records);}
                 else if(name=="MyCareerTeam"){auto team=std::make_unique<assets::TeamManagementScreen>(context);team_=team.get();screen=std::move(team);}
                 else if(name=="ReplayEditor"){auto editor=std::make_unique<replay::EditorScreen>(context,replay_editor_.model,skate_create);replay_editor_.screen=editor.get();screen=std::move(editor);}
@@ -5298,6 +5327,7 @@ private:
             const bool none=grid->search->empty();
             text(fitted(none?std::string("Search"):*grid->search,24.f,x1-x0-28.f),x0+14.f,y0+.5f*(y1-y0-24.f),24.f,none?ink:lit,false);
             if(layout)layout->search=std::array<float,4>{x0,y0,x1,y1};}
+        const std::size_t cells_vertex=pause_vertices.size(),cells_batch=pause_batches.size();
         for(int i=0;i<count;++i){
             const auto& cell=grid->cells[static_cast<std::size_t>(i)];
             const int column=placed?std::max(0,cell.column):i/per_column,line=placed?std::max(0,cell.line):i%per_column;
@@ -5347,6 +5377,10 @@ private:
                 }
             }
         }
+        if(layout){ // ==== smooth scroll ==== (a layout is asked for by the Custom Selection card, which scrolls)
+            auto& p=random_picker_;
+            p.glide.rows(pause_vertices,pause_batches,cells_vertex,cells_batch,cell_h*static_cast<float>(p.scroll)/360.f,{-1.f,body_top/360.f-1.f,1.f,(body_top+body_h+6.f)/360.f-1.f},
+                         std::hash<std::string>{}(p.search)+p.group*2+(p.presets_view?1:0));}
         for(int c=1;c<columns;++c){ // the faint line between the sides
             const float x=body_left+cell_w*static_cast<float>(c);
             fill(x-.75f,body_top+10.f,x+.75f,body_top+body_h+2.f,rule);}
@@ -5690,6 +5724,9 @@ private:
             const float dim=e.off||e.disabled?.45f:1.f;
             quad(x0,y0,x0+side,y0+side,{dim,dim,dim,alpha},it->second.slot);};
         constexpr Rgba box{.06f,.075f,.09f,.55f},box_lit{.07f,.11f,.15f,.8f},dim_ink{.22f,.333f,.44f,.45f},dim_value{.06f,.275f,.44f,.45f};
+        // ==== smooth scroll ==== the lines glide while the keyboard or the mouse scrolls (list_glide.hpp)
+        const std::size_t lines_vertex=pause_vertices.size(),lines_batch=pause_batches.size();
+        const auto glide=[&](float line_h,float y0,float y1){mods_glide_.rows(pause_vertices,pause_batches,lines_vertex,lines_batch,line_h*static_cast<float>(mods_scroll_)/360.f,{-1.f,y0/360.f-1.f,1.f,y1/360.f-1.f},icons?1:0);};
         if(!icons){
             const float x0=left+pad_x,x1=left+panel_w-pad_x;
             for(int line=0;line<list_shown;++line){
@@ -5717,6 +5754,7 @@ private:
                 if(sel)highlight_frame(x0-2.f,y0-2.f,x1+2.f,y1+2.f,9.f);
                 if(!e.disabled)layout.entries.push_back({i,{x0,y0,x1,y1}});
             }
+            glide(row_h+row_gap,body_top+2.f,body_top+2.f*pad_y+static_cast<float>(list_shown)*(row_h+row_gap)-row_gap-2.f);
         }else{
             const float grid_top=body_top+pad_y+4.f;
             for(int line=0;line<lines_shown;++line)for(int c=0;c<columns;++c){
@@ -5738,6 +5776,7 @@ private:
                 if(sel)highlight_frame(x0-2.f,cy0-2.f,x1+2.f,y1+2.f,9.f);
                 if(!e.disabled)layout.entries.push_back({i,{x0,cy0,x1,y1}});
             }
+            glide(cell_h+cell_gap,grid_top-4.f,grid_top+static_cast<float>(lines_shown)*(cell_h+cell_gap)-cell_gap+4.f);
             // the highlighted mod's description: Edit Skater's description box (a lighter inset on a darker band)
             const float dy1=body_bottom-pad_y,dy0=dy1-describe_h;
             card(left+pad_x,dy0,left+panel_w-pad_x,dy1,7.f,{.05f,.06f,.07f,.55f});
@@ -6818,6 +6857,7 @@ private:
     };
     ModListLayout mods_layout_;
     int mods_scroll_=0;
+    assets::ListGlide mods_glide_;
     bool mods_scroll_by_mouse_=false; // the wheel moved the view: leave it until the cursor moves
     std::optional<std::array<float,2>> mods_mouse_at_;
     bool mods_mouse_down_=false;
@@ -6826,7 +6866,17 @@ private:
     std::vector<assets::AptDrawn> host_drawn_; // ==== mouse ==== the host's own menus drawn this frame, as the movies' boxes (the settings grid)
     void note_host_drawn(std::string path,std::uint32_t frame,float x0,float y0,float x1,float y1,std::uint32_t texture=0){ // UI units -> clip
         const float w=ui_width();host_drawn_.push_back({"host",std::move(path),frame,{2.f*x0/w-1.f,y0/360.f-1.f,2.f*x1/w-1.f,y1/360.f-1.f},texture});}
+    // a page of ours' scroll bar, as the game's (controls/scrollbar.apt: AptDrawn::scrollbar); `go`: its list to a row (menu_scroll_to)
+    std::shared_ptr<assets::AptObject> feed_bar_,records_bar_;
+    void note_host_bar(std::shared_ptr<assets::AptObject>& bar,const ListBar& at,std::function<void(int)> go){
+        if(at.total<=at.shown)return;
+        if(!bar){bar=std::make_shared<assets::AptObject>();
+            bar->native=[go=std::move(go)](const assets::AptValue&,std::span<const assets::AptValue> row){go(static_cast<int>(row[0].to_number()));return assets::AptValue{};};}
+        bar->props["numRowsTotal"]=assets::AptValue::of(at.total);bar->props["numRowsVisible"]=assets::AptValue::of(at.shown);bar->props["visibleRowTop"]=assets::AptValue::of(at.top);
+        note_host_drawn("mScrollbar.mBacker",0,at.track[0],at.track[1],at.track[2],at.track[3]);host_drawn_.back().scrollbar=bar;
+        note_host_drawn("mScrollbar.mBar",0,at.thumb[0],at.thumb[1],at.thumb[2],at.thumb[3]);host_drawn_.back().scrollbar=bar;}
     std::deque<WORD> mouse_pad_; bool mouse_pad_gap_=false; // ==== mouse ==== presses for a screen that reads the pad (take_mouse_pad)
+    bool bar_scrolled_=false;std::chrono::steady_clock::time_point bar_sound_{}; // (menu_scroll_to: this frame, its last click)
     std::map<std::uint32_t,std::string> button_letters_; // a button picture's UI slot -> its name (menu_mouse's prompts)
     std::size_t button_letters_for_=~std::size_t{0};
     static constexpr std::uint32_t kModIconSize=176;

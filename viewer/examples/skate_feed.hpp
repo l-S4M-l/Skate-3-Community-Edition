@@ -186,6 +186,8 @@ public:
         return std::exchange(scroll_, to) != to;
     }
     bool page(int direction) { return scroll(direction * std::max(1, shown_ - 1)); }
+    void scroll_to(int row) { scroll_ = std::clamp(row, 0, last_); } // the scroll bar
+    const ListBar& bar() const { return bar_; }
 
     // Test aid and tests: what the page holds, and how far down it is (as last drawn).
     std::string describe() const {
@@ -219,6 +221,7 @@ public:
         const float bottom = y1 - 62.f;
 
         // ---- the notes
+        bar_ = {};
         const float room = panel_w - 2.f * pad - 16.f; // (the scroll bar's)
         if (!message_.empty()) {
             const auto rows = ChatBox::wrap(k, message_, room - 80.f, 24.f);
@@ -235,7 +238,9 @@ public:
             last_ = static_cast<int>(rows_.size());
             while (last_ > 0 && tail + rows_[static_cast<std::size_t>(last_ - 1)].height <= bottom - top) tail += rows_[static_cast<std::size_t>(--last_)].height;
             scroll_ = std::clamp(scroll_, 0, last_);
-            float y = top;
+            float y = top, above = 0.f;
+            for (int i = 0; i < scroll_; ++i) above += rows_[static_cast<std::size_t>(i)].height;
+            const std::size_t rows_vertex = k.v.size(), rows_batch = k.b.size();
             shown_ = 0;
             for (std::size_t i = static_cast<std::size_t>(scroll_); i < rows_.size() && y + rows_[i].height <= bottom; ++i, ++shown_) {
                 const Row& r = rows_[i];
@@ -245,12 +250,14 @@ public:
                 else if (r.kind != FeedLine::Kind::blank) k.text(r.text, x0 + pad + r.indent, text_top, 20.f, white, true);
                 y += r.height;
             }
+            k.glide(glide_, rows_vertex, rows_batch, above, top, bottom, std::hash<std::string>{}(title_));
             if (last_ > 0) { // the scroll bar
                 const float bar = x1 - 16.f, height = bottom - top, all = static_cast<float>(last_ + shown_);
                 const float thumb = std::max(30.f, height * static_cast<float>(shown_) / all);
-                const float at = top + (height - thumb) * static_cast<float>(scroll_) / static_cast<float>(last_);
+                const float at = thumb_.follow(top + (height - thumb) * static_cast<float>(scroll_) / static_cast<float>(last_));
                 k.quad(bar, top, bar + 5.f, bottom, {1.f, 1.f, 1.f, .1f});
                 k.quad(bar, at, bar + 5.f, at + thumb, blue);
+                bar_ = {{bar, top, bar + 5.f, bottom}, {bar, at, bar + 5.f, at + thumb}, last_ + shown_, shown_, scroll_};
             }
         }
 
@@ -291,6 +298,8 @@ private:
     std::vector<FeedLine> lines_;
     std::vector<Row> rows_;
     std::array<float, 4> back_{};
+    ListBar bar_;
+    assets::ListGlide glide_, thumb_;
     float room_ = 0.f; // the width rows_ was wrapped to (0: wrap again)
     int scroll_ = 0, last_ = 0, shown_ = 0;
 };

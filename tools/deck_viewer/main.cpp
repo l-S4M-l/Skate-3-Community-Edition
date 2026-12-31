@@ -22529,12 +22529,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     menu_buttons=0; // nothing reaches the pause menu (Start would open it) during the boot
                 }else if(boot_wait_release){if((found_slot>=0?pad_state.Gamepad.wButtons:0)==0)boot_wait_release=false;else menu_buttons=0;}
 #endif
-                if(menu->in_challenge_map()){
-                    // Original map tabs show LT/RT glyphs; translate their analog
-                    // edges into the same FE tab events already used by shoulders.
-                    if(pad_state.Gamepad.bLeftTrigger>XINPUT_GAMEPAD_TRIGGER_THRESHOLD)menu_buttons|=XINPUT_GAMEPAD_LEFT_SHOULDER;
-                    if(pad_state.Gamepad.bRightTrigger>XINPUT_GAMEPAD_TRIGGER_THRESHOLD)menu_buttons|=XINPUT_GAMEPAD_RIGHT_SHOULDER;
-                }
+
                 // HOST: the front end holds the pad while a state is pushed or a screen is open and not just playing its outro: a
                 // confirmation's Yes (Leave Challenge, Exit Party Play ...) gives the game the pad on the next frame, not after the
                 // popup's and the crossbar's outros (user: "as soon as that button is clicked the next inputs are registered")
@@ -22578,6 +22573,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(menu_test_pad.frames>0&&!boot_seq){ // --menu-input pad=: the scripted buttons / triggers join the pad's (not during the boot)
                     menu_buttons|=menu_test_pad.buttons;
                     menu->pad_triggers={std::max(menu->pad_triggers[0],menu_test_pad.lt),std::max(menu->pad_triggers[1],menu_test_pad.rt)};}
+                if(menu->trigger_tabs()){ // the game's tabs show LT / RT (its key codes 10 / 7): the triggers turn them as the shoulders do
+                    if(menu->pad_triggers[0]>XINPUT_GAMEPAD_TRIGGER_THRESHOLD)menu_buttons|=XINPUT_GAMEPAD_LEFT_SHOULDER;
+                    if(menu->pad_triggers[1]>XINPUT_GAMEPAD_TRIGGER_THRESHOLD)menu_buttons|=XINPUT_GAMEPAD_RIGHT_SHOULDER;
+                }
                 menu->park_edit().trace_keys=!menu_inputs.empty(); // the editors' key-code trace for the controls tests
                 menu->set_challenge_active(mission_host&&mission_host->follow_active());
                 { // ==== demo files v2: the HUD a demo keeps ==== (demo_hud.hpp) The Replay Editor with its HUD row On: the HUD as the run had it at
@@ -22704,6 +22703,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else if(!options.hidden){const auto mouse=viewer.mouse_input();mods_pointer=mouse.pointer;mods_down=mouse.left;mods_right=mouse.right;mods_wheel=mouse.wheel;
                         if(const auto at=logo_drop.pointer())mods_pointer=viewer.ui_point((*at)[0],(*at)[1]);} // ==== item textures ==== a picture just dropped there
                     if(menu_test_wheel!=0.f){mods_wheel+=menu_test_wheel;menu_test_wheel=0.f;}
+                    // ==== smooth scroll ==== (list_glide.hpp) the lists glide while the mouse or the keyboard (its keys, or a pad made of them)
+                    // moves them; a controller's jump a row, as in the game
+                    const bool key_pad=found_slot>=0&&g_pads&&g_pads->slot_source(static_cast<std::size_t>(found_slot)).starts_with("Keyboard");
+                    if(mods_wheel!=0.f||mods_down||viewer.key_down(VK_UP)||viewer.key_down(VK_DOWN)||viewer.key_down(VK_LEFT)||viewer.key_down(VK_RIGHT)
+                       ||viewer.key_down(VK_PRIOR)||viewer.key_down(VK_NEXT)
+                       ||(key_pad&&((menu_buttons&(XINPUT_GAMEPAD_DPAD_UP|XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT))||menu_lx||menu_ly)))
+                        assets::smooth_scroll_input();
                     menu->mods_mouse(mods_pointer,mods_down,mods_wheel);
                     menu->pb_mouse(mods_pointer,mods_down,mods_wheel); // ==== PB Leaderboard ==== the overlay's rows and buttons (open only)
                     tournament_screen.mouse(mods_pointer,mods_down,mods_wheel); // ==== tournament ==== (open only)
@@ -22713,6 +22719,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                     menu->menu_mouse(mods_pointer,mods_down,mods_right,mods_wheel,mouse_pad_menu);
                     if(mods_wheel!=0.f)menu->chat_box().scroll(mods_wheel>0.f?3:-3); // ==== chat box ==== its history (open only)
+                    menu->chat_box().mouse(mods_pointer,mods_down);
                 }
                 if(assets::hud_editor_has_pad())menu_buttons=0; // ==== Movable HUD ==== the layout editor has the pad (Start does not pause over it)
                 {const skate3::viewer::frame_profile::Scope profile_hud(skate3::viewer::frame_profile::hud);menu->frame(viewer,menu_buttons,options.screenshot?1.0/60.0:frame_seconds+std::exchange(demo_unseen_seconds,0.));} // HOST diagnostic scope

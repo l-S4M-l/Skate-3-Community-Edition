@@ -273,7 +273,7 @@ class GameSettingsPanel(QWidget):
         self._reload_timer.setSingleShot(True)
         self._reload_timer.setInterval(150)
         self._reload_timer.timeout.connect(self._reload_if_changed)
-        self.watcher.fileChanged.connect(lambda _: self._reload_timer.start())
+        self.watcher.fileChanged.connect(self._reload_timer.start)  # no lambda: told late, after the panel is gone, it crashed the launcher
         self._own_write = False
 
     def open_setup(self) -> None:
@@ -337,7 +337,7 @@ class GameSettingsPanel(QWidget):
                     break
         if added:
             try:
-                self._own_write = True
+                self._own_write = bool(self.watcher.files())  # (not watched yet, as at first: this save is never told, the game's next one is)
                 self.settings.save()
             except OSError as exc:
                 self._own_write = False
