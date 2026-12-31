@@ -1771,9 +1771,13 @@ void demo_owner() {
     check(random_bytes(secret) && random_bytes(other), "random keys");
     DemoOwner owner{"Skater 1", {hardware::id_of(hardware::kind::MACHINE_ID, "0123456789abcdef0123"), hardware::id_of(hardware::kind::BOARD_SERIAL, "PF2ABC12")}};
     const Bytes box = seal_demo_owner(owner, x25519_base(secret));
-    check(box.size() == 32 + 1 + 1 + 8 + 1 + 2 * 33 + 16, "a box: the ephemeral key, the payload, the tag");
+    check(box.size() == 32 + 2 + 1 + 8 + 1 + 2 * 33 + 16, "a box: the ephemeral key, the payload, the tag");
     check(open_demo_owner(box, secret) == owner, "the secret half opens it: the name and the IDs");
     check(!open_demo_owner(box, other), "another key does not");
+    DemoOwner flagged = owner;
+    flagged.code_changed = true;
+    const Bytes flagged_box = seal_demo_owner(flagged, x25519_base(secret));
+    check(flagged_box.size() == box.size() && open_demo_owner(flagged_box, secret) == flagged, "the flag round trips, the box no longer for it");
     Bytes changed = box;
     changed[40] ^= 1;
     check(!open_demo_owner(changed, secret) && !open_demo_owner(ByteSpan(box).first(box.size() - 1), secret), "a changed or cut box is refused");

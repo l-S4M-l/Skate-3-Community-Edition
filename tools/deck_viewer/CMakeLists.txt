@@ -566,6 +566,8 @@ add_test(NAME pb_book_units COMMAND skate3_pb_book_tests "${CMAKE_CURRENT_BINARY
 add_executable(skate3_demo_score_tests demo_score_tests.cpp) # ==== demo score ==== Validate's score check (demo_score.hpp)
 target_link_libraries(skate3_demo_score_tests PRIVATE skate3_assets skate3_replay_demo)
 add_test(NAME demo_score_units COMMAND skate3_demo_score_tests)
+add_executable(skate3_code_watch_tests code_watch_tests.cpp)
+add_test(NAME code_watch_units COMMAND skate3_code_watch_tests)
 add_executable(skate3_record_demo_tests record_demo_tests.cpp) # ==== Leaderboards: demos ==== a site run as a PB rival (record_demo.hpp)
 target_include_directories(skate3_record_demo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../viewer/examples)
 target_link_libraries(skate3_record_demo_tests PRIVATE skate3_assets skate3_replay_demo)
