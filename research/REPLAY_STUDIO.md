@@ -127,17 +127,13 @@ button thats the render that uses the demo render shi".
   `gamedata\replay-edits`); Open (Ctrl+O) lists projects (and plain edit .json files), unpacks its files to
   `<projects>\.open\<name>\`, adds its packs after the installed ones, puts its clip in the editor (Load Demo's path: its recorded
   frames; another map's once the game is there) and applies its edit when that clip is the recording.
-- Render Video (Ctrl+R) uses the demo renderer: the ride as a demo (the live recording first goes into the demos folder as
-  `<map> edit` clip), the Render Video settings (resolution, fps, quality, HUD, sound) over the editor (the Advanced Editor is covered
-  meanwhile), then a headless copy re-runs the demo with `--render-edit <edit json>` (+ `--render-fx-dir` for a project's packs):
-  `studio_play::EditRender` builds the skater's path from the demo's own track (the editor's path to the frame), sets each rendered
-  frame's camera and look, and the clock (`accumulator`) runs at the edit's speed track inside the clip, so slow motion is rendered
-  frames, with sound. Trim = the edit's in / out.
-- An edit without camera or shake keys renders through the demo's own game camera (the editor shows the recorded game camera,
-  the same one when the re-run matches the recording). Keyed cameras follow the recorded skater: a re-run that drifts from the
-  recording ("DEMO differs from tick N" in the copy's log) shows its skater elsewhere. Seen in the hidden scripted test runs
-  (research/demo/clip_ride.txt, both before and after the Graphics tab: "differs from tick 0"), not looked into here.
-- Quick Export (Ctrl+E) stays: in the game itself, any recording (section 8). Render Video uses the Graphics tab (section 7).
+- Render Video (Ctrl+R) opens the Render Video settings (resolution, fps, quality, what it shows, sound, name) over the editor (the Advanced
+  Editor is covered meanwhile); Render draws the recording in the game itself (section 8), with the Graphics tab's quality (section 7).
+- The command line and the launcher's Reel page still re-run a demo in a hidden copy (`--demo-play` with `--render-edit <edit json>` and
+  `--render-fx-dir` for a project's packs): `studio_play::EditRender` builds the skater's path from the demo's own track, sets each rendered
+  frame's camera and look, and the clock (`accumulator`) runs at the edit's speed track inside the clip. There an edit without camera or
+  shake keys renders through the demo's own game camera, and a re-run that drifts from the recording ("DEMO differs from tick N" in the
+  log) shows its skater elsewhere under keyed cameras.
 
 ## 7. Graphics tab (the Graphics Overhaul and Render Video's quality)
 
@@ -170,51 +166,50 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
   `VulkanRenderer::Options::max_anisotropy`, the map samplers), Motion Blur Off / 4 / 8 / 16 / 32 exposures with a Shutter angle
   (`--render-motion-blur E,DEG`: `blur_plan` renders ceil(E x 360 / shutter) images per video frame evenly over the frame, the
   offline clock steps 1 / (fps x renders), and the first E are averaged). `studio::FrameBlender` does both averages in linear light
-  (sRGB decoded / encoded); `render_plan` lowers supersampling / MSAA until the frame fits (each side <= 16384, <= 64 M pixels,
-  <= 134 M samples). Best Quality = 2x, 8x MSAA, 16x textures, 16 exposures at 180 degrees (32 renders of 4 x the pixels: about 128 x the work of a frame).
+  (sRGB decoded / encoded); `render_supersample` lowers the supersampling until the frame fits (each side <= 16384, <= 64 M pixels,
+  <= 134 M samples). Anti-aliasing is "at least" since 2026-12-31: the running game's MSAA cannot change without loading the map again, so
+  asking for more than it has raises the supersampling (8x in a game at 4x: 2 x 2). Best Quality = 2x, 8x anti-aliasing, 16x textures, 16 exposures at 180 degrees (32 renders of 4 x the pixels: about 128 x the work of a frame).
   The flags work on any demo render (`--render-supersample`, `--render-motion-blur`, `--anisotropy`).
 
-## 8. Quick Export
+## 8. Render Video: the recorded frames, drawn by the running game
 
-- Quick Export (top bar, Ctrl+E): 24 / 30 / 60 / 120 / 144 / 240 frames a second (`demo::render_rates`: one list for both editors and
-  Render Video, all six since 2026-12-29), Normal / High quality, into `videos` beside the edits folder (the
-  playtest: `gamedata\videos`, as Render Video; the dev viewer: `local\videos`). The editor steps its playhead one video frame at a
-  time from the in point to the out point (`advance`: the speed track's slow motion becomes more frames, each a blend of the two
-  recorded ticks around it) and `EditorHost::studio_export` writes each drawn frame's scene without the UI
-  (`DebugViewer::set_offline_render(1 / fps, sink, without_ui)`: fixed frame time, textures waited for) through `replay::video::Writer`
-  (Media Foundation / ffmpeg). Esc cancels (nothing is left). Sound (2026-12-24): section 10.
-- The retail editor's Render Video (a demo re-run by a headless copy, with sound) is still there with `replay_editor = classic`.
-- **Name Video** (2026-12-29; user: "allow to quick export to rename it"): once the file is closed the game's naming box opens on its
-  name, as Name Replay does after Save Replay; A / Enter renames it (`EditorModel::rename_video`, `History::rename_clip`: a demo's rules,
-  the file's own ending kept, never over another video), B / Esc keeps the date name, then a line says where it is. The Advanced
-  Editor has no text field of its own, so it is the same box there: `EditorScreen` draws it and reads the pad although it is
-  suppressed, the Advanced Editor is covered meanwhile (no panels, no input), and the line is that editor's message
-  (`take_name_line`). Lines the game has for the player (a loaded ride's sound is ready) are left for the Advanced Editor too while it
-  is open: the regular editor under it took them into a popup nobody saw.
-- **The regular editor has it too** (2026-12-24; user: "add quick export to the regular replay editor"): the menu row **Quick
-  Export** (by Render Video; only listed with at least 0.1 s between the heads) opens Export / Frame Rate / Quality / Cancel (since
-  2026-12-29; left / right or A step the two values in place, the last choice kept while the game runs; before: 30 fps / 60 fps /
-  Quality / Cancel). One writer for both (`EditorHost::export_begin` / `export_end`); only the
-  clock differs. `EditorScreen` steps `take().param` as RB plays it (`speed_at / length / fps` a video frame, start head to end
-  head), so trim, camera clips, speeds, shake, colour channels and the overhaul are playback's own code. The first pad step keeps
-  the start frame up (the screen composed before it still had the menu), so the video starts one game frame later.
-  - In the video: what playing shows without menus (the HUD row and controller cam, as the menu's HUD / Controller switches say);
-    `without_ui` is off and `PauseMenuHost::quick_export_picture` keeps only those. The progress text and bar go to the window
-    only (`set_window_layout`), so they are on screen and not in the file.
-  - B / Esc / right click cancels. Closing the game (or the editor leaving) under either editor's export removes the half file
-    (`EditorHost::abort_export`; a `video::Writer` dropped without `close()` abandons).
-  - Keyboard and mouse in the regular editor, which read only the pad: over its popups Enter / Esc / arrows are A / B / D-pad and
-    the mouse works the rows; with no pad at all also outside them (X opens the menu), and a click on a button prompt presses it.
-    The popups take the mouse directly: taps sent as pad presses were dropped between the pad's 60 Hz button records.
-  - A press a popup or the export takes is marked as used at once (`EditorScreen::pad`): on a frame shorter than one tick (a fast
-    screen, a 60 fps export) the editor saw it again, so cancelling with B opened the Exit popup.
-  - The sound needs a ride recorded at about the game's pace (0.8 to 1.25, as for playback): a hidden scripted run needs
-    `--script-realtime`, not `--script-live`. `SKATE3_CAPTURE_WINDOW=1` films the window, progress bar included.
+(2026-12-31; user: "when rendering out just do it how quick render does but have the options that normal render has just rerun the state
+frames ... cause we dont gotta rerun the inputs to render makes it way faster and more concistent, and remove quick render". Before: Render
+Video had a hidden copy play the demo again, and Quick Export, a second row, did this with fewer options.)
+
+- One writer for both editors, `EditorHost::render_video(RenderAsk)`: the settings' Render row asks (`g_render_video_asked`), the frame loop
+  closes the settings and starts it. It needs no demo file: this game's own recording renders as it is. Files: `videos` beside the maps
+  folder (the playtest: `gamedata\videos`; the dev viewer: `local\videos`), named by File Name, else the demo's name, else map and date.
+- The clock is the editor's own: `EditorScreen` / `StudioScreen::start_export(rate)`, rate = fps x motion blur renders, then one drawn frame a
+  step from the trim's start to its end, as the editor plays it (the regular editor's Speed clips / the speed track: slow motion is more
+  frames, each a blend of the two recorded ticks around it). So trim, cameras, shake, colours, effects and the overhaul are playback's code.
+- The picture is the video's size x the supersampling (`DebugViewer::set_render_resolution`, fixed), texture filter as asked
+  (`set_max_anisotropy`: the map's two samplers made again), vsync off; all three are the player's again at the end. Then 28 passes at the first
+  frame (`EditorHost::render_lead`): the new size, the HUD laid out on it, and the HUD playing the 3.5 s of the ride up to that frame
+  (`hud_tick`, `render_step`: an eighth of a second each), so a trick that landed 3 s before the trim has faded, a "GO!" is still there and
+  nothing is left of where the replay stood. Then `set_offline_render(1 / rate, sink, layer, masks)` (fixed frame time, textures
+  waited for) hands every drawn frame over; `FrameBlender` averages it; `video::Writer` (Media Foundation / ffmpeg) writes it.
+- In the video: what playing shows without menus. Show decides about the HUD (not the menu's HUD row), the Controller row about the controller;
+  `PauseMenuHost::render_video_picture` keeps only those. World / Skater / HUD Only: the layer and the two masks, as in a demo's render. The
+  progress text and bar go to the window only (`set_window_layout`), so they are on screen and not in the file.
+- B / Esc / right click cancels: the video and its masks go. Closing the game (or the editor leaving) under a render does the same
+  (`EditorHost::abort_render`).
+- While a render runs the background frame limit is off: it goes on at full speed with another window in front. A minimised window draws
+  nothing: the render waits (`export_hold`) and goes on where it was, no frame lost.
+- Sound: section 10. The ride's own only: no music or ambience, which the hidden copy's video had.
+- Export to Blender (a demo's), Validate, the command line's `--render` and the launcher's Reel page still use the hidden copy.
+- Keyboard and mouse in the regular editor, which reads only the pad: over its popups Enter / Esc / arrows are A / B / D-pad and
+  the mouse works the rows; with no pad at all also outside them (X opens the menu), and a click on a button prompt presses it.
+  The popups take the mouse directly: taps sent as pad presses were dropped between the pad's 60 Hz button records.
+- A press a popup or a render takes is marked as used at once (`EditorScreen::pad`): on a frame shorter than one tick (a fast
+  screen) the editor saw it again, so cancelling with B opened the Exit popup.
+- The sound needs a ride recorded at about the game's pace (0.8 to 1.25, as for playback): a hidden scripted run needs
+  `--script-realtime`, not `--script-live`. `SKATE3_CAPTURE_WINDOW=1` films the window, progress bar included.
+  `SKATE3_TEST_DEMO_RENDER=WxH,FPS,FROM,TO` renders a loaded demo in a hidden run (`_SHOW=0..4`, `_TRIPOD=1`, `_BLEND=1`).
 
 ## 9. Open / not done yet
 
-- The Graphics tab is one setting per edit (not keyed: no time-lapse of the sun or the sky yet); Quick Export has none of Render
-  Video's quality options.
+- The Graphics tab is one setting per edit (not keyed: no time-lapse of the sun or the sky yet).
 - Saving a project packs the ride synchronously (a short pause).
 - A project recorded on another map asks "Go there and watch it?" (Enter / A) and opens once the game is there (DEMO_FILES.md "Load Demo of
   another map"). The normal editor's Save Replay / Load Replay are HOST rows over the projects; TU3's own CanSaveMedia rows (Upload,
@@ -234,15 +229,14 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
   (6 to 9 MB a minute, 0.1 s for two minutes; 11.5 MB a minute unpacked). It is there at once and is the ride's own. An older game opens
   such a file as before and ignores it.
 - A demo file carries it too, at 4 bits a sample (2 MB a minute; DEMO_FILES.md "The clip's sound").
-- A demo or replay saved before 2026-12-24 holds no sound: a hidden copy of the game re-runs the ride (the way Render Video does,
+- A demo or replay saved before 2026-12-24 holds no sound: a hidden copy of the game re-runs the ride (as Validate does,
   320 x 180, below normal priority) and writes what it sounded like with each tick's place (`--render-sound FILE`, voices only). The editor
-  takes it over when the copy ends; until then the ride is silent, and the first Quick Export press says so (the second one exports without).
+  takes it over when the copy ends; until then the ride is silent, and the first Render says so (the second one renders without).
   Saving the replay again keeps it. The copy runs every tick from the map load, so a clip from late in a long session takes minutes. No copy:
   a file marked unverifiable (its re-run is another ride), less than 6 GB of free memory. A re-run that differs from the recording is used,
-  with a line saying it may not match. Leaving the editor, another file, Render Video or Validate stop the copy (it starts again after the
+  with a line saying it may not match. Leaving the editor, another file, Export to Blender or Validate stop the copy (it starts again after the
   last two).
 - In step: a tick's place in the sound comes from a line through the marks of the second either side (`smooth_at`), without the jitter of
   the frames they sit on. The editor's stream is pulled back to it by at most 2 % of speed, or put there when it is 80 ms off.
-- Quick Export: each video frame takes the sound between its own playhead and the next one's (`ReplaySound::between`), so nothing drifts and
-  the speed track's slow motion is in it. No music or ambience (Render Video has them, and there slow motion keeps each sound's own pitch: the game
-  itself runs slower).
+- Render Video: each video frame takes the sound between its own playhead and the next one's (`ReplaySound::between`), so nothing drifts and
+  the speed track's slow motion is in it. No music or ambience.

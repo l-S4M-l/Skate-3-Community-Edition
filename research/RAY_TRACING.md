@@ -135,8 +135,8 @@ the tunnel, the presets. A right build says `WORLD_PROGRAMS ... without one: non
 ## 7. Rendered videos
 
 User, 2026-12-29: "get it in the render video thing". Render Video (the Replay Editor's, the Advanced Editor's too) has a row Ray Tracing: As in Game (what the game or the edit has), Off, Low, Medium,
-High, Ultra; any but the first two is all of it with Path Tracing, whatever the game has on. The headless copy gets `--render-rays off|low|medium|high|ultra` (`render::host_video_rays`, taken
-over the settings in host_graphics.cpp). Ultra is the videos' alone: 4 shadow rays, 8 paths x 4 bounces, 4 glowing things a pixel; over 9 million pixels (4K with supersampling) High takes
+High, Ultra; any but the first two is all of it with Path Tracing, whatever the game has on. The running game draws the video (REPLAY_STUDIO.md 8): it sets `render::host_video_rays` for the
+render's length (taken over the settings in host_graphics.cpp); the command line and Export to Blender's headless copy have `--render-rays off|low|medium|high|ultra` for it. Ultra is the videos' alone: 4 shadow rays, 8 paths x 4 bounces, 4 glowing things a pixel; over 9 million pixels (4K with supersampling) High takes
 its place, for one draw of two seconds is a lost card to Windows. Path Tracing still needs Dynamic Lighting. A captured frame waits for its own shaders (`wait_for_ray_set`), so the rays are
 there from the first frame. Test hook: SKATE3_TEST_DEMO_RENDER_RAYS=0..4 beside SKATE3_TEST_DEMO_RENDER.
 

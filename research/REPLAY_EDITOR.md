@@ -377,7 +377,7 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   on its first row. `EditorScreen::value_rows` is the list. Other Fisheye brings and takes the Fisheye Border row while the menu is up, so
   the game's own rows (Exit; Skate.Create: Replay Mode and the two resets) are picked counted from the end.
 - The editor menu's HOST rows are grouped since 2026-12-26 (user: "make the ui for the X menu cleaner"; picked from pictures): Advanced Editor,
-  Save... (Save Replay, Save Demo), Load... (Load Replay, Load Demo), Export... (Quick Export, Render Video, Export to Blender), Check Demo...
+  Save... (Save Replay, Save Demo), Load... (Load Replay, Load Demo), Export... (Render Video, Export to Blender), Check Demo...
   (Validate, View Inputs), the value rows, then the game's own rows. B in a short list goes back to the menu; a group of one is that row itself.
 - "Skater: Replay / Mine" (2026-12-31, user: "make a toggle for use custom or replay skater when viewing a demo"; HOST): under HUD in the
   menu, at the top of the Look tab in the Advanced Editor (`EditorModel::skater` / `StudioLinks::skater`, a `SkaterPick`). main.cpp
@@ -393,8 +393,8 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   - A demo recorded with a Skate 1 or 2 pro has no ShoulderHlp / UpLegHlp joints: on another skater they ride on their parent.
   - The board: the shape stays the scene's own, with the deck, trucks and wheels of the skater drawn (his Retail_SkateBoard / Truck / Wheel maps go
     on it with the swap, since 2026-12-19). Where the scene is the demo's (a re-run, a render) the player's own shape comes with him.
-  - Render Video, and Export to Blender with it, pass `--render-skater <model>` when Mine shows: the copy still runs the demo with its own skater
-    (his stats), and only the drawn model is swapped. A Party Play demo's copy swaps in each turn's pro over it.
+  - Render Video draws the running game, so the skater shown (REPLAY_STUDIO.md 8). Export to Blender passes `--render-skater <model>` when Mine shows: the copy still runs the
+    demo with its own skater (his stats), and only the drawn model is swapped. A Party Play demo's copy swaps in each turn's pro over it.
   - A demo that is re-run has the row as well: Mine is the skater of the game it was loaded from, or, for a file dropped on the exe, the
     one a plain start would play. Not in a Party Play game, which swaps the skaters itself.
   - The swap needs the scene's live data, which a game keeps when online play is on. Hidden tests: `SKATE3_TEST_LOAD_DEMO` and `--render-skater`

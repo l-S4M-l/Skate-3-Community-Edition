@@ -35,14 +35,14 @@ struct RenderChoice {
     RenderShow show = RenderShow::everything;
     int rays = -1;             // ==== ray tracing ==== -1 as the game and the edit have it, else render_ray_names (render::host_video_rays)
     bool sound = true;
-    std::string name;          // the file's name without ".mp4"; empty: the demo's own name
+    std::string name;          // the file's name without ".mp4"; empty: the demo's own name, or the ride's date
 };
 
 inline const std::vector<std::array<std::uint32_t, 2>>& render_sizes() {
     static const std::vector<std::array<std::uint32_t, 2>> sizes{{1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
     return sizes;
 }
-inline const std::vector<std::uint32_t>& render_rates() { // (both replay editors' Quick Export offers these too)
+inline const std::vector<std::uint32_t>& render_rates() {
     static const std::vector<std::uint32_t> rates{24, 30, 60, 120, 144, 240};
     return rates;
 }
@@ -153,7 +153,7 @@ inline assets::HostSettingsScreen render_settings_screen(RenderChoice& c, std::f
     s.rows.push_back(on_off("Sound", c.sound));
     assets::HostSettingRow name;
     name.title = "File Name";
-    name.text = [&c] { return c.name.empty() ? std::string("(the demo's name)") : c.name; };
+    name.text = [&c] { return c.name.empty() ? std::string("(automatic)") : c.name; };
     name.typed = [&c](const std::string& t) { c.name = clean_video_name(t); };
     name.typed_initial = [&c] { return c.name; };
     name.max_length = 64;

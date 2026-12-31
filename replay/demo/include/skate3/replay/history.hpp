@@ -174,9 +174,9 @@ public:
         return name;
     }
 
-    // A demo (Rename Demo, Save Demo) or `what` else (a video: Quick Export's Name Video) renamed as typed, its ending kept, never over
+    // A demo renamed as typed (Rename Demo, Save Demo), its ending kept, never over
     // another: the file it is now, and why it kept its name ("" = none).
-    static std::pair<std::filesystem::path, std::string> rename_clip(const std::filesystem::path& file, std::string_view typed, const std::string& what = "demo") {
+    static std::pair<std::filesystem::path, std::string> rename_clip(const std::filesystem::path& file, std::string_view typed) {
         std::string why;
         auto name = clean_name(typed, &why);
         if (!name) return {file, "Name not changed: " + why};
@@ -186,9 +186,9 @@ public:
         if (*name == stem) return {file, {}};
         const auto to = file.parent_path() / (*name + ending);
         std::error_code ec;
-        if (lower(*name) != lower(stem) && skate3::io::exists(to, ec)) return {file, "A " + what + " named " + *name + " already exists"}; // (only the case changed: the same file)
+        if (lower(*name) != lower(stem) && skate3::io::exists(to, ec)) return {file, "A demo named " + *name + " already exists"}; // (only the case changed: the same file)
         skate3::io::rename(file, to, ec);
-        if (ec) return {file, "The " + what + " could not be renamed"};
+        if (ec) return {file, "The demo could not be renamed"};
         return {to, {}};
     }
 

@@ -538,9 +538,7 @@ int main() {
             push(editor.skate_create ? 0x4000 : 0x2000); // X (the stock editor: B)
             check(replay.popup->is_open() && lit(u"Advanced Editor"), "its menu opens on the first row");
             push(0x0002);
-            check(lit(u"Quick Export"), "D-pad down: Quick Export");
-            push(0x0002);
-            check(lit(u"HUD: On"), "D-pad down again: HUD: On");
+            check(lit(u"HUD: On"), "D-pad down: HUD: On");
             push(0x0008);
             check(!hud && lit(u"HUD: Off") && !lit(u"Advanced Editor"), "right: HUD: Off, with the highlight still on it");
             push(0x0004);
@@ -552,35 +550,6 @@ int main() {
             check(lit(u"Fisheye Border: On"), "which brings the Fisheye Border row below it");
             push(0x2000);
             check(!replay.popup->is_open(), "B closes the menu");
-            // ==== quick export ==== (user 2026-12-29: "allow to quick export to rename it, and also allow quick export to be all the fps values")
-            push(editor.skate_create ? 0x4000 : 0x2000);
-            push(0x0002);
-            push(0x1000);
-            check(replay.popup->is_open() && lit(u"Export"), "A on Quick Export: its popup, on Export");
-            push(0x0002);
-            push(0x0008);
-            check(lit(u"Frame Rate: 120 fps"), "down and right: 120 fps, with the highlight still on it");
-            push(0x0004);
-            push(0x0004);
-            check(lit(u"Frame Rate: 30 fps"), "left twice: 30 fps");
-            push(0x2000);
-            check(!replay.popup->is_open(), "B closes it");
-            std::string named; // the naming box on the finished video, under the Advanced Editor (this editor suppressed): typed, then the pad's A
-            const auto rename = std::exchange(replay.model.rename_video, [&](const std::string& typed) { named = typed; return "Video saved: " + typed; });
-            editor.set_suppressed(true);
-            editor.name_video("Video saved: replay-1", "replay-1");
-            for (int i = 0; i < 4; ++i) push(0);
-            check(host->typing() && host->typing() == editor.name_popup, "the naming box has the keyboard");
-            if (auto* box = host->typing()) for (const char c : std::string_view(" line")) box->type(static_cast<char32_t>(c));
-            std::vector<render::UiVertex> vertices;
-            std::vector<render::UiBatch> batches;
-            editor.render(vertices, batches);
-            check(!vertices.empty(), "the naming box is drawn, the editor under it not");
-            for (int i = 0; i < 4; ++i) push(i ? 0 : 0x1000);
-            check(named == "replay-1 line" && !editor.name_popup->is_open(), "A names the video and closes the box");
-            check(!replay.popup->is_open() && editor.take_name_line() == "Video saved: replay-1 line", "its line is the Advanced Editor's");
-            editor.set_suppressed(false);
-            replay.model.rename_video = rename;
             editor.close();
             for (int i = 0; i < 60; ++i) editor.update(1. / 60.);
             replay.other_fisheye = false;

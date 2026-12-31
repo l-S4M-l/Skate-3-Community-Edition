@@ -964,7 +964,7 @@ public:
     // the replay as it was at the tick on screen (main.cpp puts it on the movies from the run's notes, demo_hud.hpp). On by default; a
     // played demo's frames (before its editor opens) follow it too.
     void set_replay_hud(bool on){replay_hud_=on;}
-    bool replay_hud()const{return replay_hud_;}
+    bool replay_hud()const{return replay_editor_.rendering()?replay_editor_.render_shows_hud():replay_hud_;} // (a video: Render Video's Show)
     void set_demo_playing(bool on){demo_playing_=on;}
     // ==== demo render ==== (user 2026-12-15: "dont show fps or media player in demo rendering") a video is being rendered: no FPS
     // counter, no now-playing card in its frames
@@ -2502,7 +2502,7 @@ public:
         replay_editor_.covered=render_over_editor_; // ==== replay studio ==== Render Video's settings over the Advanced Editor
         if(replay_editor_.frame(viewer,pad,seconds,replay_trace_)&&pause_fe->active())pause_fe->toggle(); // Flow 145
     }
-    // ==== quick export ==== the regular editor reads the pad only. Over its popups (and an export) the keyboard works too: Enter is A,
+    // ==== render video ==== the regular editor reads the pad only. Over its popups (and a render) the keyboard works too: Enter is A,
     // Esc is B, the arrows the D-pad; with no pad at all the same outside them, X opening its menu, and the mouse's presses come here.
     bool replay_popup_up()const{
         return (replay_editor_.popup&&replay_editor_.popup->is_open())||(replay_editor_.help&&replay_editor_.help->is_open())
@@ -2516,11 +2516,10 @@ public:
         for(const auto& [key,bit]:keys)if(viewer.key_down(key)||viewer.key_pressed(key))pad.buttons|=bit;
         if(!has_pad)pad.buttons|=take_mouse_pad();
     }
-    // What the screen and the video show while the regular editor exports: the video has what playing the clip shows (the HUD, the
+    // What the screen and the video show while either editor renders: the video has what playing the clip shows (the HUD, the
     // controller overlay), never a menu; how far it is goes over the window only, so it is on screen and not in the file.
-    void quick_export_picture(DebugViewer& viewer,std::size_t hud_vertices,std::size_t hud_batches,bool editor_hud){
-        const auto* const editor=replay_editor_.screen;
-        if(!editor||!editor->exporting()){if(std::exchange(export_overlay_,false))viewer.set_window_layout(std::nullopt,{},{},{});return;}
+    void render_video_picture(DebugViewer& viewer,std::size_t hud_vertices,std::size_t hud_batches,bool editor_hud){
+        if(!replay_editor_.rendering()){if(std::exchange(export_overlay_,false))viewer.set_window_layout(std::nullopt,{},{},{});return;}
         if(!controller_only_){ // (a controller-only video is that already)
             pause_vertices.resize(std::min(pause_vertices.size(),editor_hud?hud_vertices:0));
             pause_batches.resize(std::min(pause_batches.size(),editor_hud?hud_batches:0));
@@ -2530,8 +2529,9 @@ public:
         const auto first=pause_vertices.size(),first_batch=pause_batches.size();
         const float middle=360.f*screen.width/screen.height;
         const auto centred=[&](const std::string& text,float top,float height){draw_hud_label(text,middle-hud_label_width(text,height)*.5f,top,height,true);};
-        centred("Exporting video... "+std::to_string(static_cast<int>(editor->export_progress()*100.0))+" %",628.f,24.f);
-        draw_hud_bar(middle-160.f,660.f,320.f,6.f,static_cast<float>(editor->export_progress()));
+        const double done=replay_editor_.render_progress();
+        centred("Rendering video... "+std::to_string(static_cast<int>(done*100.0))+" %",628.f,24.f);
+        draw_hud_bar(middle-160.f,660.f,320.f,6.f,static_cast<float>(done));
         centred("B / Esc cancels",674.f,17.f);
         std::vector<render::UiVertex> v(pause_vertices.begin()+static_cast<std::ptrdiff_t>(first),pause_vertices.end());
         std::vector<render::UiBatch> b(pause_batches.begin()+static_cast<std::ptrdiff_t>(first_batch),pause_batches.end());
@@ -2949,7 +2949,7 @@ public:
     // ready screen and popups, Free Play's options): its clicks become pad presses (take_mouse_pad), one every other frame.
     void menu_mouse(std::optional<std::array<float,2>> at,bool left,bool right,float wheel,bool pad_menu=false){
         const bool fe=pause_fe->active();
-        // ==== quick export ==== the regular replay editor reads the pad: over its popups (and an export: right click cancels) the mouse
+        // ==== render video ==== the regular replay editor reads the pad: over its popups (and a render: right click cancels) the mouse
         // works them; otherwise only a click on a button prompt's picture counts (X: its menu)
         const bool editor=replay_active()&&!render_over_editor_&&replay_editor_.screen&&!replay_editor_.studio_active();
         const bool prompts_only=editor&&!replay_popup_up();
@@ -2978,7 +2978,7 @@ public:
             }
             std::cout<<"MENU_MOUSE "<<static_cast<int>(o.act)<<(o.button.empty()?"":" "+o.button)<<" x"<<o.count<<(in?"":" (no pad button for it)")<<(pad_menu?" (pad)":"")<<'\n';
             if(!in||(prompts_only&&o.act!=A::button))continue;
-            if(editor&&!prompts_only&&!replay_editor_.screen->exporting()){ // ==== quick export ==== its popup / help takes the mouse as it is: taps sent as pad presses get lost between the pad's 60 Hz ticks
+            if(editor&&!prompts_only&&!replay_editor_.screen->exporting()){ // its popup / help takes the mouse as it is: taps sent as pad presses get lost between the pad's 60 Hz ticks
                 assets::FeScreen* const top=replay_editor_.popup&&replay_editor_.popup->is_open()?static_cast<assets::FeScreen*>(replay_editor_.popup.get()):replay_editor_.help.get();
                 for(int i=0;i<o.count&&top&&top->is_open();++i)if(top->input(*in)&&*in==K::back)top->close();
                 continue;}
@@ -3039,7 +3039,7 @@ public:
     // are the FE input events the crossbar and challenge map states handle.
     void frame(DebugViewer& viewer, WORD buttons, double dt) {
         using assets::FeInput;
-        if(replay_editor_.screen&&replay_editor_.screen->exporting())dt=replay_editor_.screen->export_step(); // ==== quick export ==== the HUD at the video's pace
+        if(replay_editor_.rendering())dt=replay_editor_.render_step(); // ==== render video ==== the HUD at the video's pace
         log_crossbar_rows(); // ==== pause menu ==== test aid SKATE3_CROSSBAR_ROWS=1
         if(update_custom_fonts())upload(viewer); // ==== Custom Font ==== a new font's atlases into the UI texture table
         if(update_hud_style())upload(viewer); // ==== HUD Style ==== another game's HUD (its textures into the UI table)
@@ -3208,11 +3208,11 @@ public:
         // ==== demo files v2 ==== the Replay Editor with its HUD row On: the HUD a demo keeps (demo_hud.hpp) over the replay, under the
         // editor's own screens; the HUD the run did not keep (career cards, the event log ...) stays off there. A played demo with the
         // row Off: no HUD.
-        const bool editor_hud=replay_active()&&replay_hud_&&!render_over_editor_;
+        const bool editor_hud=replay_active()&&replay_hud()&&!render_over_editor_;
         // ==== TAS HUD ==== a viewed tick's picture with its own HUD on the movies: drawn whatever is up over the held game (the end of
         // the event's cards, a menu), which is left off it (host_only below)
         const bool tas_hud=host_overlay_only&&host_overlay_only()&&host_overlay_hud&&host_overlay_hud()&&!loading_outro;
-        const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud_))&&!tas_hud;
+        const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud()))&&!tas_hud;
         if(!loading_outro&&!tas_hud)party_black(party_fade_[0]); // ==== Party Play ==== the challenge effect fade, under the HUD (set_party_fade)
         if(trick_display&&hud&&!hud_off&&!loading_outro&&!trick_display_hidden_){trick_display->update(dt);trick_display->render(pause_vertices,pause_batches);}
         // ==== online ==== no player names in the Replay Editor (user 2026-12-30): off go the session's player box and, over this game's own
@@ -3224,7 +3224,7 @@ public:
         if(hud_objective&&!hud_off&&!editor_hud&&!loading_outro){hud_objective->update(dt);hud_objective->render(pause_vertices,pause_batches);} // original bottom-right challenge objective card
         if(hud_distance&&!hud_off&&!editor_hud&&!loading_outro){hud_distance->update(dt);hud_distance->render(pause_vertices,pause_batches);} // original distance meter movie
         if(hud_timer_&&!hud_off&&!loading_outro){hud_timer_->update(dt);hud_timer_->render(pause_vertices,pause_batches);} // original challenge timer movie
-        if(rec_dot_&&rec_time_&&!loading_outro&&!(replay_editor_.screen&&replay_editor_.screen->exporting())){ // ==== demo files v2 ==== the recording marker (over menus too: the recording goes on; not in a Quick Export)
+        if(rec_dot_&&rec_time_&&!loading_outro&&!replay_editor_.rendering()){ // ==== demo files v2 ==== the recording marker (over menus too: the recording goes on; not in a video)
             rec_dot_->update(dt);rec_dot_->render(pause_vertices,pause_batches);rec_time_->update(dt);rec_time_->render(pause_vertices,pause_batches);}
         if(hud_leaderboard_&&!hud_off&&!editor_names&&!loading_outro){hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);} // ==== Party Play ==== leaderboard
         if(contest_leaderboard_&&!hud_off&&!editor_hud&&!loading_outro){contest_leaderboard_->update(dt);contest_leaderboard_->render(pause_vertices,pause_batches);} // ==== career story ==== the standings box
@@ -3254,7 +3254,7 @@ public:
         if(hud_eventlog_){hud_eventlog_->update(dt);if(hud_eventlog_->lines()&&!hud_off&&!editor_hud&&!loading_outro&&!proposal_bar)hud_eventlog_->render(pause_vertices,pause_batches);} // ==== online ==== the event log (its lines time out under a pause too)
         if(hud_countdown_){if(!hud_off&&!loading_outro){hud_countdown_->update(dt);hud_countdown_->render(pause_vertices,pause_batches);} // ==== Party Play ==== 3-2-1-GO
             for(const auto& cue:std::exchange(hud_countdown_->sounds,{}))dispatch_sound(cue);}
-        if(hud_spotfound_){if((!pause_fe->active()||editor_hud)&&!(demo_playing_&&!replay_hud_)&&!loading_outro){hud_spotfound_->update(dt);hud_spotfound_->render(pause_vertices,pause_batches);} // ==== Party Play ==== spot intro banner
+        if(hud_spotfound_){if((!pause_fe->active()||editor_hud)&&!(demo_playing_&&!replay_hud())&&!loading_outro){hud_spotfound_->update(dt);hud_spotfound_->render(pause_vertices,pause_batches);} // ==== Party Play ==== spot intro banner
             for(const auto& cue:std::exchange(hud_spotfound_->sounds,{}))dispatch_sound(cue);}
         if(hud_tutorial_&&!hud_off&&!editor_hud&&!loading_outro&&!proposal_bar){hud_tutorial_->update(dt);hud_tutorial_->render(pause_vertices,pause_batches);} // ==== career chain ==== tutorial callout
         if(!hud_off&&!editor_hud&&!loading_outro)for(const auto& a:chase_arrows_){ // ==== peds ==== ChaseArrowMan: RenderOnScreenArrow 825E31F8 / RenderOffScreenArrow 825E2DF0
@@ -3500,7 +3500,7 @@ public:
             if (!photo_label.empty()) draw_hud_label(photo_label, 22.f, options_ && options_->fps_counter() ? 54.f : 18.f, 24.f, true);
         }
         if(controller_only_){pause_vertices.clear();pause_batches.clear();draw_controller_cam();} // ==== controller cam ==== a video with no HUD
-        quick_export_picture(viewer,hud_vertices,hud_batches,editor_hud); // ==== quick export ====
+        render_video_picture(viewer,hud_vertices,hud_batches,editor_hud); // ==== render video ====
         viewer.set_ui_frame(pause_vertices,pause_batches);
         const auto& fe_blur=pause_fe->blur();
         render::ScreenBlur screen_blur;
@@ -4095,7 +4095,6 @@ private:
                 auto& st=*replay_editor_.studio;
                 st.font=fe_font("Futura Std Medium");
                 st.links.edits_dir=o.replay_edits_dir.empty()?std::filesystem::path("local")/"replay-edits":o.replay_edits_dir;
-                st.links.videos_dir=std::filesystem::absolute(st.links.edits_dir.parent_path()/"videos"); // beside the edits (the playtest: gamedata\videos, as Render Video)
                 st.links.skies_dir=std::filesystem::absolute(std::filesystem::path("local")/"mod-data"/"graphics-overhaul"/"skies"); // the Graphics tab's skies (the Graphics Overhaul's folder: ModManager's data dir "local")
                 st.links.ray_tracing_missing=render::host_ray_tracing_missing(); // ==== ray tracing ====
                 wchar_t module[MAX_PATH]{};

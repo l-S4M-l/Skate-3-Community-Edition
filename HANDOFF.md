@@ -22,6 +22,31 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RENDER VIDEO DRAWS THE RECORDED FRAMES IN THE GAME; QUICK EXPORT IS GONE (2026-12-31, branch `render-from-frames` on CE main 17fab227, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session "CE New Mods"; user: "when rendering out just do it how quick render does but have the options
+  that normal render has just rerun the state frames ... and remove quick render"). research/REPLAY_STUDIO.md section 8, docs/DEMOS.md.
+- Both replay editors: Render Video (now also for the game's own recording in the regular editor) opens the same settings as before, then the running
+  game draws the clip frame by frame as the editor plays it. No hidden copy, no re-run, so no run-up and no drift. Quick Export and Name Video are out.
+- One writer: `EditorHost::render_video`. The picture's size, the texture filter and vsync are the video's while it runs, the player's again after.
+- The Advanced Editor's MSAA choice is "at least" now: a running game cannot change its MSAA, so more than it has is drawn with supersampling.
+- Different from the old Render Video: no music or city ambience in the sound (as Quick Export); the regular editor's slow motion and colours ARE in it; the ground has
+  the Replay Editor's own motion blur as the editor shows it (TU3's: SetICEMatrix keeps the last frame's camera), where a re-run ride had play's picture without it.
+- The HUD at the first frame: 28 passes come before it, in which the HUD alone plays the 3.5 s up to it (`EditorHost::hud_tick`), as the old render's run-up did.
+- The hidden copy stays for Export to Blender, Validate, a loaded file's missing sound, `--render` on the command line and the launcher's Reel page.
+- Checked, on CE main 9d596b0a merged in: full build (0 warnings), 296 of 296 tests; after that one line (`hud_tick`, a pass early), built with the replay editor's test and
+  the Party Play render again. Hidden renders on the NVIDIA card, sizes and frame counts right, sound in each: the live ride from the editor's menu (1080p60), a saved demo
+  (720p60: 2.2 s, the hidden copy 18.8 s for the same clip, same moments and scores), World Only with both masks, 4K without the HUD, a cancel half way (no file left, the
+  game's size and filter back), the Advanced Editor's Best Quality (56 s for 1 s of 1080p60: 32 renders a frame at 4 times the pixels), a Party Play demo ("Go!", timer and score
+  right from the first frame).
+- CE main a3c78356 (Drifty's 95 commits) joined after that. His Ray Tracing row set the hidden copy's `--render-rays`; the running game now has `render::host_video_rays` for the
+  video's length (`EditorHost::video_rays`). His Skater row needs nothing: the video draws the skater the editor shows.
+- Checked on the joined code: full build, 297 of 297 tests; hidden renders again: the live ride from the menu, a Party Play demo with the replay's skater and with Mine, the same
+  clip with Ray Tracing Ultra and Off (the glass mirrors, light under the roof; 3.6 to 10.1 s against 1.8 to 2.6 s for 1.8 s of 1080p60).
+- Seen, not from this branch (the hidden copy draws the same): the skater of a demo whose outfit has items this PC lacks can have no lower legs under shorts. Likely, not proven: `profile_text_here`
+  puts default parts for the missing ones, and then `leg_for_pants` finds no leg that fits (create_skater.cpp).
+- NOT checked: by hand with a pad, AMD / Intel cards, Skate 1 / Skate 2 maps and their HUDs, keyed cameras and slow motion in a real video (tests only), a minimised window.
+- State: merged into CE main 2026-12-31, "Merge it"; not pushed.
+
 DRIFTY'S 95 COMMITS OF 12-29 TO 12-31 JOINED (2026-12-31, branch `join-drifty-dec31` from CE main 9d596b0a with GitHub main 2ca22df7, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "merge driftys commits in too"; merged into CE main 2026-12-31; not pushed)
 - In: ray tracing's second and third part, light shafts by rays, the Replay Editor's Skater row, hands and legs in replays, demos dropped on the

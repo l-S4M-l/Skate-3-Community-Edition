@@ -5,7 +5,6 @@
 
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
-#include "skate3/replay/render_settings.hpp" // Quick Export's frame rates
 
 #include "theme.hpp"
 
@@ -157,7 +156,6 @@ void StudioScreen::draw_top_bar() {
     }
     r.take_left(8.f);
     if (b("render", "Render Video", 110.f)) render_video();
-    if (b("export", "Quick Export", 106.f)) popup_ = Popup::export_settings;
     ui::Rect right = top_.inset(8.f, 4.f);
     if (button("exit", right.take_right(60.f), "Exit")) popup_ = Popup::exit;
     right.take_right(4.f);
@@ -636,9 +634,9 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
     auto& q = g.quality;
     const int ss_index = std::clamp(q.supersample, 1, 4) - 1;
     if (const int pick = choices("gfx-ss", "Supersampling", {"Off", "2x", "3x", "4x"}, ss_index); pick >= 0 && pick != ss_index) { edit(); q.supersample = pick + 1; }
-    constexpr std::array<int, 5> kMsaa{0, 1, 2, 4, 8};
+    constexpr std::array<int, 4> kMsaa{0, 2, 4, 8}; // (more than the game's: render_supersample)
     const int msaa_index = static_cast<int>(std::find(kMsaa.begin(), kMsaa.end(), q.msaa) - kMsaa.begin());
-    if (const int pick = choices("gfx-msaa", "Anti-aliasing (MSAA)", {"Game's", "Off", "2x", "4x", "8x"}, msaa_index); pick >= 0 && pick != msaa_index) {
+    if (const int pick = choices("gfx-msaa", "Anti-aliasing, at least", {"Game's", "2x", "4x", "8x"}, msaa_index); pick >= 0 && pick != msaa_index) {
         edit();
         q.msaa = kMsaa[static_cast<std::size_t>(pick)];
     }
@@ -673,7 +671,7 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
         if (button("gfx-best", row.take_left(w), "Best Quality")) {
             edit();
             q = RenderQuality{2, 8, 16, 16, 180.f};
-            message("Render quality: 2x supersampling, 8x MSAA, 16x textures, motion blur 16 exposures at 180 degrees", 5.0);
+            message("Render quality: 2x supersampling, 8x anti-aliasing, 16x textures, motion blur 16 exposures at 180 degrees", 5.0);
         }
         row.take_left(4.f);
         if (button("gfx-qreset", row, "Reset", false, !(q == RenderQuality{}))) { edit(); q = RenderQuality{}; }
@@ -1337,55 +1335,6 @@ void StudioScreen::draw_popup() {
         if (button("pop-travel", row.take_right(140.f), "Go there (Enter)", true)) travel();
         break;
     }
-    case Popup::export_settings: {
-        ui::Rect r = box(480.f, 250.f);
-        canvas_.text("Quick Export", r.x, r.y, theme::title_text, theme::text);
-        r.take_top(30.f);
-        canvas_.text("The trim (" + theme::clock(project_.in_point()) + " to " + theme::clock(project_.out_point()) + ", plays " +
-                         theme::clock(play_length(project_)) + ") as an .mp4, with the ride's sound.",
-                     r.x, r.y, theme::small_text, theme::text_dim);
-        r.take_top(26.f);
-        {
-            ui::Rect row = r.take_top(28.f);
-            canvas_.text("Frames a second", row.x, row.y + 6.f, theme::text_size, theme::text);
-            row.take_left(150.f);
-            for (const auto rate : demo::render_rates()) {
-                const int fps = static_cast<int>(rate);
-                if (button("exp-fps" + std::to_string(fps), row.take_left(46.f), std::to_string(fps), export_settings_.fps == fps)) export_settings_.fps = fps;
-                row.take_left(4.f);
-            }
-            r.take_top(8.f);
-        }
-        {
-            ui::Rect row = r.take_top(28.f);
-            canvas_.text("Quality", row.x, row.y + 6.f, theme::text_size, theme::text);
-            row.take_left(150.f);
-            if (button("exp-q-normal", row.take_left(92.f), "Normal", export_settings_.quality == 0)) export_settings_.quality = 0;
-            row.take_left(4.f);
-            if (button("exp-q-high", row.take_left(92.f), "High", export_settings_.quality == 85)) export_settings_.quality = 85;
-            r.take_top(8.f);
-        }
-        canvas_.text_fit("Into " + (links.videos_dir.empty() ? std::string("videos") : links.videos_dir.string()), r.x, r.y, theme::small_text, r.w,
-                         theme::text_faint);
-        ui::Rect row = r.take_bottom(32.f);
-        if (button("exp-cancel", row.take_right(110.f), "Cancel")) popup_ = Popup::none;
-        row.take_right(8.f);
-        if (button("exp-go", row.take_right(150.f), "Export (Enter)", true)) begin_export();
-        break;
-    }
-    case Popup::exporting: {
-        ui::Rect r = box(460.f, 130.f);
-        canvas_.text("Exporting video...", r.x, r.y, theme::title_text, theme::text);
-        r.take_top(30.f);
-        const double a = project_.in_point(), b = project_.out_point();
-        const float u = static_cast<float>(std::clamp((t_ - a) / std::max(b - a, 1e-6), 0.0, 1.0));
-        const ui::Rect bar = r.take_top(14.f);
-        canvas_.rect(bar, theme::button);
-        canvas_.rect({bar.x, bar.y, bar.w * u, bar.h}, theme::accent);
-        r.take_top(8.f);
-        canvas_.text(theme::clock(t_ - a) + " of " + theme::clock(b - a) + "   (Esc cancels)", r.x, r.y, theme::small_text, theme::text_dim);
-        break;
-    }
     case Popup::load: {
         ui::Rect r = box(520.f, 460.f);
         canvas_.text("Open a Project", r.x, r.y, theme::title_text, theme::text);
@@ -1441,7 +1390,7 @@ void StudioScreen::draw_popup() {
             {"Ctrl+C / V / D", "copy / paste at the playhead / duplicate"},
             {"Ctrl+A", "select everything"},
             {"Ctrl+S / O", "save / open a project (the ride and the edit)"},
-            {"Ctrl+R / E / N", "render video / quick export / new edit"},
+            {"Ctrl+R / N", "render video / new edit"},
             {"L / G / P", "loop / snapping (Ctrl: none) / the camera path"},
             {"- / = / 0", "zoom the timeline out / in / fit the trim"},
             {"R", "ripple: the timeline is the trimmed clip, shifting as you trim (off: the whole recording)"},

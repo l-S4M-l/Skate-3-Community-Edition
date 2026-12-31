@@ -595,6 +595,9 @@ public:
     // ==== resolution ==== (Video Settings > Resolution / Resolution Scale) the size the game draws at from the next frame on, kept for
     // the next maps' renderers too; and the window's own size (0 x 0 before the first swapchain).
     void set_render_resolution(const render::RenderResolution&);
+    const render::RenderResolution& render_resolution() const;
+    void set_max_anisotropy(float); // the map textures' filtering (0 = the renderer's 8x), of the map that is up too
+    float max_anisotropy() const;
     std::array<std::uint32_t, 2> output_size() const;
     std::uint32_t msaa_samples() const;
     std::uint32_t max_msaa_samples() const;

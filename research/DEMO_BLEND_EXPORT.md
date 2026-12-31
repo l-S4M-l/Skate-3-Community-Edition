@@ -55,8 +55,8 @@ Skate 2's sun glow in the sky and its ground detail maps, the skater's shadow on
 normal maps. (The user, 2026-12-17: "dont worry about other skaters".)
 
 **The Replay Editor's Export to Blender** (the user: "Add the button", 2026-12-17): a row after Render Video in a demo's editor menu
-(`EditorModel::export_blend`, editor_screen.cpp). It runs Render Video's job (main.cpp `g_render_video_asked` with
-`g_render_to_blend`: the take's trim and cameras, `g_render_choice`'s size and rate) in the headless copy with `--export-blend
+(`EditorModel::export_blend`, editor_screen.cpp). It plays the demo again (main.cpp `editor_export_blend`:
+the take's trim and cameras, Render Video's size and rate from `g_render_choice`) in the headless copy with `--export-blend
 <videos>\..\blender\<video name>`; the cover says "Exporting to Blender", then "Blender is building the scene" while Blender runs;
 its message: "Blender scene saved: <name>.blend (in blender\<name>)", or the video kept and why the scene was not made; a cancel
 removes the folder too. Test hook: `SKATE3_TEST_DEMO_RENDER="WxH,FPS,FROM,TO"` with `SKATE3_TEST_DEMO_RENDER_BLEND=1`.

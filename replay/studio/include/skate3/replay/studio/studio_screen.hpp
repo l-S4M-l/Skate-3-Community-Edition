@@ -47,9 +47,9 @@ struct StudioLinks {
     std::function<std::string(const std::filesystem::path& demo)> open_demo;
     // That question answered Yes: the host goes to the project's map and opens it there. "" = on the way, else why not.
     std::function<std::string(const std::filesystem::path& file)> travel;
-    // Render Video through the demo renderer (a headless copy re-runs the clip, with sound): the edit as JSON and the FX pack folders a
-    // project brought along. "" = the render settings are open, else why not.
-    std::function<std::string(const std::string& edit_json, const std::vector<std::filesystem::path>& fx_roots)> render_video;
+    // Render Video: the host opens its settings over this editor, and their Render row renders (EditorHost::render_video). "" = they are
+    // open, else why not.
+    std::function<std::string()> render_video;
     std::filesystem::path edits_dir;                           // where projects are saved (Ctrl+S) and opened from (Ctrl+O)
     // The normal (retail) editor's take as replay::take_text ("" = none): a project carries it ("take.txt"), and opening one hands it
     // back (open_take), so a replay saved from either editor opens with both editors' work.
@@ -57,10 +57,8 @@ struct StudioLinks {
     std::function<void(const std::string& take_text)> open_take;
     std::vector<std::filesystem::path> fx_roots;               // folders of FX packs (installed mods, the player's own)
     std::function<std::string()> host_message;                 // a line the game has for the player ("" = none)
-    std::function<bool()> sound_pending;                       // a loaded ride's sound is still being made (an export would be silent)
     std::function<std::optional<SkaterPick>()> skater;         // the Look tab's "Skater" row (nullopt: none, the ride has one skater)
     std::function<void(bool mine)> set_skater;
-    std::filesystem::path videos_dir;                          // where Export Video writes its .mp4 files
     // The Graphics tab: the game's own Graphics Overhaul settings (an edit's "On" starts from them) and the mod's skies folder
     // (local/mod-data/graphics-overhaul/skies: .hdr / .exr panoramas).
     std::function<OverhaulSettings()> game_overhaul;
@@ -70,16 +68,6 @@ struct StudioLinks {
     std::filesystem::path skies_dir;
     std::string ray_tracing_missing; // why this PC has no ray tracing (render::host_ray_tracing_missing); "" = it has
 };
-
-// Export Video: the trim drawn frame by frame at a fixed rate (the speed track's slow motion as more frames) into an .mp4.
-struct ExportSettings {
-    int fps = 60;
-    int quality = 0; // 1..100 (0: the writer's default)
-    std::filesystem::path file;
-};
-// Where the next Quick Export goes (both editors): replay-<date>.mp4 in `videos_dir` ("videos" when empty; made here), never over
-// a video that is there already.
-std::filesystem::path export_file(const std::filesystem::path& videos_dir);
 
 class StudioScreen final : public assets::FeScreen {
 public:
@@ -121,12 +109,19 @@ public:
     // normal editor's take. The normal editor's Save Replay / Load Replay use these too (the editor need not be open).
     std::string write_project(std::filesystem::path* written = nullptr); // "" = saved (`written`: the file)
     std::string open_project_file(const std::filesystem::path&);        // "" = it opens (its ride loads, then its edit), else open_demo's answer / why not
-    // ---- Export Video (the host writes the frames: replay/editor editor_host.hpp)
-    std::optional<ExportSettings> take_export_start();     // the player asked for an export this frame
-    bool exporting() const { return exporting_; }
+    // ---- Render Video (the host writes the frames: replay/editor editor_host.hpp): the trim drawn frame by frame, `rate` of them for a
+    // second of video (the speed track's slow motion as more frames). No panels and no input meanwhile; Esc or B cancels.
+    bool can_export() const { return project_.out_point() - project_.in_point() >= .1; } // there is a clip to write
+    void start_export(int rate, int lead); // `lead`: passes at the first frame before the video's
+    bool export_hold = false; // as EditorScreen's
+    bool exporting() const { return export_rate_ > 0; }
+    int export_lead() const { return export_lead_; }
+    bool export_ready() const { return exporting() && !export_lead_; } // this frame goes into the video
     bool export_complete() const { return export_complete_; } // every frame of the trim has been shown
     bool export_cancelled() const { return export_cancel_; }
-    void export_done(std::string message);                 // the host closed the file (or gave up): the editor is back
+    double export_next_time() const;                       // the playhead one drawn frame on
+    double export_progress() const;                        // 0..1 of the trim
+    void end_export(std::string message);                  // the host closed the file (or gave up): the editor is back
     // Test hook (hidden runs have no mouse or keyboard): SKATE3_STUDIO_INPUT="F:command;F:command;..." at editor frames F (from 1 each
     // time the editor opens): key=K / key=CTRL+S (pressed that frame), hold=W/30 (held 30 frames), move=x,y, click=x,y, dclick=x,y,
     // rclick=x,y, drag=x0,y0,x1,y1,N, look=dx,dy,N (a right-drag over the picture), wheel=N, at x,y in UI units (720 high).
@@ -243,7 +238,7 @@ private:
     bool ui_hidden_ = false;
     float panel_opacity_ = 1.f;             // the panels fade while the camera is flown (the whole frame shows)
     int path_mode_ = 0;                     // the camera path in the picture: 0 while flying your own camera, 1 always, 2 never (P)
-    enum class Popup { none, exit, load, travel, help, context, export_settings, exporting };
+    enum class Popup { none, exit, load, travel, help, context };
     Popup popup_ = Popup::none;
     bool in_popup_ = false;                 // drawing the popup itself (its widgets take input)
     std::vector<std::filesystem::path> load_list_;
@@ -253,14 +248,11 @@ private:
     std::array<float, 2> context_at_{};
     double context_opened_at_ = -1.0;
     bool wheel_used_ = false;               // a slider took this frame's wheel (the panel does not scroll)
-    // Export Video
-    ExportSettings export_settings_;
-    std::optional<ExportSettings> export_start_;
-    bool exporting_ = false, export_complete_ = false, export_cancel_ = false;
-    bool export_silent_ok_ = false; // told that the sound is still being made: the next press exports without it
-    double export_t_ = 0.0;
-    std::uint64_t export_frames_ = 0;
-    void begin_export();
+    // Render Video
+    int export_rate_ = 0; // > 0 while exporting
+    int export_lead_ = 0;
+    bool export_complete_ = false, export_cancel_ = false;
+    double export_back_ = 0.0; // the playhead to go back to
     std::string message_;
     double message_until_ = 0.0, clock_ = 0.0;
     std::vector<FxPack> packs_;

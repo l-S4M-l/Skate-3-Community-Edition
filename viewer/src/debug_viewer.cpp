@@ -6576,6 +6576,14 @@ void DebugViewer::set_render_resolution(const render::RenderResolution& r) { // 
     impl_->options.resolution = r;
     if (impl_->renderer) impl_->renderer->set_resolution(r);
 }
+const render::RenderResolution& DebugViewer::render_resolution() const { return impl_->options.resolution; }
+void DebugViewer::set_max_anisotropy(float most) {
+    impl_->options.max_anisotropy = most;
+    if (!impl_->renderer) return;
+    impl_->join_render();
+    impl_->renderer->set_max_anisotropy(most);
+}
+float DebugViewer::max_anisotropy() const { return impl_->options.max_anisotropy; }
 std::array<std::uint32_t, 2> DebugViewer::output_size() const {
     return impl_->renderer ? std::array<std::uint32_t, 2>{impl_->renderer->width(), impl_->renderer->height()} : std::array<std::uint32_t, 2>{};
 }
