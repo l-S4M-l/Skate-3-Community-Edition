@@ -1577,6 +1577,8 @@ public:
     int max_players() const { return in_game_ ? attributes_.max_players : 0; }
     bool joining() const { return signed_in_ && !in_game_ && (wish_.kind != Wish::Kind::None || pending_join_); } // ==== mirrored world ==== on its way into a game (matchmake below)
     bool connected() const { return signed_in_; }
+    double ping_ms() const { return client_ && signed_in_ ? client_->rtt_ms() : -1.0; } // below 0: not online, or no answer yet
+    net::TransportStats net_stats() const { return client_ ? client_->stats() : net::TransportStats{}; }
 
     // ==== EA Nation sign-in ==== (user, 2026-11-24: "make the sign in thing actually be like the connected to ea nation thing
     // too instead of some random text on the screen"). As the Skate 2 Rust port's online hub (0.3.6 ui/online_hub.rs

@@ -4,6 +4,7 @@
 #include "other_settings.hpp"
 #include "video_settings.hpp"
 #include "playtest_config.hpp"
+#include "perf_readout.hpp"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -180,7 +181,7 @@ int main() {
             namespace vs = video_settings;
             const auto ini = dir / "video.ini";
             struct Game { // the running game's values, read from the file as main.cpp does
-                bool fullscreen = false, vsync = true, fps_counter = false, performance_mode = false, colour_grade = true, classic_effects = false, motion_blur = false, gpu_limit_on = true;
+                bool fullscreen = false, vsync = true, fps_counter = false, show_low_fps = false, show_gpu = false, show_cpu = false, show_ping = false, show_packet_loss = false, performance_mode = false, colour_grade = true, classic_effects = false, motion_blur = false, gpu_limit_on = true;
                 std::string resolution = "native", vulkan = "auto";
                 int resolution_scale = 100, fov = 100;
                 float exposure = 0.f, max_fps = 60.f, background = 30.f, gpu_limit = 100.f;
@@ -190,7 +191,7 @@ int main() {
             const auto from_file = [&] {
                 const auto c = pc::load(ini);
                 Game g;
-                g.fullscreen = c.fullscreen.value(); g.vsync = c.vsync.value(); g.fps_counter = c.fps_counter.value(); g.performance_mode = c.performance_mode.value();
+                g.fullscreen = c.fullscreen.value(); g.vsync = c.vsync.value(); g.fps_counter = c.fps_counter.value(); g.show_low_fps = c.show_low_fps.value(); g.show_gpu = c.show_gpu.value(); g.show_cpu = c.show_cpu.value(); g.show_ping = c.show_ping.value(); g.show_packet_loss = c.show_packet_loss.value(); g.performance_mode = c.performance_mode.value();
                 g.colour_grade = c.colour_grade.value(); g.classic_effects = c.classic_effects.value(); g.motion_blur = c.motion_blur.value(); g.gpu_limit_on = c.gpu_limit_on.value(); g.resolution = c.resolution.value(); g.vulkan = c.vulkan.value();
                 g.resolution_scale = c.resolution_scale.value(); g.fov = c.fov_percent.value(); g.exposure = c.exposure_ev.value(); g.max_fps = c.max_fps.value();
                 g.background = c.background_fps.value(); g.gpu_limit = c.gpu_limit.value(); g.msaa = static_cast<std::uint32_t>(c.msaa.value());
@@ -201,6 +202,7 @@ int main() {
             std::uint32_t card = 8, renderer = 4;
             vs::Host h;
             h.fullscreen = field(&Game::fullscreen); h.vsync = field(&Game::vsync); h.fps_counter = field(&Game::fps_counter);
+            h.show_low_fps = field(&Game::show_low_fps); h.show_gpu = field(&Game::show_gpu); h.show_cpu = field(&Game::show_cpu); h.show_ping = field(&Game::show_ping); h.show_packet_loss = field(&Game::show_packet_loss);
             h.performance_mode = field(&Game::performance_mode); h.colour_grade = field(&Game::colour_grade); h.classic_effects = field(&Game::classic_effects); h.motion_blur = field(&Game::motion_blur); h.gpu_limit_on = field(&Game::gpu_limit_on);
             h.resolution = field(&Game::resolution); h.vulkan = field(&Game::vulkan); h.resolution_scale = field(&Game::resolution_scale);
             h.fov_percent = field(&Game::fov); h.exposure_ev = field(&Game::exposure); h.max_fps = field(&Game::max_fps);
@@ -217,14 +219,15 @@ int main() {
             };
             std::string order;
             for (const auto& page : pages) {
-                require(page.tabs == "Video" && !page.icon.empty() && page.in_video_settings == (page.title == "Display") && !page.listed, page.title + " is a tab of the one entry in Video Settings");
+                require(page.tabs == (page.title == "FPS Counter" ? "Frame Rate" : "Video") && !page.icon.empty() && page.in_video_settings == (page.title == "Display") && !page.listed, page.title + " is a tab of the one entry in Video Settings");
                 for (const auto& r : page.rows) require(!r.icon.empty() && !r.help.empty(), r.title + " has its icon and its line");
                 order += page.title + ":";
                 for (const auto& r : page.rows) order += " " + r.title + ",";
             }
             require(order == "Display: Fullscreen, Resolution, Resolution Scale, Field of View, Brightness,"
                              "Graphics: Performance Mode, Anti-Aliasing, Colour Grade, Classic Effects, Motion Blur, Vulkan Version,"
-                             "Frame Rate: Frame Rate Cap, VSync, FPS Counter, Background FPS, GPU Limit,", "the pages and their rows");
+                             "Frame Rate: Frame Rate Cap, VSync, FPS Counter, Background FPS, GPU Limit,"
+                             "FPS Counter: FPS, 1% Low, GPU Usage, CPU Usage, Ping, Packet Loss,", "the pages and their rows");
             struct Expected { const char* title; const char* key; const char* start; int choices; const char *first, *last, *first_value, *last_value; };
             for (const auto& e : std::vector<Expected>{
                      {"Resolution", "resolution", "Native (2560 x 1440)", 6, "Native (2560 x 1440)", "3840 x 2160", "native", "3840x2160"},
@@ -263,8 +266,15 @@ int main() {
                 expected.replace(at, expected.find('\n', at) - at, e.last_value);
                 require(lf(read_bytes(ini)) == expected, std::string(e.title) + ": only its own line changed");
             }
+            std::filesystem::remove(ini); // the FPS Counter's row: opens its page, says how many of it are on
+            game = from_file();
+            require(row("FPS Counter").opens == "core:video/fps-counter" && !row("FPS Counter").change && row("FPS Counter").text() == "Off", "FPS Counter opens its own page");
+            row("GPU Usage").change(1);
+            row("Ping").change(1);
+            require(row("FPS Counter").text() == "2 On" && !game.fps_counter, "two on, without the FPS");
             for (const auto& [title, key, on] : std::vector<std::tuple<const char*, const char*, bool>>{{"Fullscreen", "fullscreen", false}, {"VSync", "vsync", true},
-                     {"FPS Counter", "fps_counter", false}, {"Performance Mode", "performance_mode", false}, {"Colour Grade", "colour_grade", true}, {"Classic Effects", "classic_effects", false}, {"Motion Blur", "motion_blur", false}}) {
+                     {"FPS", "fps_counter", false}, {"1% Low", "show_low_fps", false}, {"GPU Usage", "show_gpu", false}, {"CPU Usage", "show_cpu", false}, {"Ping", "show_ping", false}, {"Packet Loss", "show_packet_loss", false},
+                     {"Performance Mode", "performance_mode", false}, {"Colour Grade", "colour_grade", true}, {"Classic Effects", "classic_effects", false}, {"Motion Blur", "motion_blur", false}}) {
                 std::filesystem::remove(ini);
                 game = Game{};
                 from_file();
@@ -331,6 +341,64 @@ int main() {
             require(pc::save_setting(ini, "vsync", "off", pc::vsync_description), "the launcher's change");
             display[4].change(1);
             require(from_file().vsync == false && from_file().exposure == .25f, "is not overwritten");
+        }
+
+        { // ---- ==== 1% Low, GPU Usage, CPU Usage, Ping, Packet Loss ==== the words beside the FPS (perf_readout.hpp)
+            PerfReadout line;
+            PerfReadout::Totals t{.cpu_idle = 1000, .cpu_all = 2000};
+            int reads = 0;
+            std::uint8_t shown = 255 & ~PerfReadout::Show::show_low_fps;
+            const auto at = [&](double now, double gpu_ms) { return line.frame(now, gpu_ms, shown, [&] { ++reads; return t; }); };
+            require(at(100.0, 4.0).empty(), "nothing yet: the use is measured between two readings");
+            t.cpu_idle += 75, t.cpu_all += 100;
+            require(at(100.2, 40.0).empty() && reads == 1, "a reading stands for half a second");
+            require(at(100.5, 60.0) == "GPU 20%   CPU 25%" && reads == 2, "100 ms of the card's work in half a second, and the processor since");
+            t.cpu_idle += 101, t.cpu_all += 100; // (the two are read a moment apart)
+            require(at(101.0, 0.0) == "CPU 0%", "a card that gives no times has no GPU part");
+            t.ping_ms = 34.4, t.sent = 200, t.received = 150; // online, connected for a while
+            require(at(101.5, 0.0) == "Ping 34 ms", "online: the ping, the loss after its first five seconds");
+            t.sent = 300, t.received = 247;
+            require(at(106.0, 0.0) == "Ping 34 ms", "not yet");
+            require(at(106.5, 0.0) == "Ping 34 ms   Packet Loss 3%", "3 of the 100 sent since");
+            t.sent = 340, t.received = 250;
+            require(at(111.5, 0.0) == "Ping 34 ms   Packet Loss 3%", "40 are too few to tell: the last number stays");
+            t.sent = 350, t.received = 299;
+            require(at(112.0, 0.0) == "Ping 34 ms   Packet Loss 0%", "two late ones of the look before: none lost, not less than none");
+            t.sent = 10, t.received = 9; // another connection
+            require(at(112.5, 0.0) == "Ping 34 ms", "a new connection starts over");
+            t.ping_ms = -1.0;
+            require(at(113.0, 0.0).empty(), "offline: no ping, no loss");
+            t.cpu_idle += 10, t.cpu_all += 20;
+            require(at(200.0, 2.0).empty(), "back on after a while: no use over the time nobody looked");
+            require(at(200.5, 900.0) == "GPU 100%", "never more than all of it");
+            using Show = PerfReadout::Show; // each on its own
+            t.ping_ms = 20.0, t.sent = 100, t.received = 100;
+            at(201.0, 50.0);
+            t.sent = 200, t.received = 190;
+            at(206.0, 50.0);
+            double now = 206.0;
+            for (const auto& [what, words] : std::vector<std::pair<std::uint8_t, std::string>>{{Show::show_fps, ""}, {Show::show_gpu, "GPU 10%"}, {Show::show_cpu, "CPU 50%"},
+                                                                                                {Show::show_ping, "Ping 20 ms"}, {Show::show_packet_loss, "Packet Loss 10%"}}) {
+                shown = what;
+                t.cpu_idle += 50, t.cpu_all += 100;
+                require(at(now += .5, 50.0) == words, std::string("alone: ") + words);
+            }
+            shown = Show::show_gpu | Show::show_packet_loss;
+            require(at(now += .5, 50.0) == "GPU 10%   Packet Loss 10%", "any two");
+            shown = Show::show_low_fps;
+            PerfReadout low;
+            const auto play = [&](double seconds, double took) {
+                std::string words;
+                for (const double end = now + seconds; now < end;) words = low.frame(now += took, 0.0, shown, [&] { return t; });
+                return words;
+            };
+            require(play(4.0, .01).empty(), "1% Low: not before five seconds of frames");
+            require(play(2.0, .01) == "1% Low 100", "an even 100 FPS");
+            for (int i = 0; i < 9; ++i) play(.05, .05), play(.1, .01); // 9 frames of 50 ms, in some 800: more than the slowest hundredth
+            require(play(1.0, .01) == "1% Low 20", "the stutters alone, where the average still says 95");
+            now += 3.0; // a loading screen
+            require(play(1.0, .01) == "1% Low 20", "is no frame");
+            require(play(11.0, .01) == "1% Low 100", "ten even seconds later they are forgotten");
         }
 
         std::filesystem::remove_all(dir);

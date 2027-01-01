@@ -97,6 +97,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "city_layer.hpp" // ==== city layer ==== what the player built outside a skate.Park, per map
 #include "discord_presence.hpp" // ==== discord ==== the Discord status
 #include "online_play.hpp" // ==== online ==== online play on the Skate 2 Rust port's servers
+#include "perf_readout.hpp" // ==== 1% Low, GPU Usage, CPU Usage, Ping, Packet Loss ====
 #include "update_check.hpp" // ==== update check ==== Options > Check for Updates
 #include "skate3/online/spectate_cycle.hpp" // ==== online ==== LB + B spectate cycling
 #include "code_watch.hpp"
@@ -3789,7 +3790,7 @@ std::string load_timing_kind(const std::optional<MapTravelRequest>& a){
 // every profile (the progression's reward records: grant_story_rewards), and every board-sales count shows the top of the ladder
 // (assets::kMaxBoardSales).
 std::optional<float> g_session_exposure_ev;
-std::optional<bool> g_session_fps_counter;
+std::optional<std::uint8_t> g_session_readout; // what the FPS counter's line shows (assets::OptionsScreen::Readout), once switched in the game
 std::optional<bool> g_session_colour_grade; // ==== colour grade toggle ==== switched in the game this launch
 std::optional<bool> g_session_mods_view_icons; // ==== mods list ==== Game Settings > Mods' view (Y) switched this launch
 std::optional<bool> g_session_performance_mode; // ==== performance mode ==== the Video Settings row's choice this launch
@@ -4019,7 +4020,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // exposure; 0 = the retail image): config.ini exposure_ev, --exposure-ev N (wins over the file for this launch), Up / Down
         // arrow in play (written back to the --config file, playtest_config::save_exposure_ev).
         float exposure_ev=0.f;std::optional<float> exposure_ev_arg;std::filesystem::path exposure_config;
-        bool fps_counter = false;
+        std::uint8_t readout = 0; // the same as config.ini has it
         bool colour_grade_setting = true; // ==== colour grade toggle ==== config.ini colour_grade
         bool mods_view_icons = false; // ==== mods list ==== config.ini mods_view (list / icons)
         // ==== performance mode ==== config.ini performance_mode, --performance-mode on|off (render/host_sky.hpp host_performance_mode)
@@ -4730,7 +4731,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.background_fps)background_fps=*config.background_fps;   // ==== gpu load ====
                 if(config.gpu_limit)gpu_limit=*config.gpu_limit;                   // ==== gpu load ====
                 if(config.gpu_limit_on){gpu_limit_on=*config.gpu_limit_on;if(!gpu_limit_on)std::cout<<"GPU_LIMIT off ([dev] gpu_limit_on = off)\n";} // ==== gpu limit toggle ====
-                if (config.fps_counter) fps_counter = *config.fps_counter;
+                const auto shows = [&](const std::optional<bool>& on, std::uint8_t what) { if (on) readout = static_cast<std::uint8_t>(*on ? readout | what : readout & ~what); };
+                shows(config.fps_counter, assets::OptionsScreen::show_fps);
+                shows(config.show_low_fps, assets::OptionsScreen::show_low_fps);
+                shows(config.show_gpu, assets::OptionsScreen::show_gpu);
+                shows(config.show_cpu, assets::OptionsScreen::show_cpu);
+                shows(config.show_ping, assets::OptionsScreen::show_ping);
+                shows(config.show_packet_loss, assets::OptionsScreen::show_packet_loss);
                 if (config.advanced_replay_editor) menu_options.advanced_replay_editor = *config.advanced_replay_editor; // ==== replay studio ====
                 if (config.colour_grade) colour_grade_setting = *config.colour_grade;
                 if (config.mods_view_icons) mods_view_icons = *config.mods_view_icons; // ==== mods list ====
@@ -7312,7 +7319,23 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"MISSION_HULLS "<<options.map.stem().string()<<" Skate 2 sets with geometry:"; // ==== skate 2 world ==== (diagnostics; a DLC world too)
             for(const auto& s2_group:options.mission_hulls)if(viewer.mission_hull(s2_group))std::cout<<' '<<s2_group;
             std::cout<<std::endl;}
-        if (menu && menu->options_screen()) menu->options_screen()->set_fps_counter(g_session_fps_counter.value_or(fps_counter));
+        if (menu && menu->options_screen()) menu->options_screen()->set_readout(g_session_readout.value_or(readout));
+        if (menu) // ==== 1% Low, GPU Usage, CPU Usage, Ping, Packet Loss ==== (perf_readout.hpp)
+            menu->perf_words = [words = PerfReadout{}](double gpu_ms, std::uint8_t shown) mutable {
+                return words.frame(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(), gpu_ms, shown, [] {
+                    PerfReadout::Totals t;
+                    std::array<std::uint64_t, 256> idle{}; // by cycles: GetSystemTimes goes by clock ticks and misses a game's short bursts (5 % for a real 40 %)
+                    ULONG bytes = sizeof idle;
+                    if (QueryIdleProcessorCycleTime(&bytes, idle.data())) {
+                        for (const auto cycles : idle) t.cpu_idle += cycles;
+                        t.cpu_all = __rdtsc() * (bytes / sizeof idle[0]);
+                    }
+                    const auto& online = online_play::Session::instance();
+                    const auto net = online.net_stats();
+                    t.ping_ms = online.ping_ms(), t.sent = net.peer_sent, t.received = net.datagrams_received;
+                    return t;
+                });
+            };
         if (menu) // ==== mods list ==== Game Settings > Mods opens in the view picked last (Y switches; config.ini mods_view)
             menu->set_mod_list_icons(g_session_mods_view_icons.value_or(mods_view_icons), [config = exposure_config](bool icons) {
                 g_session_mods_view_icons = icons;
@@ -7718,8 +7741,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             video.vsync={[&]{return g_session_config.vsync.value_or(options.hidden?vsync_config.value_or(true):options.vsync);},[&](bool on){
                 g_session_config.vsync=on;if(!options.hidden){options.vsync=on;viewer.set_vsync(on);}
                 std::cout<<"VIDEO vsync "<<(on?"on":"off")<<(options.hidden?" (hidden run: not applied)":"")<<'\n';}};
-            video.fps_counter={[&]{return g_session_fps_counter.value_or(fps_counter);},[&](bool on){
-                g_session_fps_counter=on;if(menu&&menu->options_screen())menu->options_screen()->set_fps_counter(on);std::cout<<"VIDEO fps counter "<<(on?"on":"off")<<'\n';}};
+            const auto shows=[&](std::uint8_t what,const char* name){return video_settings::Value<bool>{[&,what]{return (g_session_readout.value_or(readout)&what)!=0;},[&,what,name](bool on){
+                const auto now=g_session_readout.value_or(readout);g_session_readout=static_cast<std::uint8_t>(on?now|what:now&~what);
+                if(menu&&menu->options_screen())menu->options_screen()->set_readout(*g_session_readout);std::cout<<"VIDEO "<<name<<(on?" on":" off")<<'\n';}};};
+            video.fps_counter=shows(assets::OptionsScreen::show_fps,"fps counter");video.show_gpu=shows(assets::OptionsScreen::show_gpu,"gpu usage");video.show_cpu=shows(assets::OptionsScreen::show_cpu,"cpu usage");
+            video.show_low_fps=shows(assets::OptionsScreen::show_low_fps,"1% low");video.show_ping=shows(assets::OptionsScreen::show_ping,"ping");video.show_packet_loss=shows(assets::OptionsScreen::show_packet_loss,"packet loss");
             video.background_fps={[&]{return background_fps;},[&](float fps){background_fps=fps;g_session_config.background_fps=fps;std::cout<<"VIDEO background fps "<<os::fps_label(fps)<<'\n';}};
             video.gpu_limit={[&]{return gpu_limit;},[&](float percent){gpu_limit=percent;g_session_config.gpu_limit=percent;viewer.set_gpu_limit(percent);std::cout<<"VIDEO gpu limit "<<percent<<"%\n";}};
             video.gpu_limit_on={[&]{return gpu_limit_on;},[&](bool on){gpu_limit_on=on;g_session_config.gpu_limit_on=on;}};

@@ -619,6 +619,7 @@ public:
     // ==== gpu load ==== HOST: GPU milliseconds of the most recent finished frame (start to end of its command buffer); 0 before
     // the first one or without timestamp support. Safe to call from any thread.
     double last_frame_gpu_ms() const;
+    double last_frame_gpu_measured_ms() const; // the same as its timestamps have it, without the allowance for what they miss
     // Where the internal image is shown inside the output (aspect preserved; inside set_present_area's part of it).
     Rect presented_rect() const;
     // ==== TAS tools ==== (HOST) the part of the window the game picture is shown in (0..1: x0, y0, x1, y1), for presented_rect (the

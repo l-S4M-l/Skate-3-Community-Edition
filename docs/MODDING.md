@@ -147,7 +147,12 @@ LB / RB go to another tab, up / down to another setting, left / right change it 
 | | Vulkan Version | `vulkan` | next start |
 | Frame Rate | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | | VSync | `vsync` | at once |
-| | FPS Counter | `fps_counter` | at once |
+| | FPS Counter | | opens a page of its own: FPS (`fps_counter`) and the five below, each on its own |
+| | FPS Counter > 1% Low | `show_low_fps` | at once: the frame rate of the slowest frames of the last ten seconds, beside the FPS counter (or without it) |
+| | FPS Counter > GPU Usage | `show_gpu` | at once, beside the FPS counter (or without it) |
+| | FPS Counter > CPU Usage | `show_cpu` | at once, beside the FPS counter (or without it) |
+| | FPS Counter > Ping | `show_ping` | at once: online only, beside the FPS counter (or without it) |
+| | FPS Counter > Packet Loss | `show_packet_loss` | at once: online only, beside the FPS counter (or without it) |
 | | Background FPS | `background_fps` | at once: the cap while another program has the focus |
 | | GPU Limit | `gpu_limit`, `gpu_limit_on` | at once (Off = 100, or the launcher's Developer switch off) |
 | HDR | | `hdr`, `hdr_white`, `hdr_peak`, `hdr_hud` | at once; the three levels are greyed out while HDR is Off |

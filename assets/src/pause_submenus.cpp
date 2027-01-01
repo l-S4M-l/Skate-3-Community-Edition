@@ -992,7 +992,7 @@ bool OptionsScreen::grid_input(FeInput in) {
 // ==== settings tabs ==== pages the host shows as one menu in the pause menu's own movie (settings_tabs.hpp); this screen runs it. The cues are the pause
 // menu's: crossbar_left / _right between the tabs, core_nav_up / _down between the rows; left / right on a value the settings lists' own.
 namespace {
-bool tab_row_enabled(const HostSettingRow& row) { return !row.label && row.change && (!row.enabled || row.enabled()); }
+bool tab_row_enabled(const HostSettingRow& row) { return !row.label && (row.change || !row.opens.empty()) && (!row.enabled || row.enabled()); }
 } // namespace
 const HostSettingsScreen* OptionsScreen::tabs_screen() const {
     if (!RetailScreen::is_open() || screen_ < kHostScreen || screen_ >= kHostEntry) return nullptr;
@@ -1023,7 +1023,7 @@ std::optional<SettingsTabs> OptionsScreen::tabs() const {
         const auto& s = host_settings().screens[static_cast<std::size_t>(k)];
         if (&s == page) out.selected = static_cast<int>(out.tabs.size());
         SettingsTabs::Tab tab{s.title, s.icon, {}, tab_cursor(s)};
-        for (const auto& row : s.rows) tab.rows.push_back({row.shown_title(), row.text ? row.text() : std::string(), row.help, row.icon, !tab_row_enabled(row)});
+        for (const auto& row : s.rows) tab.rows.push_back({row.shown_title(), row.text ? row.text() : std::string(), row.help, row.icon, !tab_row_enabled(row), !row.opens.empty()});
         out.tabs.push_back(std::move(tab));
     }
     return out;
@@ -1055,8 +1055,17 @@ bool OptionsScreen::tabs_input(FeInput in) {
     case FeInput::tab_next: turn(1); return false;
     case FeInput::left: case FeInput::right: case FeInput::select: // A: the next value
         if (at < 0) return false;
-        play_sound(in == FeInput::left ? "FE sound 0xB4997B49" : "FE sound 0x1C45EA28");
         tab_cursors_[page->key()] = at;
+        if (const auto& opens = page->rows[static_cast<std::size_t>(at)].opens; !opens.empty()) { // a page of its own (B: back to this row)
+            const int target = host_settings().find(opens);
+            if (in == FeInput::left || target < 0) return false;
+            play_sound("FE sound 0x1C45EA28");
+            host_stack_.push_back(screen_);
+            screen_ = kHostScreen + target;
+            queue_state(1);
+            return false;
+        }
+        play_sound(in == FeInput::left ? "FE sound 0xB4997B49" : "FE sound 0x1C45EA28");
         change(kHostRow + 100 * (screen_ - kHostScreen) + at, in == FeInput::left ? -1 : 1);
         return false;
     case FeInput::back: return RetailScreen::input(in); // to the list it was opened from

@@ -982,7 +982,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // On frames where draw waited for the GPU (GPU-bound), the frame interval is the GPU's whole time per frame: budget_ratio
     // (interval / raw span, smoothed, 1..2) carries that to the frames the limit keeps the GPU idle on. Measured 2026-11-30 at
     // 2560x1421: 4.33 ms interval for a 3.60 ms span (1.2), the starting value.
-    double budget_raw_ms = 0.0, budget_ratio = 1.2;
+    std::atomic<double> budget_raw_ms{0.0}; // (the viewer thread reads it: last_frame_gpu_measured_ms)
+    double budget_ratio = 1.2;
     std::chrono::steady_clock::time_point budget_last_draw{};
     // ==== gpu load ==== HOST: the visible world opaque ranges reordered nearest model first each frame (CPU work that lets the GPU
     // reject hidden pixels early; each model keeps its own index order). SKATE3_WORLD_SORT=0 draws them in index order (A / B).
@@ -18558,6 +18559,7 @@ void VulkanRenderer::set_max_anisotropy(float most) { impl_->set_max_anisotropy(
 UpscaleFilter VulkanRenderer::upscale() const { return impl_->options.upscale; }
 const RenderResolution& VulkanRenderer::resolution() const { return impl_->options.resolution; }
 double VulkanRenderer::last_frame_gpu_ms() const { return impl_->budget_gpu_ms.load(std::memory_order_relaxed); } // ==== gpu load ====
+double VulkanRenderer::last_frame_gpu_measured_ms() const { return impl_->budget_raw_ms.load(std::memory_order_relaxed); }
 Extent VulkanRenderer::render_extent() const {
     if (impl_->render_size.width) return impl_->render_size;
     const Extent output = impl_->extent.width ? Extent{impl_->extent.width, impl_->extent.height}

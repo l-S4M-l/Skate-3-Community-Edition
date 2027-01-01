@@ -3471,8 +3471,13 @@ public:
         if (options_ && options_->fps_counter() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video &&
             !(replay_active() && replay_editor_.screen->clean_overlay_hidden())) {
             const auto first = pause_vertices.size();
-            render_fps_counter(viewer.frames_per_second());
+            const auto shown = options_->readout();
+            const bool more = (shown & ~assets::OptionsScreen::show_fps) != 0;
+            render_fps_counter(shown & assets::OptionsScreen::show_fps ? viewer.frames_per_second() : 0.0, more && perf_words ? perf_words(viewer.frame_gpu_ms(), shown) : std::string(), more);
             assets::place_hud_vertices(assets::HudElement::fps_counter, pause_vertices, first); // ==== Movable HUD ====
+            float right = -1.f; // the longer line of a counter moved to the right ends at the screen's edge
+            for (auto i = first; i < pause_vertices.size(); ++i) right = std::max(right, pause_vertices[i].position[0]);
+            if (more && right > .97f) for (auto i = first; i < pause_vertices.size(); ++i) pause_vertices[i].position[0] -= right - .97f;
         }
         if (!tas_readout_.empty() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video) { // ==== TAS HUD ==== the readout
             const auto first = pause_vertices.size();
@@ -5851,6 +5856,8 @@ public:
     // ==== location photos ==== (user 2026-12-16: "show the name of the map in the top left") the row being framed; UI, so never in
     // the photo (taken without it). "": nothing (main.cpp)
     std::string photo_label;
+    // ==== 1% Low, GPU Usage, CPU Usage, Ping, Packet Loss ==== the words beside the FPS (main.cpp), asked each frame they show
+    std::function<std::string(double gpu_ms, std::uint8_t shown)> perf_words;
 private:
     std::string plugin_text_;
     bool plugin_crosshair_ = false;
@@ -5981,11 +5988,10 @@ public:
         quad(left, top, left + length * std::clamp(fill, 0.f, 1.f), top + height, 1.f, 0.95f);
         pause_batches.push_back({first, static_cast<std::uint32_t>(pause_vertices.size()) - first, false});
     }
-    void render_fps_counter(double fps) {
-        if (fps <= 0.0) return;
-        char label[32];
-        std::snprintf(label, sizeof label, "%.0f FPS", fps);
-        draw_hud_label(label, 22.f, 18.f, 24.f, true);
+    void render_fps_counter(double fps, const std::string& words, bool more) { // more: a longer line, a little smaller
+        char label[32]{};
+        if (fps > 0.0) std::snprintf(label, sizeof label, "%.0f FPS", fps);
+        draw_hud_label(std::string(label) + (*label && !words.empty() ? "   " : "") + words, 22.f, 18.f, more ? 20.f : 24.f, true);
     }
 
 

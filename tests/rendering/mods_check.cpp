@@ -2697,7 +2697,7 @@ int main() {
         // real movie: their one entry after its own rows, the pages its tabs, a row that does nothing now greyed out and passed, the question of a new picture
         {
             namespace vs = video_settings;
-            bool on[8] = {false, true, false, false, true, true, false, false};
+            bool on[13] = {false, true, false, false, true, true, false};
             std::string resolution = "native", vulkan = "auto";
             int scale = 100, fov = 100;
             float exposure = 0.f, cap = 60.f, background = 30.f, gpu = 100.f;
@@ -2706,7 +2706,7 @@ int main() {
             const auto value = [](auto& v) { using T = std::remove_reference_t<decltype(v)>; return vs::Value<T>{[&v] { return v; }, [&v](T n) { v = std::move(n); }}; };
             vs::Confirm confirm;
             vs::Host h;
-            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]); h.classic_effects = value(on[6]); h.motion_blur = value(on[7]);
+            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.show_low_fps = value(on[11]); h.show_gpu = value(on[7]); h.show_cpu = value(on[8]); h.show_ping = value(on[9]); h.show_packet_loss = value(on[10]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]); h.classic_effects = value(on[6]); h.motion_blur = value(on[12]);
             h.resolution = value(resolution); h.vulkan = value(vulkan); h.resolution_scale = value(scale); h.fov_percent = value(fov); h.exposure_ev = value(exposure);
             h.max_fps = value(cap); h.background_fps = value(background); h.gpu_limit = value(gpu); h.msaa = value(msaa);
             h.window = [] { return std::array<std::uint32_t, 2>{2560, 1440}; };
@@ -2791,6 +2791,22 @@ int main() {
             open_page(2);
             press(assets::FeInput::right);
             check(options->host_screen_key() == "core:video/frame-rate" && cap == 90.f && saved_keys.back() == "max_fps=90", "Frame Rate is the third, its first row the cap");
+            press(assets::FeInput::down);
+            press(assets::FeInput::down);
+            check(lit() == "FPS Counter" && options->tabs()->current().rows[2].value == "Off", "FPS Counter is one row there");
+            press(assets::FeInput::select);
+            tick(90);
+            check(options->host_screen_key() == "core:video/fps-counter" && options->tabs()->tabs.size() == 1 && options->tabs()->current().rows.size() == 6 && lit() == "FPS" && has(u"Packet Loss"),
+                  "A opens its own page of six");
+            press(assets::FeInput::down);
+            press(assets::FeInput::down);
+            press(assets::FeInput::right);
+            press(assets::FeInput::tab_next);
+            check(lit() == "GPU Usage" && on[7] && !on[2] && saved_keys.back() == "show_gpu=on", "each switch on its own; no other tab beside it");
+            press(assets::FeInput::back);
+            tick(90);
+            check(options->host_screen_key() == "core:video/frame-rate" && lit() == "FPS Counter" && options->tabs()->current().rows[2].value == "1 On" && has(u"Background FPS"),
+                  "B: back on its row in Frame Rate");
             press(assets::FeInput::back);
             tick(60);
             check(!options->tabs() && has(u"Camera Angle"), "B on any tab: back to Video Settings");

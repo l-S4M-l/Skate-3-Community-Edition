@@ -57,7 +57,7 @@ struct Confirm {
 
 template <class T> struct Value { std::function<T()> get; std::function<void(T)> set; }; // the running game's
 struct Host {
-    Value<bool> fullscreen, vsync, fps_counter, performance_mode, colour_grade, classic_effects, motion_blur, gpu_limit_on;
+    Value<bool> fullscreen, vsync, fps_counter, show_low_fps, show_gpu, show_cpu, show_ping, show_packet_loss, performance_mode, colour_grade, classic_effects, motion_blur, gpu_limit_on;
     Value<std::string> resolution, vulkan;                 // as config.ini has them: "native" / "1920x1080"; "auto" / "vulkan_1_3" / "vulkan_1_2"
     Value<int> resolution_scale, fov_percent;
     Value<float> exposure_ev, max_fps, background_fps, gpu_limit;
@@ -189,11 +189,27 @@ inline std::vector<skate3::assets::HostSettingsScreen> screens(const Host& h) {
         [](const std::string& v) { return std::string(v == "auto" ? "Auto" : v == "vulkan_1_3" ? "Vulkan 1.3" : "Vulkan 1.2"); },
         [h] { return h.vulkan.get() == h.vulkan_now() ? std::string() : std::string("next start"); }));
 
+    Screen counter = page("fps-counter", "FPS Counter", "rate"); // what its line shows, each on its own; opened from Frame Rate
+    counter.tabs = "Frame Rate"; // (the menu's title: Frame Rate > FPS Counter)
+    counter.rows.push_back(toggle("FPS", h.fps_counter, "fps_counter", pc::fps_counter_description));
+    counter.rows.push_back(toggle("1% Low", h.show_low_fps, "show_low_fps", pc::show_low_fps_description));
+    counter.rows.push_back(toggle("GPU Usage", h.show_gpu, "show_gpu", pc::show_gpu_description));
+    counter.rows.push_back(toggle("CPU Usage", h.show_cpu, "show_cpu", pc::show_cpu_description));
+    counter.rows.push_back(toggle("Ping", h.show_ping, "show_ping", pc::show_ping_description));
+    counter.rows.push_back(toggle("Packet Loss", h.show_packet_loss, "show_packet_loss", pc::show_packet_loss_description));
     Screen frame_rate = page("frame-rate", "Frame Rate", "rate");
     frame_rate.rows.push_back(number("Frame Rate Cap", os::fps_caps, h.max_fps.get,
         [h](float fps) { h.max_fps.set(fps); h.keep("max_fps", os::number_text(fps), pc::max_fps_description); }, os::fps_label));
     frame_rate.rows.push_back(toggle("VSync", h.vsync, "vsync", pc::vsync_description));
-    frame_rate.rows.push_back(toggle("FPS Counter", h.fps_counter, "fps_counter", pc::fps_counter_description));
+    skate3::assets::HostSettingRow shows; // the six of the page `counter`
+    shows.title = "FPS Counter";
+    shows.opens = counter.key();
+    shows.text = [h] {
+        int on = 0;
+        for (const auto* v : {&h.fps_counter, &h.show_low_fps, &h.show_gpu, &h.show_cpu, &h.show_ping, &h.show_packet_loss}) on += v->get();
+        return on ? std::to_string(on) + " On" : std::string("Off");
+    };
+    frame_rate.rows.push_back(std::move(shows));
     frame_rate.rows.push_back(number("Background FPS", [](float now) { return os::with_value({0.f, 10.f, 15.f, 30.f, 60.f, 90.f, 120.f}, now, .5f); }, h.background_fps.get,
         [h](float fps) { h.background_fps.set(fps); h.keep("background_fps", os::number_text(fps), pc::background_fps_description); }, os::fps_label));
     // one row for gpu_limit and the launcher's Developer switch gpu_limit_on: a limit picked here is one the game keeps to
@@ -214,8 +230,10 @@ inline std::vector<skate3::assets::HostSettingsScreen> screens(const Host& h) {
     dress(graphics, {{"performance", "Simpler graphics for a slower PC"}, {"aa", "Smooths jagged edges, costs speed"},
                      {"grade", "The map's own colour look"}, {"effects", "Skate 1 and 2's own screen effects"},
                      {"motion", "Smears the world as the camera moves"}, {"vulkan", "Auto, unless the game has trouble"}});
-    dress(frame_rate, {{"rate", "The most frames drawn a second"}, {"vsync", "Stops the picture tearing"}, {"counter", "Shows the frame rate while you play"},
+    dress(frame_rate, {{"rate", "The most frames drawn a second"}, {"vsync", "Stops the picture tearing"}, {"counter", "Picks what shows while you play"},
                        {"background", "The cap in another window"}, {"gpu", "Most of the card the game uses"}});
-    return {std::move(display), std::move(graphics), std::move(frame_rate)};
+    dress(counter, {{"counter", "Shows the frame rate while you play"},
+                    {"counter", "The frame rate when it stutters"}, {"gpu", "How busy the graphics card is"}, {"counter", "How busy the PC's processor is"}, {"counter", "Online: how fast the server answers"}, {"counter", "Online: how much data gets lost"}});
+    return {std::move(display), std::move(graphics), std::move(frame_rate), std::move(counter)};
 }
 } // namespace video_settings

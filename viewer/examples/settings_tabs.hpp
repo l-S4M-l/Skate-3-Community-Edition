@@ -119,7 +119,7 @@ private:
                 put("Item" + index, 0, box);
                 put("Item" + index + ".mText", i == page.cursor ? 9 : 19, box);
             }
-            if (i == page.cursor && shown) arrows(kit, "Item" + index, *shown, put);
+            if (i == page.cursor && shown && !page.rows[static_cast<std::size_t>(i)].opens) arrows(kit, "Item" + index, *shown, put);
         }
     }
 

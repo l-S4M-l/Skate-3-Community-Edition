@@ -269,9 +269,11 @@ public:
     OptionsScreen(std::shared_ptr<const AptMovieContext>, const CrossbarTables&, GameSettings&,
                   std::string name = "GameSettings", std::string initial_host_screen = {});
     void set_video_calibration(VideoCalibrationScreen* screen) { calibration_ = screen; }
-    // HOST: the FPS counter is on (Video Settings > Frame Rate > FPS Counter): the pause menu's host draws it
-    void set_fps_counter(bool enabled) { fps_counter_ = enabled; }
-    bool fps_counter() const { return fps_counter_; }
+    // HOST: what the FPS counter's line shows (Video Settings > Frame Rate), each on its own: the pause menu's host draws it
+    enum Readout : std::uint8_t { show_fps = 1, show_gpu = 2, show_cpu = 4, show_ping = 8, show_packet_loss = 16, show_low_fps = 32 };
+    void set_readout(std::uint8_t shown) { readout_ = shown; }
+    std::uint8_t readout() const { return readout_; }
+    bool fps_counter() const { return readout_ != 0; } // its line is there: what comes under it keeps clear
     bool free_play = false;     // Video Settings picks screen 6 (free skate) instead of 4 (career)
     bool a_held = false;        // HOST: A is down this frame (the host sets it): a host row's `held` (host_settings.hpp)
     bool input(FeInput) override;
@@ -344,7 +346,7 @@ private:
     GameSettings& settings_;
     std::string initial_host_screen_;
     VideoCalibrationScreen* calibration_ = nullptr;
-    bool fps_counter_ = false;
+    std::uint8_t readout_ = 0;
     int screen_ = 0, selection_ = -1; // Options +68 / +72
     std::vector<int> host_stack_; // HOST: the screens a mod system screen was opened from (B returns to the last)
     bool direct_ = false; // HOST: opened on a host screen (open_on): B there closes the screen

@@ -34,7 +34,7 @@ struct SettingsGrid {
 // ==== settings tabs ==== the pages of a HostSettingsScreen::tabs menu as the host shows them (settings_tabs.hpp): the tabs, each one's rows and the
 // row the cursor is on there (-1: none can be lit). disabled: greyed out, the cursor passes it.
 struct SettingsTabs {
-    struct Row { std::string title, value, help, icon; bool disabled = false; };
+    struct Row { std::string title, value, help, icon; bool disabled = false, opens = false; }; // opens: a page of its own, no value to change
     struct Tab { std::string title, icon; std::vector<Row> rows; int cursor = -1; };
     std::string title;
     std::vector<Tab> tabs;

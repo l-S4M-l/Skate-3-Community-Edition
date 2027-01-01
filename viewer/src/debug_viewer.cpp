@@ -6927,6 +6927,7 @@ std::optional<std::array<float, 3>> DebugViewer::body_position(std::uint32_t sta
     return std::nullopt;
 }
 double DebugViewer::frames_per_second() const { return impl_->fps; }
+double DebugViewer::frame_gpu_ms() const { return impl_->renderer ? impl_->renderer->last_frame_gpu_measured_ms() : 0.0; }
 std::uint64_t DebugViewer::validation_messages() const { impl_->join_render(); return impl_->renderer->validation_messages(); }
 
 } // namespace skate3::viewer
