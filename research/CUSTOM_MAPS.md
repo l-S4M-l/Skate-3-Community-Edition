@@ -609,7 +609,10 @@ Locked: every position two pieces share, so they meet there at any mix of levels
 hard edge) move together, each onto the vertex whose texture runs on (at most 6 / 30 cm of slide); seams and open edges keep their
 line; a piece keeps nine tenths of its surface (leaf cards). Loose parts under 20 cm are left out at level 1, under 50 cm at level
 2. Until 2027-01-01 every double corner was locked: on a real town (its models are almost all seams) the last level kept 99 % of
-the solid triangles, now about 72 %. Distances: level 0 below 48 m, level 1 to 128 m, level 2 beyond (the eye to the cell's box). Blended pieces keep their one
+the solid triangles, now about 72 %. Measured there (5.5 million triangles, 1 x 1.3 km, hidden, 2560x1440, old pack and new
+pack once each, other jobs beside it): from high above 4.4 -> 3.0 million triangles, the card 4.6 -> 3.6 ms, 206 -> 223 frames per
+second (the processor is the limit there); in a street 518 -> 557. A roof view differs in 0.04 % of its pixels. The pack takes
+about a third longer to make (330 -> 460 s). Distances: level 0 below 48 m, level 1 to 128 m, level 2 beyond (the eye to the cell's box). Blended pieces keep their one
 level. MESH holds every level's triangles in runs (cell, level, material); LODS lists the runs.
 - The game: custom_map::File::lods (parse checks they cover the mesh in order), visual_lods (visual_map's order: an unseen
   material's runs dropped), debug_viewer attach_map_islands makes them RetailIslands with lod_near / lod_far (group = cell);
