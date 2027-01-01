@@ -595,11 +595,9 @@ public:
             auto graph = db_->graph(challenge_);
             std::shared_ptr<const sm::ChallengeDataProvider> runtime_self = self_;
             end_pending_ = end_taken_ = false;
-            // ==== challenge packs end at the timer ==== (Smokey's sessions); Skate It's score attacks keep Skate 3's 2 s after it (user
-            // 2026-12-19: "add the 2 second thing skate 3 has at the end of challenges")
-            const bool cut_at_timer = challenge_.name.starts_with("cc_") && !challenge_.name.starts_with("cc_skateit_");
+            const bool cut = cut_at_timer(challenge_.name, *self_);
             if (endless_) {
-                if (auto endless_graph = sm::spot_battle_online_graph(graph, cut_at_timer)) {
+                if (auto endless_graph = sm::spot_battle_online_graph(graph, cut)) {
                     graph = std::move(*endless_graph);
                     runtime_self = std::make_shared<tweaks::EndlessRoundsData>(self_);
                 } else {
@@ -610,7 +608,7 @@ public:
             // ==== QOL: the last run's two seconds ==== (sm::set_last_run_window) every Spot Battle (TU3's graph: Skate 3, Skate 2 and
             // Skate 1 spots alike) gives its last run the 2 s after the timer too; Infinite Rounds' graph has it already
             if (!endless_ && challenge_.type == 53)
-                if (auto window = sm::spot_battle_last_run_graph(graph, cut_at_timer)) graph = std::move(*window);
+                if (auto window = sm::spot_battle_last_run_graph(graph, cut)) graph = std::move(*window);
             runtime_ = std::make_unique<sm::ChallengeRuntime>(std::move(graph), runtime_self, challenge_.key);
         }
         round_plan_ = tweaks::round_plan(*self_, static_cast<int>(players_.size()), round_choice); // ==== Better Party Play ====
@@ -946,6 +944,13 @@ public:
         for (const auto& [name, v] : c.fields) if (name == "SetManualAndWalkAsConnector") return v.truthy(); // a pack's manual map
         for (const auto& [name, v] : c.fields) if (name == "CumulativeScoring" && v.truthy()) return std::nullopt;
         return false;
+    }
+    // ==== challenge packs end at the timer ==== (Smokey's sessions) unless the challenge has ghost seconds (user 2027-01-01); Skate It's
+    // score attacks keep Skate 3's 2 s after it (user 2026-12-19: "add the 2 second thing skate 3 has at the end of challenges")
+    static bool cut_at_timer(const std::string& id, const sm::ChallengeDataProvider& self) {
+        if (!id.starts_with("cc_") || id.starts_with("cc_skateit_")) return false;
+        const auto ghost = self.field("GhostSeconds"); // (custom_data)
+        return !ghost || !ghost->truthy();
     }
 
     // ---- sm::ChallengeGame

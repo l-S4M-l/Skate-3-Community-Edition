@@ -9,7 +9,8 @@
 //  - left: the challenge's type (switching keeps everything placed, so a slip costs nothing; Reset Options clears it) and the key set
 //    (Blender, Substance, Maya or Custom: click an action's row, click the box, press the new key or mouse button);
 //  - right: what the type needs (its start, a waiting spot for each of the four seats, the scoring boundary but for a 1 Up), click one to
-//    pick it (one not placed yet goes where the world is clicked); under it the name, the turn time (< > or typed), Save and Exit;
+//    pick it (one not placed yet goes where the world is clicked); under it the name, the turn time (< > or typed), ghost seconds (the
+//    Spot Battle kinds), Save and Exit;
 //  - the picked one carries a gizmo: move arrows, squares between them (two axes at once) and a ball (snaps to the world), a rotate ring
 //    (its heading), scale handles, squares and a circle (the boundary only), its lines about 3 px wide;
 //  - Test at the bottom left (CustomChallenges saves it and starts Party Play; tick_test draws Return to Edit there, Esc does the same).
@@ -43,10 +44,11 @@ inline constexpr std::uint32_t green = rgba(60, 255, 60), blue = rgba(70, 120, 2
                                red = rgba(255, 60, 60), orange = rgba(255, 150, 30), dim_yellow = rgba(255, 220, 0, 90), grey = rgba(200, 200, 200);
 } // namespace editor_colour
 
-// The types the maker makes (tools/deck_viewer/challenge_packs.hpp type_of) in the comp players' words; boundary: it has a scoring spot.
-struct ChallengeKind { const char* type; const char* name; bool boundary; };
-inline constexpr std::array<ChallengeKind, 6> kChallengeKinds{{{"1up", "1 Up", false}, {"session_spot", "Session Spot", true},
-                                                              {"manual_spot", "Many (Manual Map)", true}, {"spot_battle", "Revert Map", true},
+// The types the maker makes (tools/deck_viewer/challenge_packs.hpp type_of) in the comp players' words; boundary: it has a scoring spot;
+// ghost: its turn can have ghost seconds.
+struct ChallengeKind { const char* type; const char* name; bool boundary; bool ghost = false; };
+inline constexpr std::array<ChallengeKind, 6> kChallengeKinds{{{"1up", "1 Up", false}, {"session_spot", "Session Spot", true, true},
+                                                              {"manual_spot", "Many (Manual Map)", true, true}, {"spot_battle", "Revert Map", true, true},
                                                               {"skate", "S.K.A.T.E.", true}, {"hall_of_meat", "Hall of Meat", true}}};
 inline constexpr std::array<int, 16> kChallengeTimes{0, 10, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 180, 240, 300, 600}; // seconds, 0: the game's own
 // Diagonal stripes on a wall `width` along by `height` up, half of every `pitch` metres (`shift`: where the pattern starts along it), each
@@ -472,6 +474,7 @@ private:
         c.area_half = {8.f, 6.f, 8.f};
         c.anywhere = false;
         c.time_limit = 0.0;
+        c.ghost_seconds = false;
         selected_ = 0;
         status = "Options reset";
         log.push_back("editor reset");
@@ -945,7 +948,7 @@ private:
             }
         }
         y += items_height + 8.f;
-        frame_box({x, y, width, 196.f}, "Details");
+        frame_box({x, y, width, kind.ghost ? 230.f : 196.f}, "Details");
         const Rect name{x + 100.f, y + 36.f, width - 112.f, 28.f};
         text({x + 12.f, y + 36.f, 90.f, 28.f}, "Name", 16.f);
         fill(name, typing_ ? kFocus : over(name) ? kHover : kCard);
@@ -977,6 +980,15 @@ private:
             typing_time_ = true;
             time_text_.clear();
             status = "Time Limit: seconds (90) or m:ss (1:30), Enter";
+        }
+        if (kind.ghost) {
+            text({x + 12.f, y + 104.f, 130.f, 28.f}, "Ghost Seconds", 16.f);
+            if (button({x + 150.f, y + 104.f, width - 162.f, 28.f}, c.ghost_seconds ? "On" : "Off", c.ghost_seconds)) {
+                c.ghost_seconds = !c.ghost_seconds;
+                status = c.ghost_seconds ? "Ghost Seconds on: 2 more seconds after the timer" : "Ghost Seconds off: a turn ends with its timer";
+                log.push_back(std::string("editor ghost seconds ") + (c.ghost_seconds ? "on" : "off"));
+            }
+            y += 34.f;
         }
         const float half = (width - 30.f) / 2.f;
         if (button({x + 12.f, y + 108.f, half, 34.f}, "Save")) r.save = true;

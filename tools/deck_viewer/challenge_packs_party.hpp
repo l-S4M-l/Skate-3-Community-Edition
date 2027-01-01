@@ -32,6 +32,7 @@ inline ::party_play::Host::Custom custom_of(const Challenge& c) {
     if (c.session) g.fields.emplace_back("CumulativeScoring", ::party_play::V::boolean(true));
     // a manual map (Host::custom_manuals_rule reads it): the line keeps going through a manual, as Rock Blocks (Manual)
     if (c.manual) g.fields.emplace_back("SetManualAndWalkAsConnector", ::party_play::V::boolean(true));
+    if (c.ghost_seconds && c.type == 53) g.fields.emplace_back("GhostSeconds", ::party_play::V::boolean(true)); // Host::cut_at_timer reads it
     return g;
 }
 inline std::vector<::party_play::Host::Custom> customs_of(const std::vector<Pack>& packs) {

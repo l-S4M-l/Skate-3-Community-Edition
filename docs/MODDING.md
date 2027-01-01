@@ -1008,6 +1008,8 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 - `waits`: up to four spots, each waiting player's own (player 1 at the first, ...; optional). Without it every waiting player stands
   beside `wait`. The Challenge Editor writes `wait` as the first of them too, for older builds.
 - `time_limit`: seconds a turn (optional: the game's own for its kind).
+- `ghost_seconds`: `true` gives a `session_spot`, `manual_spot` or `spot_battle` Skate 3's ghost seconds: 2 more seconds after the timer, in
+  which a line still scores (optional; without it the turn ends with its timer). Online, players with and without it do not meet.
 - `area`: the spot round the start (optional): `[x, y, z]` half sizes in metres, or `"anywhere"` (a line scores wherever it is landed and
   nothing is out of bounds, as in a 1-Up). Without it, a 16 x 12 x 16 m box. A Spot Battle's line must touch it to score; S.K.A.T.E.'s
   trick must be set in it; leaving it is out of bounds. A 1-Up has no spot.
@@ -1032,7 +1034,7 @@ Open Editor is the mouse and keyboard editor. Your skater is hidden and the came
 - Hold the right mouse button to look, with W A S D to fly, Q / E down / up and Shift faster; the wheel moves closer. The key set's
   orbit, pan and zoom drags move round the picked item.
 - Left, top: the challenge's type. Switching keeps everything you placed (switch back and it is all there); Reset Options (click it
-  twice) clears the placements and the time.
+  twice) clears the placements, the time and the ghost seconds.
 - Left, under it: Keys. Blender, Substance, Maya or Custom. Blender: middle mouse orbits (Shift pans, Ctrl zooms), G / R / S move /
   rotate / scale, Numpad . frames the picked item, X clears it. Substance and Maya: Alt + left / middle / right mouse orbit / pan / zoom, F
   frames, Delete clears; Maya's tools are W / E / R, Substance's 1 / 2 / 3. All three: T drops the picked item at the mouse, Ctrl + S
@@ -1047,7 +1049,8 @@ Open Editor is the mouse and keyboard editor. Your skater is hidden and the came
   the box along one side, a square to size it along two at once, or the circle round the middle to size it all over (the bottom stays
   on the ground). Clicking a marker in the world picks it too.
 - Right, under it: the name (click it and type), the turn time (< > step through the usual times; click the box between them and type
-  seconds, `90`, or minutes:seconds, `1:30`, then Enter; `0` is the game's own), Save and Exit.
+  seconds, `90`, or minutes:seconds, `1:30`, then Enter; `0` is the game's own), Ghost Seconds (a Session Spot, manual map and revert map: On
+  gives 2 more seconds after the timer, as Skate 3's own; Off, as it starts: the turn ends with its timer), Save and Exit.
 - A double click does not switch fullscreen while the editor is up.
 - Bottom left: Test saves it and starts Party Play with your Party Play page's players and settings. In the game, Return to Edit (bottom
   left) or Esc ends it and puts you back in the editor where you were.
