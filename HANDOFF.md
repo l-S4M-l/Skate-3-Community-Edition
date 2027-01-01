@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NO PLAYER BOX ON THE ONLINE CHALLENGE MAP (2027-01-01, branch `online-map-no-player-box` on CE main 4643b610, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; user: "why is the playerlist visable here it shouldnt be that was the bug")
+- The box with the session's players stayed up over the map since 2026-12-30 (`online-spectator`). The map hides it again, as every menu does.
+- Checked on CE main 80ae3b27: full build, 301 tests, 0 failed (4 skipped, they need the discs). One hidden game on the local server: the box is there in
+  play, gone on the map, back after it.
+- NOT checked: the build on 4643b610 (the newer main shares no file with this but HANDOFF.md).
+
 RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-world-reads` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`,
   session performance bugs; user sent GitHub issue 44: "vk fences bug again"; merged into CE main 2027-01-01; not pushed)
 - RTX 5070 Ti, build 955708: `vkWaitForFences` -4 after four world frames; the driver's fault report names an invalid instruction pointer. v.0.5.1 took the
