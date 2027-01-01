@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DEMO FILES: ONE MORE LINE A SECOND (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/DEMO_FILES.md "The beat line".
+- A run keeps one `beat` event about once a second; the seal covers it, a playback does nothing with it. Older builds skip it: tried with the readers of c9a810ef^, v.0.5.2 and V.0.5.5.
+- The check (`--demo-verify`, Validate) says when a demo was made with the TAS tools (`set tas 1`). The verdict and the exit code are as before.
+- Checked on 4b8b1368: full build, ctest 298 of 298 (-E world_query_candidate); hidden University rides recorded and verified (2522 ticks), one with a pause, one at 200 ms a frame;
+  a demo of 2026-12-25 still verifies; Validate in the Replay Editor.
+- NOT checked: HDR, the playtest build, and a build together with e654a3ce (queued). State: on main.
 SKATE 1'S BOARDS ARE THE RIGHT WAY UP (2027-01-01, branch `claude/s1-boards-way-round-8ca046`, a side session of "Core: S3CE"; user: "the skate 1 boards are
   upside down"). research/CREATE_A_SKATER.md "Skate 1's boards were upside down".
 - Skate 1's decks have their graphic half a turn round on the map; the game laid it on Skate 3's deck as it was, so every Skate 1 graphic was end for end

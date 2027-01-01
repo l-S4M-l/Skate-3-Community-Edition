@@ -930,6 +930,14 @@ a run cost ten minutes of simulation before its first frame.
   file started again from the map load). Anything else not equal when started at a mark: once more from the map load, as for a checksum.
 - Not compared: `hud_board`, `hud_central`, Hall of Meat, S.K.A.T.E. The verdict names the score the check stands for, so a board that says otherwise shows.
 
+## The beat line (2027-01-01)
+- One more event, about one a second of a run: `e <tick> beat <ms> <ms> [1]`, the frame's time in ms, every 60 ticks. ` 1`: the count
+  starts afresh (the run's first tick, or more than 120 ms since the last frame with a tick: a pause, a load, a long frame).
+- Written by `History::frame_time` / `record` (history.hpp). A clip keeps its own and the one before it; the seal covers them; a playback does nothing
+  with them. Older builds skip an event they do not know (tried with the readers of c9a810ef^, v.0.5.2 and V.0.5.5), and a file without the line opens as before.
+- A check says after its verdict when the header has `set tas 1`: `DEMO RUN: Tool-assisted ...` (`run_text`), in Validate and the message box too. The
+  verdict and the exit code do not change.
+
 ## The steps on the render screen (2026-12-25, branch render-log; user: "rendering has like a log it shows so like opening demo pre render")
 - The first 10 to 15 s of a render are the hidden copy's own load. The screen knew only the frame count, so it said "0 %, about 0 s left".
 - `headless_step` (main.cpp) turns lines the copy prints anyway into steps: LOAD_TIMING's phases (begin = the game files, menu = the map, viewer =

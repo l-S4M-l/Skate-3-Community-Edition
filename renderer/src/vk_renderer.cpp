@@ -2613,7 +2613,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     std::array<Buffer, frames_in_flight> ui_vertices{};
     // ==== TAS tools ==== (HOST) UI drawn straight into a swapchain image (FrameParams::window, the second window's FrameParams::aux):
     // the UI pipeline made for that swapchain's format when first needed (dropped with the UI pipelines), and their vertices.
-    std::vector<std::pair<VkFormat, VkPipeline>> ui_format_pipelines;
+    struct UiFormatPipeline { VkFormat format; bool additive; VkPipeline pipeline; };
+    std::vector<UiFormatPipeline> ui_format_pipelines;
     std::array<Buffer, frames_in_flight> window_ui_vertices{}, aux_ui_vertices{};
     std::array<float, 4> present_area{0.f, 0.f, 1.f, 1.f}; // set_present_area (host thread): presented_rect's part of the window
     // The second window ("Pop out"): its surface, swapchain and semaphores (set_aux_window / clear_aux_window, host thread, no draw
@@ -3776,9 +3777,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     }
 
     // ---- ==== TAS tools ==== (HOST) UI straight into a swapchain image, and the second window ("Pop out")
-    VkPipeline ui_pipeline_for(VkFormat format) { // the UI pipeline for a target of this format (made once, while the UI is uploaded)
+    VkPipeline ui_pipeline_for(VkFormat format, bool additive = false) { // the UI pipeline for a target of this format (made once, while the UI is uploaded)
         if (!ui_layout || !ui_set) return VK_NULL_HANDLE;
-        for (const auto& [f, p] : ui_format_pipelines) if (f == format) return p;
+        for (const auto& p : ui_format_pipelines) if (p.format == format && p.additive == additive) return p.pipeline;
         const VkVertexInputBindingDescription binding{0, sizeof(UiVertex), VK_VERTEX_INPUT_RATE_VERTEX};
         const VkVertexInputAttributeDescription attributes[] = {
             {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(UiVertex, position)},
@@ -3786,11 +3787,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(UiVertex, colour)},
             {3, 0, VK_FORMAT_R32_UINT, offsetof(UiVertex, texture)},
             {4, 0, VK_FORMAT_R32_SFLOAT, offsetof(UiVertex, w)}};
-        const VkPipeline p = make_pipeline(ui_vert_spv, ui_frag_spv, binding, attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, true, ui_layout, true,
-                                           false, VK_CULL_MODE_NONE, false, VK_NULL_HANDLE, false, false, VK_COMPARE_OP_GREATER_OR_EQUAL,
+        const VkPipeline p = make_pipeline(ui_vert_spv, ui_frag_spv, binding, attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, true, ui_layout, !additive,
+                                           false, VK_CULL_MODE_NONE, false, VK_NULL_HANDLE, false, additive, VK_COMPARE_OP_GREATER_OR_EQUAL,
                                            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT, nullptr,
                                            false, VK_FRONT_FACE_COUNTER_CLOCKWISE, format);
-        ui_format_pipelines.push_back({format, p});
+        ui_format_pipelines.push_back({format, additive, p});
         return p;
     }
     // A UI frame's vertices into this frame's buffer; false (count 0): nothing to draw (none, no UI textures, or a bad batch / texture)
@@ -3844,7 +3845,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, ui_layout, 0, 1, &ui_set, 0, nullptr);
             vkCmdSetDepthTestEnable(cb, VK_FALSE);
             vkCmdBindVertexBuffers(cb, 0, 1, &b.buffer, &zero);
+            bool additive = false;
             for (const UiBatch& batch : ui.batches) {
+                if (std::exchange(additive, batch.additive) != batch.additive)
+                    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, batch.additive ? ui_pipeline_for(format, true) : pipeline);
                 struct { std::uint32_t sampler_id, pad[3]; float palette[8]; } ui_push{batch.wrapped ? 1u : 0u, {}, {}};
                 for (std::size_t k = 0; k < 8; ++k) ui_push.palette[k] = ui_palette()[k];
                 if (format == hdr_format) ui_push.pad[0] = std::bit_cast<std::uint32_t>(hdr_levels(hdr_settings, hdr_screen).hud); // ==== hdr ====
@@ -11728,7 +11732,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (spline_block_set_layout) vkDestroyDescriptorSetLayout(device, spline_block_set_layout, nullptr);
         spline_block_set_layout = VK_NULL_HANDLE;
         if (ui_pipeline) vkDestroyPipeline(device, ui_pipeline, nullptr);
-        for (const auto& [format, pipeline] : ui_format_pipelines) if (pipeline) vkDestroyPipeline(device, pipeline, nullptr); // ==== TAS tools ====
+        for (const auto& p : ui_format_pipelines) if (p.pipeline) vkDestroyPipeline(device, p.pipeline, nullptr); // ==== TAS tools ====
         ui_format_pipelines.clear();
         if (ui_layout) vkDestroyPipelineLayout(device, ui_layout, nullptr);
         if (ui_pool) vkDestroyDescriptorPool(device, ui_pool, nullptr);
@@ -17738,7 +17742,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, ui_layout, 0, 1, &ui_set, 0, nullptr);
             vkCmdSetDepthTestEnable(cb, VK_FALSE);
             vkCmdBindVertexBuffers(cb, 0, 1, &ui_vertices[frame].buffer, &zero);
+            bool additive = false;
             for (const UiBatch& batch : p.ui.batches) {
+                if (std::exchange(additive, batch.additive) != batch.additive)
+                    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, batch.additive ? ui_pipeline_for(hdr_swapped ? hdr_format : colour_format, true)
+                                                                                         : hdr_swapped ? ui_pipeline_for(hdr_format) : ui_pipeline);
                 struct { std::uint32_t sampler_id, pad[3]; float palette[8]; } ui_push{batch.wrapped ? 1u : 0u, {}, {}};
                 for (std::size_t k = 0; k < 8; ++k) ui_push.palette[k] = ui_palette()[k];
                 if (hdr_swapped) ui_push.pad[0] = std::bit_cast<std::uint32_t>(hdr_levels(hdr_settings, hdr_screen).hud); // ==== hdr ====

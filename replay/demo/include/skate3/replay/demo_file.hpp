@@ -50,7 +50,8 @@
 // party_start, party_ready skip|a, party_ready_1up 0|1, party_skip_nis, party_reset, party_restart_challenge, party_end_challenge, party_choice <n>;
 // the score feed's rules score_rules <manuals 0|1> <multiplier 0|1>, the spot spot <mode>|<challenge>|<kind>|<title>|<revert> or -;
 // and the HUD the run showed, hud_dpo / hud_board / hud_timer / hud_central / hud_modified / hud_team / hud_count / hud_letters / hud_banner / hud_hom /
-// hud_trickhide / hud_fade / hud_trick (tools/deck_viewer/demo_hud.hpp); see Note), and the ticks in binary,
+// hud_trickhide / hud_fade / hud_trick (tools/deck_viewer/demo_hud.hpp); since 2027-01-01 beat <ms> <ms> [1], about one a second
+// (History::frame_time); see Note), and the ticks in binary,
 // packed with LZMS (Windows' Compression API):
 //   data lzms <raw bytes> <packed bytes>, a newline, the packed bytes, a newline
 //   track lzms <raw bytes> <packed bytes> ...   (optional) the clip's presentation track (replay_track.hpp)
@@ -509,6 +510,13 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
 inline std::string length_text(std::uint64_t ticks) {
     const std::uint64_t seconds = ticks / 60;
     return seconds >= 60 ? std::to_string(seconds / 60) + " min " + std::to_string(seconds % 60) + " s" : std::to_string(seconds) + " s";
+}
+
+inline constexpr std::uint64_t beat_every = 60; // ticks from one "beat" event to the next (History::record)
+// What the check says of a run besides its verdict ("": nothing).
+inline std::string run_text(const File& file) {
+    const auto* tas = file.header.setting("tas");
+    return tas && *tas == "1" ? "Tool-assisted (made with the TAS tools)" : "";
 }
 
 } // namespace skate3::replay::demo
