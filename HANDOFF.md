@@ -28,6 +28,8 @@ THE GAME'S OWN SEA ON CUSTOM MAPS (2027-01-01, branch `custom-map-sea` on `foot-
   Industrial's `ocean.default` material with its textures and their size per metre, read from the player's game at load (`custom_map::borrow_sea`,
   `load_world_water`). So it runs the game's own sea program, and the Graphics Overhaul's sea with Water Shader on.
 - A pool with its own picture, a waterfall and see-through water stay as they were made.
+- The sea covered low ground by the water (every world with `ocean.default`): `water_ocean` and `skate1_decal` are both bit 29, so `map.vert` pulled it
+  toward the camera as a Skate 1 decal. A decal is bit 29 without `water_surface` now. No unit test reaches a shader: checked in before / after stills.
 - Checked: `custom_map_material_tests` (seven new checks), and the real harbour's material read from the game's files.
 
 WALKING DROPPED THE FRAME RATE ON BIG CUSTOM MAPS (2027-01-01, branch `foot-probe-custom-maps` on CE main 172c8a7c, worktree
