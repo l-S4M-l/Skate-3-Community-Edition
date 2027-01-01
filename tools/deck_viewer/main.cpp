@@ -99,6 +99,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "update_check.hpp" // ==== update check ==== Options > Check for Updates
 #include "skate3/online/spectate_cycle.hpp" // ==== online ==== LB + B spectate cycling
 #include "code_watch.hpp"
+#include "frame_clock.hpp"
 #include "skate3/online/demo_owner.hpp" // ==== demo owner ==== who recorded a demo, sealed
 #include "board_wheel_spin.hpp" // ==== online ==== the other players' boards roll their wheels
 #include "online_boundary_files.hpp" // ==== online ==== an online game's play-area boundary (static near its edge, sent back outside)
@@ -19069,7 +19070,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"LOADING held for the map's shaders ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-held).count()
                      <<(viewer.map_picture_plain()?" (not in yet: the simpler picture meanwhile)":"")<<'\n';
         }
-        auto previous = std::chrono::steady_clock::now();
+        viewer::FrameClock frame_clock(std::chrono::steady_clock::now());
         if(preloader){loading_host->report_loading();preloader.reset();loading_host=nullptr;}
         if(showed_loading&&menu&&menu->has_loading_screen()&&!demo_render){menu->begin_loading_outro();menu->frame(viewer,0,0.0);} // (a render: the run-up is a few frames long, the screen was still going when its clip began)
         unsigned transition_frames=0;double transition_max_ms=0.;
@@ -19128,7 +19129,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             read();
             if(quiet)viewer::audio::AudioOut::get().end_paced(nullptr);
             cover.reset();
-            previous=std::chrono::steady_clock::now(); // no catch-up for the time it waited
+            frame_clock.restart(std::chrono::steady_clock::now()); // no catch-up for the time it waited
             return cancel_sent;};
         viewer.set_gpu_limit(gpu_limit_on?gpu_limit:100.f); // ==== gpu load ==== config.ini gpu_limit (100 = none)
 #if defined(SKATE3_HAS_SKATER_DRIVES)
@@ -19585,9 +19586,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::cout<<"TEST_LAG a hitch of "<<test_lag[2]<<" ms\n";}
             }
             const auto now = std::chrono::steady_clock::now();
+            const double clock_seconds=frame_clock.step(now);
             const double raw_frame_seconds=demo_render?1.0/(static_cast<double>(render_fps)*std::max(g_render_blur.renders,1))
                 :(tas_run&&!capture_video_path.empty())?1.0/30.0 // ==== TAS ==== a captured TAS run (SKATE3_CAPTURE_VIDEO): a frame is its 1/30 s in the video
-                :std::chrono::duration<double>(now-previous).count(); // ==== demo render ==== a frame is its length in the video (==== replay studio ==== motion blur: a render is its share of one)
+                :clock_seconds; // ==== demo render ==== a frame is its length in the video (==== replay studio ==== motion blur: a render is its share of one)
             if(showed_loading&&transition_frames<60){
                 ++transition_frames;transition_max_ms=(std::max)(transition_max_ms,raw_frame_seconds*1000.);
                 if(raw_frame_seconds>.025)std::cout<<"LOADING arrival frame="<<transition_frames<<" gap_ms="<<raw_frame_seconds*1000.<<'\n';
@@ -19716,7 +19718,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const double run_end_clock=run_end_hold?1.:1.+online_speed_percent/100.; // the game timer's rate over 60 Hz with Online Speed on
             accumulator += (online_speed ? frame_seconds*run_end_clock : frame_seconds*edit_rate)*(tas_run?tas_speed:1.0);
             online_play::Session::instance().frame_time(frame_seconds); // ==== online motion ==== the other players are shown on this frame clock (online_play.hpp frame_time)
-            previous = now;
             XINPUT_STATE pad_state{};
             int found_slot=-1;
             gs::Pads frame_pads{};
