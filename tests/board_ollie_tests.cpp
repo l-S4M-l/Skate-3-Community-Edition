@@ -129,8 +129,10 @@ void smoke(const std::filesystem::path& path) {
               << tuned_rise << " m in " << tuned_ticks << " ticks (g " << tuned_g << ")\n";
     require(std::fabs(tuned_g - 1.5f * stock_g) < 1e-4f, "Realistic gravity x1.5 is the bodies' gravity");
     require(tuned_rise > 1.8f * stock_rise && tuned_rise < 2.2f * stock_rise, "Realistic pop x2 doubles the rise, whatever the gravity");
+}
 
-    // ==== skate 1 physics ==== 8265E1D0: how much of a 5 degree gap to the clip's pose the board closes in its first tick in the air
+// ==== skate 1 physics ==== 8265E1D0: how much of a 5 degree gap to the clip's pose the board closes in its first tick in the air
+void turns_to_clip(const DeckProfile& profile, const CollisionWorld& world) {
     const auto closed = [&](bool skate1) {
         auto own = profile;
         own.skate1_solver = skate1;
@@ -146,6 +148,7 @@ void smoke(const std::filesystem::path& path) {
     std::cout << "BOARD_TO_CLIP closed in one tick: Skate 1 " << turned1 << ", Skate 3 " << turned3 << "\n";
     require(std::fabs(turned1 - 1.f) < 0.05f && turned3 > 0.3f && turned3 < 0.8f, "Skate 1 turns the board to the clip's pose in one tick, Skate 3 over several");
 }
+
 // Same chain as the deck viewer: flick -> T_Ollie runner (stock clips) -> JUMP
 // -> launch_jump (easy) -> air -> ground on wheel contact. Host skater fields.
 void flick(const std::filesystem::path& profile_path, const std::string& clips_path) {
@@ -154,6 +157,7 @@ void flick(const std::filesystem::path& profile_path, const std::string& clips_p
     CollisionAsset asset; Triangle t; t.points = {Vec3{-100, 0, -100}, Vec3{0, 0, 100}, Vec3{100, 0, -100}};
     t.one_sided = t.has_edges = true; t.edges = {0x20, 0x20, 0x20}; asset.triangles.push_back(t);
     CollisionWorld world(std::move(asset));
+    turns_to_clip(profile, world);
     DeckLab lab(profile); lab.reset({0, 1, 0});
     for (unsigned i = 0; i < 600; ++i) lab.tick(world);
     const float rest = f(lab.body()[5]);

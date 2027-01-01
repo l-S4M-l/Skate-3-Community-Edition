@@ -98,6 +98,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 
 | # | Skate 1 | Skate 3 | Effect | S2 |
 |---|---|---|---|---|
+| 130 | **The board turns to the clip's pose in one tick**, on a flick and in the air: every tick the clip moves the board, its turning is driven with spring 3600 and damping 62.4 (3600 / 60 / 60 = the whole gap, 62.4 / 60 = all of its own turning), by at most `SkateboardHookStrength`, 10. 8265E1D0, called at 8265CF4C and 8269024C; made into a push at 82B39BA4 | Spring 20000, damping 283, the same 10: about half the gap a tick. 82C0D5C0 | Flips follow the clip without a lag, and the wheels are off the ground before they can dig in: a pop out of a revert flies | no, as Skate 3 |
 | 11 | **Turning in the air**: the clip's `BodySpin` through a curve against time, and a tenth of the way there each tick. 82688BE8, 8268A7F8, 8269F748 | A controller that answers the flick of the stick, with curves, fading and limits of its own. 82D8BF58, 82D8DBD8 | Spins start and stop softly and follow the clip; no flick spins | no |
 | 12 | **Flips of the body** go on as long as the grab is held; no stop at one full turn. 8269F800, 8268A720 | Easy paces them to end at one turn. 82D8EC70, 82D355A4 | Front and back flips can be under- and over-rotated | in effect, through the data |
 | 13 | The skater's up goes to the landing normal on the straight line between the two. 8269DF58 | By a part of the angle. 82D8DBD8 | Turning towards a steep landing starts slower | row 13 |
@@ -367,6 +368,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 6 | `graph_skater.cpp` `Impl::pump` | `skate1::Pumping`; the board's target is placed first, as in Skate 2 |
 | 7, 67 | `ground_riding.hpp` `halve_on_one_pair`, `body_torque` | |
 | 129 | `graph_skater.cpp` `update_dynamic_normal` | `!= skate3` |
+| 130 | `DeckLab::tick`, the marked lines at the hook's drive (`skate1_drives.hpp` `soft_drive`) | test `board_ollie_tests` `BOARD_TO_CLIP` |
 | 102, 103 | `skeleton_feedback.hpp` `BoardGround::skate1`, set by `RidingOutputs::load` and `wipeout_owner::Owner` | Test: `wallride_tests` `board_ground_skate1` |
 | 8 | `wallride.hpp` | `!= skate3`; no test of how he stands |
 | 9, 10, 62 | `ground_riding.hpp` `Settings::load` | `!= skate3` |
