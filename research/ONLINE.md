@@ -333,10 +333,8 @@ checked against the user's video.
   `_1UP_TITLE`, `_HALLOFMEAT_TITLE`), in a free skate the location's own Title. Port: `main.cpp` "the lobby HUD"
   (`Session::lobby_players`, `game_place`), `HudLeaderboardScreen::Data::online` = setup block [5]; the round's own
   block drives the same movie while a round runs. This panel replaces the "waiting for skaters" line the port printed.
-  HOST (user 2026-12-30, "make online map when online still show leaderboard thing"): the box stays up on the Online Challenge Map
-  (`PauseMenuHost::frame`, after the pause menu's own drawing), 80 units right of its retail place: there it hid six of the Industrial
-  District's places with three players or more (free skate Spillway and East, two Spot Battles, two Death Races). Every other menu
-  hides it with the rest of the HUD.
+  Every menu hides it with the rest of the HUD, the Online Challenge Map too. (From 2026-12-30 to 2027-01-01 it stayed up there; user
+  2027-01-01: "why is the playerlist visable here it shouldnt be that was the bug".)
 - **Coach Frank Says is the tutorial callout movie** (`hud2/hudtutorial`, component TutorialInstructionHUD; the title is
   the movie's own static text `ID_TIPS_COACHFRANKSAYS`, the portrait its bitmap). RECOVERED (component update 82667A70 /
   82667B58): a new text id (`GetTutorialHalText` 826611D8) sends SetState 12 (visible, SizePanel, "intro"; 11 when the
