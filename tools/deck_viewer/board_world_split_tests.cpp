@@ -3,6 +3,7 @@
 // return exactly what it returned over the merged meshes: the toolkit's line candidates and the ground geometry search's line hits
 // (SceneService::query_lines, 82C20BF0's batch). Data-free: a synthetic static grid plus copies of one box model scattered over 400 m.
 #include "offboard_contacts.hpp"
+#include <chrono>
 #include <cstdio>
 #include <random>
 #include <vector>
@@ -65,10 +66,55 @@ void parallel_build_identical() {
     std::printf("parallel build: %zu triangles (%zu left out), fingerprint %016llx\n", parallel.triangles().size(), invalid_parallel,
                 static_cast<unsigned long long>(parallel.structure_fingerprint()));
 }
+// A custom map's collision is one mesh (bake_world_collision). On foot, the thick ground lines must find what they find in the same
+// triangles cut into compact runs, and without testing every triangle of the map (Prototype 2's city: 39 fps, frames of 0.8 s).
+void one_mesh_map() {
+    skate3::CollisionAsset map;
+    map.name = "one mesh";
+    std::mt19937 rng(5);
+    std::uniform_real_distribution<float> where(-390.f, 390.f), size(0.3f, 3.f);
+    for (int x = 0; x < 400; ++x) // a bumpy 800 m ground, 320,000 triangles, in an order that runs along it
+        for (int z = 0; z < 400; ++z) {
+            const auto at = [&](int i, int j) { return Vec3{-400.f + 2.f * i, 0.1f * static_cast<float>((i * 7 + j * 13) % 5), -400.f + 2.f * j}; };
+            map.triangles.push_back(tri(at(x, z), at(x, z + 1), at(x + 1, z), 0, 0, 1));
+            map.triangles.push_back(tri(at(x + 1, z), at(x, z + 1), at(x + 1, z + 1), 0, 0, 2));
+        }
+    for (int k = 0; k < 3000; ++k) add_box(map.triangles, {where(rng), 0.f, where(rng)}, size(rng), size(rng), size(rng), 3);
+    const bw::BoardWorld whole = bw::retail_collision_world(map);
+    bw::split_query_runs(map.triangles, 0, 64, 8.f);
+    const bw::BoardWorld runs = bw::retail_collision_world(map);
+    check(whole.query_metadata().meshes.size() == 1 && runs.query_metadata().meshes.size() > 1000, "one mesh: the map is one query mesh, its copy is cut");
+    std::size_t hits = 0;
+    double whole_ms = 0.0;
+    for (int q = 0; q < 300; ++q) {
+        const auto& t = map.triangles[q % 2 ? 320000 + rng() % 36000 : rng() % 320000];
+        gq::GroundQueryPacket packet;
+        packet.context.matching_id_2952 = -1;
+        for (std::size_t l = 0; l < packet.lines.size(); ++l) {
+            const float s = -0.45f + 0.15f * static_cast<float>(l);
+            packet.lines[l] = gq::Line{{t.points[0].x + s, t.points[0].y + 1.f, t.points[0].z - s}, {t.points[0].x + s, t.points[0].y - 1.5f, t.points[0].z - s}, 0.05f};
+        }
+        const auto began = std::chrono::steady_clock::now();
+        const auto a = gqs::SceneService{&whole}.query_lines(packet);
+        whole_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        const auto b = gqs::SceneService{&runs}.query_lines(packet);
+        for (std::size_t l = 0; l < a.size(); ++l) {
+            check(a[l].has_value() == b[l].has_value(), "one mesh: hit / miss identical");
+            if (!a[l] || !b[l]) continue;
+            ++hits;
+            check(a[l]->fraction == b[l]->fraction && a[l]->packed_surface == b[l]->packed_surface && a[l]->position.y == b[l]->position.y && a[l]->face_normal.y == b[l]->face_normal.y,
+                  "one mesh: hits identical");
+        }
+    }
+    std::printf("one mesh of %zu triangles: %zu hits compared, %.4f ms per 7-line batch\n", whole.triangles().size(), hits, whole_ms / 300);
+    check(hits > 1000, "one mesh: the queries hit something");
+    check(whole_ms / 300 < 2.0, "one mesh: a batch does not test the whole map");
+}
 } // namespace
 
 int main() {
     parallel_build_identical();
+    one_mesh_map();
     skate3::CollisionAsset asset;
     asset.name = "split";
     // the static part: a 400 x 400 m ground of 10 m cells, one retail-like cluster per 4 x 4 cells

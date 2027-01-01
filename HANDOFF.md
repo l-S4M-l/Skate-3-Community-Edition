@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+WALKING DROPPED THE FRAME RATE ON BIG CUSTOM MAPS (2027-01-01, branch `foot-probe-custom-maps` on CE main 172c8a7c, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "walking on certain spots just hard drops you fps"; not merged, not pushed)
+- A custom map's collision is one query mesh (`bake_world_collision` sets mesh 0), retail's are clusters of at most a few hundred triangles. The thick
+  ground lines of the off-board geometry search test every triangle of each mesh they touch: 1.3 million in the user's city, frames of 0.6 to 0.8 s
+  on foot in `last_run.log`, none while riding.
+- `WorldScene::query_lines`: a mesh of more than 4096 triangles is asked through the triangle index instead. Retail maps and placed objects are as before.
+- Checked: `board_world_split_query_runs` has a one-mesh map of 356,000 triangles; the same hits as the same map cut into small runs, 0.013 ms per
+  7 lines (the old code did not finish 300 of them in 50 s).
+
 OLDER INTEL CHIPS CRASHED AT EVERY START (2026-12-31, branch `intel-old-driver` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
   session bug shi; user sent GitHub issue 41; same crash as issue 30; merged into CE main 2027-01-01; not pushed)
 - HD 530, Intel driver 101.2115 (the last one for 6th to 10th generation chips): the driver reads a null pointer in vkCmdBeginRendering, in the first
