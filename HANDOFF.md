@@ -31,6 +31,7 @@ THE GAME'S OWN SEA ON CUSTOM MAPS (2027-01-01, branch `custom-map-sea` on `foot-
 - The sea covered low ground by the water (every world with `ocean.default`): `water_ocean` and `skate1_decal` are both bit 29, so `map.vert` pulled it
   toward the camera as a Skate 1 decal. A decal is bit 29 without `water_surface` now. No unit test reaches a shader: checked in before / after stills.
 - Checked: `custom_map_material_tests` (seven new checks), and the real harbour's material read from the game's files.
+- Checked on the joined code (main 768889a6 + this): full build, 301 of 301 tests.
 
 WALKING DROPPED THE FRAME RATE ON BIG CUSTOM MAPS (2027-01-01, branch `foot-probe-custom-maps` on CE main 172c8a7c, worktree
   `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "walking on certain spots just hard drops you fps"; merged into CE main 2027-01-01, not pushed)
@@ -42,6 +43,7 @@ WALKING DROPPED THE FRAME RATE ON BIG CUSTOM MAPS (2027-01-01, branch `foot-prob
   7 lines (the old code did not finish 300 of them in 50 s).
 - Walked hidden in the real map, same spot and pad, both on build 955708's code: 1.3 fps and frames of 750 to 790 ms before, 873 fps after.
 - The user's own game (`build-dist\My version`) has had it since 2027-01-01 17:55: 955708's code + this fix only (branch `walk-fix-955708`), same number.
+- Checked on the joined code (main 768889a6 + this): full build, 301 of 301 tests.
 
 SEVEN PULL REQUESTS BY DAYTRYAN JOINED: 23, 24, 34, 35, 36, 45, 46 (2027-01-01, branch `prs-jan1` on CE main 762c7cbb, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "All seven", "merge em all the test instead of testing em all"; merged into CE main
