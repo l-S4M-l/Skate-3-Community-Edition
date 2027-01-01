@@ -109,6 +109,10 @@ void main() {
         // more light toward the sun (Henyey-Greenstein, g 0.45), little before the sky: god_rays.frag's numbers in lamp_rays.frag's blend
         const float g = 0.45, phase = (1.0 - g * g) / pow(1.0 + g * g + 2.0 * g * dot(dir, pc.sun.xyz), 1.5);
         light += unpackUnorm4x8(pc.tint).rgb * (lit_air(dir, distance, -pc.sun.xyz, pc.what.y, 0.015 + 0.05 * thick) * pc.what.x * phase * (sky ? 0.14 : 0.385));
+        // Down a long street toward the sun it adds up to a white veil that hid the houses: lamp_rays.frag covers up to
+        // a half of the picture with it, the sun's goes no further than `most` of it. A thin beam stays about as it is.
+        const float much = max(light.r, max(light.g, light.b)) * unpackUnorm4x8(pc.tint).a * 0.8, most = 0.2; // (lamp_rays.frag's sum)
+        if (much > 1e-4) light *= -log(1.0 - 2.0 * most * (1.0 - exp(-0.5 * much / most))) / much;
     }
     if (pc.what.w > 0.0) light += vec3(0.8, 0.85, 1.0) * (lit_air(dir, distance, s3_frame.host_weather_flash.xyz, 0.004, 0.05 + 0.1 * thick) * pc.what.w * (sky ? 0.1 : 0.3));
     if (lamps.count.x > 0u) light += lamp_air(dir, distance) * (1.0 + thick);

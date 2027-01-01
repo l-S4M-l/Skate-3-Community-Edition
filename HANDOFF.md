@@ -379,6 +379,12 @@ SKATE 1'S BOARDS ARE THE RIGHT WAY UP (2027-01-01, branch `claude/s1-boards-way-
 - NOT checked yet, queued in the shared queue: that it compiles, the tests (new: `puppet_board`'s graphics, `foreign_cosmetics`, `hd_textures`), pictures in the running game, online, an
   HD pack's deck in the game.
 - State: on main by the user's word (2027-01-01, "just push it"), before it was built.
+NO WHITE VEIL OF SUN BEAMS WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "re work all the current presets in order to make them look good with
+  rtx on and off", "push what we got"). research/RAY_TRACING.md 8.
+- All 25 presets drawn with rays on and off: the daytime ones lost the far houses toward the sun. `ray_shafts.frag`: the sun's light in the air covers at most 0.2 of the picture (half before).
+- Checked: full build on a8e51956 (so Skate 1's boards and the demo beat with it) and ctest 298 of 298, 2027-01-01, beside the user's game; Spring Morning and Misty Dawn drawn with the limit (a build of 8495a10e).
+- NOT checked: the other daytime presets with the limit, thin beams between trees, fps (one line of shader more). No preset file changed.
+
 RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
   tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
 - High / Medium / Low at 2560 x 1440, everything on, dusk, still camera: University 106 / 144 / 162 fps (before 93 / 93), San Vanelona 91 / 143 / 171 (76 / 79), Industrial 117 / 174 / 193 (98 / 101).
