@@ -312,6 +312,7 @@ layout(set = 0, binding = 29) uniform texture2D host_ray_light;
 layout(set = 0, binding = 30) uniform texture2D host_ray_bounce;
 layout(set = 0, binding = 31) uniform texture2D host_ray_mirror;
 layout(set = 0, binding = 32) uniform texture2D host_ray_glow;
+layout(set = 0, binding = 33) uniform texture2D host_ray_mirror_half; // ==== ray quality ==== (host_rays.x 16384: the rough surfaces' alone, 32768: all of them; ray_mirror.frag)
 vec4 s3_ray_glow = vec4(0.0); // the light of what glows round here (signs, Christmas lights, the arrows: host_neon_light's too), a 1: known here
 vec4 s3_ray_mirror = vec4(0.0); // what this surface reflects (display values), the sky too, a 1: known here
 bool s3_ray_polish = false; // Reflections on, and this program has no Fresnel of its own (s3_host_cube)
@@ -323,18 +324,21 @@ bool s3_ray_sun_whole() { return s3_ray_sun() && (s3_frame.host_rays.x & 128u) =
 bool s3_ray_lamps() { return s3_rays && s3_ray.y >= 0.0; }
 float s3_ray_open() { return s3_ray.z >= 0.0 ? s3_ray.z : 1.0; }
 // The reflections' picture over a block of 4 x 4, `apart` pixels from each to the next (odd: every one of the sixteen ways once), where it is of this surface: the mean of what the rays
-// saw, a 1: known. `here`: this surface's distance, below 0 for the water on wet ground.
+// saw, a 1: known. `here`: this surface's distance, below 0 for the water on wet ground. (32768, Low: of the half-size picture, where the water's is not below 0.)
 vec4 s3_ray_block(ivec2 at, int apart, float here, float slack) {
-    const ivec2 last = textureSize(sampler2D(host_ray_mirror, samplers[0]), 0) - 1;
+    const bool low = (s3_frame.host_rays.x & 32768u) != 0u;
+    if (low) at /= 2, apart = 1, here = abs(here);
+    const ivec2 last = (low ? textureSize(sampler2D(host_ray_mirror_half, samplers[0]), 0) : textureSize(sampler2D(host_ray_mirror, samplers[0]), 0)) - 1;
     vec4 sum = vec4(0.0);
     for (int k = 0; k < 16; ++k) {
-        const vec4 ray = texelFetch(sampler2D(host_ray_mirror, samplers[0]), clamp(at + apart * (ivec2(k & 3, k >> 2) - 1), ivec2(0), last), 0);
+        const ivec2 q = clamp(at + apart * (ivec2(k & 3, k >> 2) - 1), ivec2(0), last);
+        const vec4 ray = low ? texelFetch(sampler2D(host_ray_mirror_half, samplers[0]), q, 0) : texelFetch(sampler2D(host_ray_mirror, samplers[0]), q, 0);
         if (ray.a != 0.0 && abs(ray.a - here) <= slack) sum += vec4(ray.rgb, 1.0);
     }
     return sum / max(sum.a, 1.0);
 }
-// The paths' and the glowing things' light at pixel `px` of the rays' picture, whose own distance is `here`. ==== squeeze ==== at half the picture's size
-// (vk_renderer.cpp perf_ray_halves; its a the distance there): from the four round it, the nearest in distance the most, as ray_smooth.frag's own last step has it.
+// The paths' and the glowing things' light at pixel `px` of the rays' picture, whose own distance is `here`. ==== squeeze ==== at half the picture's size or less, one for
+// host_rays.y pixels across and down, in the picture's corner (vk_renderer.cpp perf_ray_halves, RayQuality::part; its a the distance there): from the four round it, the nearest in distance the most, as ray_smooth.frag's own last step has it.
 void s3_read_ray_light(ivec2 px, float here) {
     const bool glow = (s3_frame.host_rays.x & 32u) != 0u;
 #ifdef SKATE3_NATIVE_CHARACTER
@@ -343,13 +347,15 @@ void s3_read_ray_light(ivec2 px, float here) {
     const bool paths = (s3_frame.host_rays.x & 8u) != 0u;
 #endif
     if (!glow && !paths) return;
-    const ivec2 size = glow ? textureSize(sampler2D(host_ray_glow, samplers[0]), 0) : textureSize(sampler2D(host_ray_bounce, samplers[0]), 0);
-    if (size.x == textureSize(sampler2D(host_ray_light, samplers[0]), 0).x) {
+    const ivec2 whole = textureSize(sampler2D(host_ray_light, samplers[0]), 0);
+    if (whole.x == (glow ? textureSize(sampler2D(host_ray_glow, samplers[0]), 0) : textureSize(sampler2D(host_ray_bounce, samplers[0]), 0)).x) {
         if (glow) s3_ray_glow = texelFetch(sampler2D(host_ray_glow, samplers[0]), px, 0);
         if (paths) s3_ray_bounce = texelFetch(sampler2D(host_ray_bounce, samplers[0]), px, 0);
         return;
     }
-    const vec2 at = vec2(px) * 0.5 - 0.25, f = fract(at);
+    const int each = int(s3_frame.host_rays.y);
+    const ivec2 size = (whole + each - 1) / each;
+    const vec2 at = (vec2(px) + 0.5) / float(each) - 0.5, f = fract(at);
     const ivec2 base = ivec2(floor(at));
     vec3 sum = vec3(0.0), sum_glow = vec3(0.0);
     float weights = 0.0;
@@ -358,13 +364,32 @@ void s3_read_ray_light(ivec2 px, float here) {
         const vec4 g = glow ? texelFetch(sampler2D(host_ray_glow, samplers[0]), q, 0) : vec4(0.0), b = paths ? texelFetch(sampler2D(host_ray_bounce, samplers[0]), q, 0) : vec4(0.0);
         const float there = glow ? g.a : b.a;
         if (there >= 5e4) continue; // the sky
-        const float w = ((o.x == 0 ? 1.0 - f.x : f.x) * (o.y == 0 ? 1.0 - f.y : f.y) + 0.02) / (0.002 + abs(there - here) / here);
+        const float w = ((o.x == 0 ? 1.0 - f.x : f.x) * (o.y == 0 ? 1.0 - f.y : f.y) + 0.1) / (0.002 + abs(there - here) / here);
         sum += b.rgb * w, sum_glow += g.rgb * w;
         weights += w;
     }
     if (weights <= 0.0) return; // (something thin before the sky, that no path started on)
     if (glow) s3_ray_glow = vec4(sum_glow / weights, 1.0);
     if (paths) s3_ray_bounce = vec4(sum / weights, 1.0);
+}
+// ==== ray quality ==== the reflection at pixel `px`, `here` away, from the half-size picture: of a rough surface (its mean over the pixels round it is made: ray_blur.frag) the four round this
+// pixel, of a pane the nine; and where none of those is of this surface (a thing of a pixel or two) any of 5 x 5
+vec4 s3_mirror_half(ivec2 px, float here, float slack, bool pane) {
+    const ivec2 last = textureSize(sampler2D(host_ray_mirror_half, samplers[0]), 0) - 1;
+    const vec2 at = 0.5 * vec2(px) - 0.25;
+    for (int width = pane ? 3 : 2; width < 6; width = width < 5 ? 5 : 6) {
+        const ivec2 start = ivec2(floor(at + 1.0 - 0.5 * float(width)));
+        vec4 sum = vec4(0.0);
+        for (int k = 0; k < width * width; ++k) {
+            const ivec2 q = start + ivec2(k % width, k / width);
+            const vec4 t = texelFetch(sampler2D(host_ray_mirror_half, samplers[0]), clamp(q, ivec2(0), last), 0);
+            if (t.a == 0.0 || (pane && t.a < 0.0) || abs(abs(t.a) - here) > slack) continue;
+            const vec2 near = max(0.5 * float(width) - abs(vec2(q) - at), 0.0) + 0.01;
+            sum += vec4(t.rgb, 1.0) * (near.x * near.y);
+        }
+        if (sum.a > 0.0) return vec4(sum.rgb / sum.a, 1.0);
+    }
+    return vec4(0.0);
 }
 // The rays' picture holds the pre-pass's distance: a pixel of something else (glass, a moved object, an edge's other side) looks at the four beside
 // it, then does without. Only the scene's own pass reads it (camera_position.w: the reflections' own passes).
@@ -382,7 +407,8 @@ void s3_read_rays() {
             // one ray a pixel, each of a 4 x 4 block another way within the surface's grain (ray_mirror.frag): the block's mean
             const ivec2 px = ivec2(gl_FragCoord.xy);
             const bool pane = materials[3u * material].z == 2u, quarter = !pane && (s3_frame.host_rays.x & 8192u) != 0u; // (quarter: a dry, rough surface's rays are every other pixel's, across and down)
-            vec4 own = texelFetch(sampler2D(host_ray_mirror, samplers[0]), clamp(px, ivec2(0), last), 0);
+            const bool low = (s3_frame.host_rays.x & 32768u) != 0u; // (Low: all in the half-size picture, a rough surface's mean below 0 there, glass and water above)
+            vec4 own = low ? texelFetch(sampler2D(host_ray_mirror_half, samplers[0]), px / 2, 0) : texelFetch(sampler2D(host_ray_mirror, samplers[0]), clamp(px, ivec2(0), last), 0);
             if (own.a == 0.0 && quarter) {
                 const vec4 beside = texelFetch(sampler2D(host_ray_mirror, samplers[0]), clamp(px & ~1, ivec2(0), last), 0);
                 if (beside.a > 0.0) own = beside;
@@ -400,8 +426,9 @@ void s3_read_rays() {
                 }
                 if (sum.a > 0.0) s3_ray_mirror = vec4(sum.rgb / sum.a, 1.0);
                 else if (mine) s3_ray_mirror = vec4(own.rgb, 1.0); // (a thing narrower than two pixels, which no quarter's ray fell on: ray_mirror.frag `lone`)
-            } else if (mine || (pane && (s3_frame.host_rays.x & 1024u) != 0u)) // (a pane's edge may have no ray of its own. Below 0: the water on it has the pixel's ray, and it shows what that does)
+            } else if ((mine && !(low && own.a < 0.0)) || (pane && (s3_frame.host_rays.x & 1024u) != 0u)) // (a pane's edge may have no ray of its own. Below 0: the water on it has the pixel's ray, and it shows what that does)
                 s3_ray_mirror = s3_ray_block(px, 1, own.a < 0.0 ? -here : here, 2.0 * slack);
+            if (s3_ray_mirror.a == 0.0 && (s3_frame.host_rays.x & (pane ? 32768u : 49152u)) != 0u) s3_ray_mirror = s3_mirror_half(px, here, 2.0 * slack + 2.0 * steep, pane);
         }
     }
 #endif
@@ -427,21 +454,30 @@ void s3_ray_bounce_round(float near) {
     const float reach = 0.09 * float(size.y) / max(here, 0.3);
     const bool halves = textureSize(sampler2D(host_ray_bounce, samplers[0]), 0).x != size.x; // (s3_read_ray_light)
     vec4 sum = vec4(0.0);
-    for (int k = 0; k < 13; ++k) {
+    for (int k = 0; k < 21; ++k) {
+        if (k > 12 && sum.a > 0.0) break;
         const float r = reach * sqrt(float(k) / 12.0) * 1.6, a = float(k) * 2.3999632;
-        const ivec2 at = clamp(ivec2(gl_FragCoord.xy + r * vec2(cos(a), sin(a))), ivec2(0), size - 1);
+        const vec2 off = k < 13 ? r * vec2(cos(a), sin(a)) : vec2(0.0, 3.0 * reach * float(k - 12)); // (nothing near behind a tall thing: down to the ground it stands on)
+        const ivec2 at = clamp(ivec2(gl_FragCoord.xy + off), ivec2(0), size - 1);
         if (!halves && abs(texelFetch(sampler2D(host_ray_light, samplers[0]), at, 0).w - here) > near) continue;
-        const vec4 t = texelFetch(sampler2D(host_ray_bounce, samplers[0]), halves ? at / 2 : at, 0);
+        const vec4 t = texelFetch(sampler2D(host_ray_bounce, samplers[0]), halves ? at / int(s3_frame.host_rays.y) : at, 0);
         sum += vec4(t.rgb, 1.0) * (!halves ? t.a : abs(t.a - here) <= near ? 1.0 : 0.0);
     }
     s3_ray_bounce = sum.a > 0.0 ? vec4(sum.rgb / sum.a, 1.0) : vec4(0.0);
 }
 // How much of the open sky's light comes to a thing that is not the world's (the skater, props), 0.18..1: only a closed place darkens it (its own
-// program has the sun and its shadows).
-float s3_ray_share(float sky_light) {
+// program has the sun and its shadows). tint: the colour of the light there (brightness 1), and in a how much of the sky's light takes it: as far as the
+// light found cannot be the sky's (its least channel against the sky's own colour), however bright it is. A white shirt stood grey-blue in a tunnel of red lamps.
+float s3_ray_share(vec3 sky, out vec4 tint) {
+    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+    const float sky_light = max(dot(sky, luma), 1e-4), found = dot(s3_ray_bounce.rgb, luma);
+    tint = vec4(0.0);
     if (!s3_rays || s3_ray_bounce.a <= 0.0) return 1.0;
-    return clamp(2.4 * dot(s3_ray_bounce.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(sky_light, 1e-4), 0.18, 1.0);
+    const vec3 colour = s3_ray_bounce.rgb / max(found, 1e-7), of_sky = colour * sky_light / max(sky, vec3(1e-6));
+    tint = vec4(colour, 0.9 * (1.0 - smoothstep(0.2, 0.7, min(of_sky.r, min(of_sky.g, of_sky.b)))) * smoothstep(0.0, 0.03 * sky_light, found));
+    return clamp(2.4 * found / sky_light, 0.18, 1.0);
 }
+vec3 s3_ray_tinted(vec3 energy, vec4 tint) { return mix(energy, tint.rgb * dot(energy, vec3(0.2126, 0.7152, 0.0722)), tint.a); }
 const uint VIEW_LIT = 0u, VIEW_ALBEDO = 1u, VIEW_LIGHTMAP = 2u, VIEW_MATERIAL = 3u, VIEW_DECAL = 4u,
            VIEW_DISTANCE = 5u, // ==== baked reflections ==== the bake's own view (render/reflection_probes.hpp)
            VIEW_BLACK = 6u, VIEW_WHITE = 7u; // ==== render layers ==== one flat colour, the surface's own cut-out and alpha
@@ -3624,6 +3660,7 @@ void main() {
     }
     bool host_lamp_done = false; // the Street Lamps' light went in with the sky tint
     float ray_share = 1.0; // ==== ray tracing ==== (in host_dynamic_light's units: its sky light on level ground)
+    vec4 ray_tint = vec4(0.0);
     if (s3_rays && !world_receiver && !host_emissive_material && s3_lit_view) {
 #ifdef SKATE3_NATIVE_CHARACTER
         if (!(s3_on(OFF_WEATHER) && s3_on(OFF_WEATHER_SNOW))) s3_ray_bounce_round(0.5); // (nobody is in the pre-pass while snow lies)
@@ -3633,7 +3670,7 @@ void main() {
         vec3 open = vec3(0.16), none = vec3(0.0);
         if (s3_frame.host_sky.x != 0.0 && s3_frame.host_sky.w > 0.0) open = host_sky_irradiance(vec3(0.0, 1.0, 0.0)) / s3_frame.host_sky_sh[0].w * s3_frame.host_sky_sun.w * (0.16 / (3.14159265 * 0.35));
         host_weather_overcast(none, open);
-        ray_share = s3_ray_share(dot(open, vec3(0.2126, 0.7152, 0.0722)));
+        ray_share = s3_ray_share(open, ray_tint);
     }
     if (s3_on(OFF_SKY) && s3_frame.host_sky.x != 0.0 && s3_lit_view) { // HOST mod: the custom HDRI sky (render/host_sky.hpp)
         if (sky_pixel) {
@@ -3664,16 +3701,16 @@ void main() {
                 const float neutral = dot(sky_energy, vec3(0.2126, 0.7152, 0.0722));
                 // the deck takes the lamps' warm light like the rest of the skater (it was left out, so under a warm lamp the
                 // board kept only the night sky's blue)
-                colour = tone_out(host_tone_in(colour) * (mix(sky_energy, vec3(neutral), matte_grip) * ray_share + host_lamp_share));
+                colour = tone_out(host_tone_in(colour) * (s3_ray_tinted(mix(sky_energy, vec3(neutral), matte_grip), ray_tint) * ray_share + host_lamp_share));
             }
-            else colour = tone_out(host_tone_in(colour) * (t * t * (mix(1.0, 2.5, host_night()) * ray_share) + host_lamp_share));
+            else colour = tone_out(host_tone_in(colour) * (s3_ray_tinted(t * t, ray_tint) * (mix(1.0, 2.5, host_night()) * ray_share) + host_lamp_share));
             host_lamp_done = true;
         }
     }
     // Street Lamps where the sky tint above did not run (no custom sky, or Sky Lighting off), outside Dynamic Lighting
-    if ((host_lamps_lit > 0.0 || host_neon_on || host_glow_on || ray_share < 1.0) && !host_lamp_done) {
+    if ((host_lamps_lit > 0.0 || host_neon_on || host_glow_on || ray_share < 1.0 || ray_tint.a > 0.0) && !host_lamp_done) {
         if (world_receiver) colour *= sqrt(1.0 + host_lamp_share);
-        else colour = tone_out(host_tone_in(colour) * (ray_share + host_lamp_share));
+        else colour = tone_out(host_tone_in(colour) * (s3_ray_tinted(vec3(1.0), ray_tint) * ray_share + host_lamp_share));
     }
     // PROVISIONAL CE: lift the printed wood with a uniform diffuse gain.
     // Per-channel boosts through the tone curve push saturated ink towards white.
@@ -3909,8 +3946,7 @@ void main() {
                         float found = 0.0;
                         vec3 seen = vec3(0.0);
                         // ==== ray tracing ==== what the rays found there, the sky too: off the bumps, the rings and the waves (ray_mirror.frag), softer on damp ground than in a puddle. No march
-                        // through the screen with them: the last picture is one sharp mirror, and a lamp post stood in the puddle twice, blocky (issue 37). (4096: they show the last frame's
-                        // picture where it has what they found, ray_mirror.frag seen_before)
+                        // through the screen with them: the last picture is one sharp mirror, and a lamp post stood in the puddle twice, blocky (issue 37)
                         const float here = 1.0 / gl_FragCoord.w;
                         const vec4 mirror = rays ? s3_ray_block(ivec2(gl_FragCoord.xy), puddle > 0.5 ? 1 : 3, -here, 0.15 * here + 0.3) : vec4(0.0);
                         // (==== reflection source ==== Game Cube Maps, host_weather_parts 65536: no screen trace, the sky alone)

@@ -149,6 +149,9 @@ std::string marquee_item_name(std::string_view model_name);
 // (Skate 3's deck part) takes the atlas at the same spot of the marquee deck (`board`'s points on SKATEBOARD_ROOT): the same face (grip,
 // graphic or edge, by the face's normal), the same place along and across the deck. `size`: the map's side.
 SkateTexture marquee_deck_texture(const SkateTexture& atlas, const CasPartGeometry& board, const CasPartGeometry& deck, std::uint32_t size = 512);
+// A Skate 1 deck's map (Create-A-Skater's, any of its channels) for Skate 3's deck, or back: the two decks' maps are laid out alike but for the
+// graphic, which Skate 1's deck has half a turn round on the map (user 2027-01-01: "the skate 1 boards are upside down"). `normal`: a bump map.
+void turn_skate1_deck(SkateTexture& map, bool normal = false);
 
 // ==== thumbnails ==== An item's picture in the Edit Skater grid. The key is the part's thumbnail as the movie names it after
 // "fe\cas\": "<skate2|skate1>/<material id, 16 hex>/<gender>/<slot>/<model>_<variant>" lower case ('/' for '\\'). Skate 2's is its own
@@ -202,6 +205,13 @@ GarmentFit fit_garment_collar(CasPartGeometry& top, std::span<const CasPartGeome
 // marquee tops, one looked through between the neck and the collar, and a triangle with a corner in the opening stayed as a sliver of
 // skin beside it.) Returns the points moved.
 std::size_t tuck_neck_flap(CasPartGeometry& head, const CasPartGeometry& top);
+// ==== undershirts ==== (user 2026-12-29, the Eric Shirt: "fix this") Skate 3's undershirt worn under a Skate 2 / Skate 1 top: the top's fit moves its layers
+// together (above) and leaves it a little out through the cloth beside a collar. What is out through the top, or closer behind it than `room`, goes
+// behind it (12 mm at most), at the base shape and at both ends of Body Shape ("fat_press", "thin_press"); what shows in the top's opening stays. Returns the points moved.
+std::size_t tuck_undershirt(CasPartGeometry& tee, const CasPartGeometry& top, float room = 0.006f);
+// Under a top closed all round it shows at the neck only: that and 5 cm round it is kept, the rest (its loose hem hung out below the shirt) is
+// left out. An open top's stays whole. Returns the faces left out.
+std::size_t trim_undershirt(CasPartGeometry& tee, const CasPartGeometry& top);
 // ==== marquee items ==== the same for a top of several layers in one mesh (a marquee jacket or flannel with the character's own tee
 // inside it, a hoodie over a tee): fit_garment pushed each point out to the same 3 mm shell, the tee and the lining over it came to lie
 // on one another and showed through each other (user 2026-12-02: Navarette's jacket lining through his tee as a grey print, "clipping
@@ -324,6 +334,9 @@ std::size_t transfer_skin_weights(CasPartGeometry& top, std::span<const CasPartG
 // (barycentric), as "fat_from_<reference>" / "thin_from_<reference>". A top takes Skate 3's undershirt's, pants and belts a pair of
 // Skate 3 pants'. Returns how many targets were made.
 std::size_t transfer_morphs(CasPartGeometry& part, const CasPartGeometry& reference, std::string_view reference_name);
+// The collar of a top whose body-shape targets are another garment's (transfer_morphs) takes `body`'s instead (the undershirt's, at the neck): in full from 1.46 m
+// up, none below 1.40, nor past 16 cm from the middle. Returns the points changed.
+std::size_t collar_as(CasPartGeometry& top, const CasPartGeometry& body);
 // ==== sleeves ==== The sleeves of a fitted `top` swell with Body Shape and bend as `tee`'s do (Skate 3's long-sleeve one: one smooth cloth), each point
 // as much as `on_arm` of it hangs on the arms (weight_on_arms, before its weights were changed); its body stays as it is, and the cuff keeps the
 // shape the hand under it gave it. Returns the points whose weights changed.

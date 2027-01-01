@@ -212,8 +212,10 @@ void run_jobs(std::vector<Job>& jobs, const std::function<std::optional<std::vec
                 }
                 if (found) break;
             }
-            if (!found) // ==== HD textures ==== (Skate 2's / Skate 1's clothes: a picture the pack has a larger copy of)
-                if (auto larger = hd::best_picture(t.width, t.height, t.rgba)) {
+            if (!found) { // ==== HD textures ==== (Skate 2's / Skate 1's clothes: a picture the pack has a larger copy of)
+                std::shared_ptr<const GpuTexture> larger = hd::best_picture(t.width, t.height, t.rgba);
+                if (!larger && slot_of(job.material) == "skateboard") larger = hd_skate1_deck(t);
+                if (larger) {
                     std::lock_guard lock(mutex);
                     ++st.matched;
                     st.rgba_bytes += t.rgba.size();
@@ -223,6 +225,7 @@ void run_jobs(std::vector<Job>& jobs, const std::function<std::optional<std::vec
                     t.rgba.shrink_to_fit();
                     found = true;
                 }
+            }
             if (!found) {
                 std::lock_guard lock(mutex);
                 st.unmatched.push_back(job.material + " " + job.channel + " " + std::to_string(want[0]) + "x" + std::to_string(want[1]));
@@ -260,6 +263,17 @@ std::uint64_t id_in_name(std::string_view name) {
 }
 
 } // namespace
+
+std::shared_ptr<const GpuTexture> hd_skate1_deck(const SkateTexture& map) {
+    auto turned = map;
+    turn_skate1_deck(turned);
+    const auto larger = hd::best_picture(turned.width, turned.height, turned.rgba);
+    if (!larger) return nullptr;
+    turned.width = larger->width, turned.height = larger->height;
+    turned.rgba = decode_texture_level(*larger, 0);
+    turn_skate1_deck(turned);
+    return std::make_shared<const GpuTexture>(hd::encode_picture(std::move(turned.rgba), turned.width, turned.height));
+}
 
 CasOriginalStats attach_cas_originals(const CasSources& src, SkaterModel* model, std::vector<MaterialMap>* maps) {
     const auto began = std::chrono::steady_clock::now();

@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace skate3::replay::demo {
 
@@ -15,8 +16,9 @@ inline constexpr unsigned out_of_bounds = 1, no_walls = 2, no_magnetism = 4;
 struct Entry {
     unsigned bit;
     std::string_view key, name; // config.ini's key, the menu row's name
+    bool tag = false;           // ==== skater tags ==== its name stands over the skater while it is on
 };
-inline constexpr Entry list[]{{out_of_bounds, "skate_out_of_bounds", "Skate Out of Bounds"},
+inline std::vector<Entry> list{{out_of_bounds, "skate_out_of_bounds", "Skate Out of Bounds"},
                               {no_walls, "no_invisible_walls", "No Invisible Walls"},
                               {no_magnetism, "no_board_magnetism", "No Board Magnetism"}};
 // The file's text ("-": none), and back (a key this build does not know is left out).
@@ -33,6 +35,20 @@ inline unsigned from_text(std::string_view text) {
         text = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
     }
     return options;
+}
+// ==== skater tags ==== the options of these that have a tag, and the tag's words: "NAME + NAME".
+inline unsigned tagged(unsigned options) {
+    unsigned out = 0;
+    for (const auto& o : list) if (o.tag) out |= options & o.bit;
+    return out;
+}
+inline std::string tag_text(unsigned options) {
+    std::string out;
+    for (const auto& o : list) if (o.tag && (options & o.bit)) {
+        out.append(out.empty() ? "" : " + ");
+        for (const char c : o.name) out += c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+    }
+    return out;
 }
 // For the player: ", with Skate Out of Bounds, No Invisible Walls on" (none: nothing).
 inline std::string with_text(unsigned options) {
