@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE GAME'S OWN SEA ON CUSTOM MAPS (2027-01-01, branch `custom-map-sea` on `foot-probe-custom-maps`, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`,
+  custom map session; user: "please do a better water shader"; not merged, not pushed)
+- A custom map's water was drawn as any plain colour: one flat sheet. Its open water (surface `water`, a plain colour, opaque, flat) now takes over
+  Industrial's `ocean.default` material with its textures and their size per metre, read from the player's game at load (`custom_map::borrow_sea`,
+  `load_world_water`). So it runs the game's own sea program, and the Graphics Overhaul's sea with Water Shader on.
+- A pool with its own picture, a waterfall and see-through water stay as they were made.
+- Checked: `custom_map_material_tests` (seven new checks), and the real harbour's material read from the game's files.
+
 WALKING DROPPED THE FRAME RATE ON BIG CUSTOM MAPS (2027-01-01, branch `foot-probe-custom-maps` on CE main 172c8a7c, worktree
   `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "walking on certain spots just hard drops you fps"; not merged, not pushed)
 - A custom map's collision is one query mesh (`bake_world_collision` sets mesh 0), retail's are clusters of at most a few hundred triangles. The thick

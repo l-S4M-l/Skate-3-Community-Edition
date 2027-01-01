@@ -190,6 +190,13 @@ const Surface& surface(std::string_view name); // unknown names are concrete
 // textures, 56-byte vertices. `name` becomes SkateMap::name. Collision, rails and the spawn are not in it (the viewer builds
 // those from the File).
 SkateMap visual_map(const File&, std::string name);
+// The map's open water: the materials of the surface "water" with a plain colour (no image, no glow, not see-through) whose faces all
+// lie flat. A pool with its own picture and a waterfall stay as they were made. One flag per material of the file.
+std::vector<bool> sea_materials(const File&);
+// Draws that water with the game's own sea: `sea` is a retail world's water model (load_world_water, Industrial's harbour), whose
+// ocean.default material, textures and picture size per metre it takes over. The renderer then shades it like the harbour: the game's
+// program, or the Graphics Overhaul's sea with its Water Shader on. Returns how many materials it changed (0: none wanted it, or `sea` has no sea).
+std::size_t borrow_sea(SkateMap&, const File&, const SkateMap& sea);
 // The far level of a big map: far off, every cell still cost the processor one draw per material. The cells are gathered in blocks (cubes of
 // `size` metres) and the last level of all their opaque runs is added once more as one run per block and kind of material, drawn in the
 // cells' place while the eye is `from` metres or more from the block's box (render::LodBlock). The same triangles, so the same picture.

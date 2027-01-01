@@ -257,7 +257,7 @@ edge finer than the edge angle has no single sharp edge to find (lower the angle
 
 | Property | Meaning | Default |
 | --- | --- | --- |
-| `s3_surface` | what the ground is: `concrete`, `concrete_rough`, `asphalt`, `asphalt_rough`, `brick`, `tile`, `wood`, `wood_ramp`, `metal`, `metal_grate`, `glass`, `plastic`, `grass`, `dirt`, `sand`, `gravel`, `water`, `stairs`, `slippery` | `concrete` |
+| `s3_surface` | what the ground is: `concrete`, `concrete_rough`, `asphalt`, `asphalt_rough`, `brick`, `tile`, `wood`, `wood_ramp`, `metal`, `metal_grate`, `glass`, `plastic`, `grass`, `dirt`, `sand`, `gravel`, `water`, `stairs`, `slippery`. Flat, opaque `water` with a plain colour (no image) is drawn as the game's own sea | `concrete` |
 | `s3_alpha` | `opaque`, `clip` (cut-out) or `blend` | from the material's alpha |
 
 The base colour comes from the Principled BSDF: its Base Color image, or its plain colour. An Image Texture node
