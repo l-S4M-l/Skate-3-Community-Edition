@@ -47,6 +47,8 @@ int main(int argc, char** argv) {
     expect(!old.core && !old.rendering && old.sync && old.dynamic_state && old.demote && old.cache_control, "each part from its own extension");
     const VulkanParts bare = pick_vulkan_parts(VulkanMode::v1_2, v14, {});
     expect(!bare.core && !bare.rendering && !bare.sync && !bare.dynamic_state && !bare.demote && !bare.cache_control, "1.2 asked for on a new card, no extension");
+    expect(dynamic_rendering_crashes(true, 1656899) && dynamic_rendering_crashes(true, (100u << 14) | 9316) && !dynamic_rendering_crashes(true, (101u << 14) | 6129) && !dynamic_rendering_crashes(false, 1656899),
+           "issue 41's Intel driver (101.2115) and older ones: no dynamic rendering; newer ones and other makers' as before");
     expect(vulkan_card_score(VulkanMode::v1_2, vulkan_api_1_2, 3) > vulkan_card_score(VulkanMode::v1_2, v14, 2), "1.2 asked for: the graphics card before the processor's chip");
 
     expect(stages_1_0(VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT) == (VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT) && stages_1_0(VK_PIPELINE_STAGE_2_NONE) == 0 &&

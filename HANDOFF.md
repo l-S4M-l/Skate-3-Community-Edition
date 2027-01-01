@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+OLDER INTEL CHIPS CRASHED AT EVERY START (2026-12-31, branch `intel-old-driver` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
+  session bug shi; user sent GitHub issue 41; same crash as issue 30; merged into CE main 2027-01-01; not pushed)
+- HD 530, Intel driver 101.2115 (the last one for 6th to 10th generation chips): the driver reads a null pointer in vkCmdBeginRendering, in the first
+  shadow pass (`record_shadow_atlas`). Our call is valid; newer Intel drivers take it.
+- Intel Windows drivers before 101.3000 are now drawn as a Vulkan 1.2 card without dynamic rendering: render passes, which the 1.2 mode had already
+  (`dynamic_rendering_crashes`, render/vulkan_mode.hpp). Whatever the `vulkan` setting says: Vulkan 1.2 chosen by hand crashed as well, by the extension.
+- Checked: full build, 298 tests pass (3 skipped: discs). This PC's UHD 770 (101.6129), hidden, with render passes: University still byte for byte the
+  same as with 1.3, storm and San Vanelona drawn, validation layer silent. The driver check itself on an exe whose limit was patched to 101.9000: taken
+  with `vulkan` auto and 1.3, same still.
+- NOT checked: the old driver itself (an owner has to confirm), its speed. skate 3 cpp has no Vulkan 1.2 path, so it still crashes there.
+
 SHADERS READ ONCE MORE, TWO COPIES GONE (2026-12-31, branch `shader-squeeze` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
   user: "just start auditing shader code and try and optimize more shi, that includes like graphics overhaul too"; merged into CE main 2027-01-01; not pushed)
 - About 9 % less card time in the rain without anti-aliasing (1.58 to 1.44 ms, University, the user's own look), 0.02 ms elsewhere. No more fps on the user's PC: the processor is the limit there.
