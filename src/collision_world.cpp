@@ -67,6 +67,7 @@ std::vector<std::uint32_t> CollisionWorld::query_bounds(Vec3 low, Vec3 high) con
         throw std::invalid_argument("Invalid broadphase bounds");
     std::vector<std::uint32_t> result;
     query(static_tree_,low,high,result);
+    if(!trunks_off.load(std::memory_order_relaxed))query(trunk_tree_,low,high,result); // ==== grown plants ====
     query(dynamic_tree_,low,high,result); // dynamic (object dropper / skate.Park) triangles: their own tree
     for(const auto& b:bodies_){ // the dynamic bodies (DMO props) where they are now: the body's box, then each triangle's
         if(b.bounds.minimum.x>high.x||b.bounds.minimum.y>high.y||b.bounds.minimum.z>high.z||
@@ -112,12 +113,23 @@ std::vector<std::uint32_t> invisible_wall_triangles(std::span<const Triangle> tr
     for (std::uint32_t k = 0; k < found.size(); ++k) if (upright[root(k)] > flat[root(k)]) walls.push_back(found[k]);
     return walls;
 }
+std::pair<std::uint32_t, std::uint32_t> trunk_triangles(const CollisionAsset& asset) {
+    const auto name = std::find(asset.mesh_names.begin(), asset.mesh_names.end(), "TRUNKS");
+    if (name == asset.mesh_names.end()) return {};
+    const auto trunk = [mesh = static_cast<std::size_t>(name - asset.mesh_names.begin())](const Triangle& t) { return t.mesh == mesh; };
+    const auto first = std::find_if(asset.triangles.begin(), asset.triangles.end(), trunk), end = std::find_if_not(first, asset.triangles.end(), trunk);
+    if (first == end) return {};
+    return {static_cast<std::uint32_t>(first - asset.triangles.begin()), static_cast<std::uint32_t>(end - asset.triangles.begin())};
+}
 CollisionWorld::CollisionWorld(CollisionAsset asset) : asset_(std::move(asset)) {
     if (asset_.triangles.size() > std::numeric_limits<std::uint32_t>::max()/2) throw std::runtime_error("Too many collision triangles");
     for (const auto& triangle : asset_.triangles) for (const auto point : triangle.points)
         if (!finite(point)) throw std::runtime_error("Nonfinite collision world");
-    static_tree_.order.resize(asset_.triangles.size()); std::iota(static_tree_.order.begin(),static_tree_.order.end(),0u);
+    trunks_ = trunk_triangles(asset_);
+    static_tree_.order.resize(asset_.triangles.size() - (trunks_.second - trunks_.first)); std::iota(static_tree_.order.begin(),static_tree_.order.end(),0u);
     if (!static_tree_.order.empty()) build_tree(static_tree_);
+    trunk_tree_.order.resize(trunks_.second - trunks_.first); std::iota(trunk_tree_.order.begin(),trunk_tree_.order.end(),trunks_.first); // ==== grown plants ====
+    if (!trunk_tree_.order.empty()) build_tree(trunk_tree_);
     static_count_ = asset_.triangles.size();
     invisible_walls_ = invisible_wall_triangles(asset_.triangles);
     static const bool verify = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_VERIFY_COLLISION_TREE") == 0 && v && *v == '1'; std::free(v); return on; }();
@@ -186,7 +198,7 @@ void CollisionWorld::build_into(Tree& tree, std::uint32_t begin, std::uint32_t e
 }
 bool CollisionWorld::static_tree_matches_serial_build() const {
     Tree serial;
-    serial.order.resize(static_count_); std::iota(serial.order.begin(), serial.order.end(), 0u);
+    serial.order.resize(static_tree_.order.size()); std::iota(serial.order.begin(), serial.order.end(), 0u);
     if (!serial.order.empty()) const_cast<CollisionWorld*>(this)->build(serial, 0, static_cast<std::uint32_t>(serial.order.size()));
     if (serial.order != static_tree_.order || serial.nodes.size() != static_tree_.nodes.size()) return false;
     for (std::size_t i = 0; i < serial.nodes.size(); ++i) {
@@ -397,7 +409,8 @@ std::optional<RayHit> CollisionWorld::debug_raycast(Vec3 origin, Vec3 direction,
     std::optional<RayHit> best;
     float limit = max_distance;
     const bool skip_walls = !invisible_walls_.empty() && invisible_walls_off.load(std::memory_order_relaxed); // ==== no invisible walls ====
-    for (const Tree* tree : {&static_tree_, &dynamic_tree_}) { // dynamic (object dropper / skate.Park) triangles after the static ones
+    static const Tree none;
+    for (const Tree* tree : {&static_tree_, trunks_off.load(std::memory_order_relaxed) ? &none : &trunk_tree_, &dynamic_tree_}) { // dynamic (object dropper / skate.Park) triangles after the static ones
         std::vector<std::uint32_t> stack;
         if (!tree->nodes.empty()) stack.push_back(0);
         while (!stack.empty()) {

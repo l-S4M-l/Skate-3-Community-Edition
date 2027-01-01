@@ -1,0 +1,37 @@
+# Where the Plants pack comes from
+
+Nothing in this pack is a picture, a model, a sound or a text of Skate, Skate 2 or Skate 3. The game reads the ground, its colours and its light from
+the player's own game files while it runs.
+
+## Pictures and scans by others (all CC0 1.0, free for any use; no credit is asked for, and here it is)
+
+| In the pack | From | Page |
+| --- | --- | --- |
+| oak leaves | ambientCG, LeafSet016 | https://ambientcg.com/a/LeafSet016 |
+| maple, ivy, bramble and creeper leaves | ambientCG, LeafSet010 | https://ambientcg.com/a/LeafSet010 |
+| birch and hazel leaves | ambientCG, LeafSet009 | https://ambientcg.com/a/LeafSet009 |
+| elm, bush and shrub leaves | ambientCG, LeafSet005 | https://ambientcg.com/a/LeafSet005 |
+| fir bark | ambientCG, Bark014 | https://ambientcg.com/a/Bark014 |
+| the grain in the birch bark | ambientCG, Bark012 | https://ambientcg.com/a/Bark012 |
+| oak bark | Poly Haven, jolcham_oak_bark_01 | https://polyhaven.com/a/jolcham_oak_bark_01 |
+| palm bark (one half) | Poly Haven, palm_tree_bark | https://polyhaven.com/a/palm_tree_bark |
+| dandelions (scan and picture) | Poly Haven, dandelion_01 | https://polyhaven.com/a/dandelion_01 |
+| periwinkles (scan and picture) | Poly Haven, periwinkle_plant | https://polyhaven.com/a/periwinkle_plant |
+| shrub leaves | Poly Haven, shrub_02 | https://polyhaven.com/a/shrub_02 |
+| shrub, hedge and undergrowth leaves | Poly Haven, shrub_04 | https://polyhaven.com/a/shrub_04 |
+
+Licences: https://docs.ambientcg.com/license/ and https://polyhaven.com/license . The pictures were recoloured, cut out and laid out anew.
+
+## Made for this pack
+
+- Every tree, bush, hedge, palm, cactus, vine, flower (but the two scans above) and blade of grass: grown or modelled by scripts.
+- Painted by scripts: fir and pine boughs, ferns, palms, cacti, desert plants, sword leaves, bananas, cypresses, flax, reeds, long grass, moss, all other flowers,
+  the birch bark's pattern, half of the palm bark, the cactus skin.
+- The outlines of the ivy pictures (random numbers), and the far trees' pictures (drawn from the pack's own trees).
+
+## Numbers that come from the games
+
+- The lists (`<map>.txt`, `trunks-<map>.txt`) hold positions, turns and sizes. Many plants stand where one of the game's own plants stood, the leaves on
+  hedges and walls lie on the faces the game has there, and the ground heights are the maps'.
+- `rules.txt` and the lists name some of the games' pictures and one object by their id numbers, so that the game knows what to leave out or grow on.
+- Some average colours, trunk widths and plant sizes were measured in the games, so that the new plants fit in.

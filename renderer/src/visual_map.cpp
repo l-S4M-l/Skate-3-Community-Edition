@@ -284,6 +284,10 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (m.host_dynamic_lit) v.flags |= visual_material_flags::dynamic_lit;
         if (m.host_sun_lit) v.flags |= visual_material_flags::host_sun_lit;
         if (m.host_emissive) v.flags |= visual_material_flags::host_emissive;
+        if (m.host_plant && !m.host_dynamic_lit) { // ==== grown plants ====
+            v.flags |= (m.host_plant << visual_material_flags::host_plant_shift & visual_material_flags::host_plant_mask) | (m.host_plant_season & 3u) << visual_material_flags::plant_shift;
+            if (m.host_plant_normal) v.normal = m.host_plant_normal;
+        }
         // ==== skate it world ==== a Skate It material (no retail block) carries its class's GX cull mode here (assets/world_district.cpp)
         // and, lightmapped, the level's lightmap colour table (map7): map.frag's foreign-lightmap path with the ramp bit (bit 29) lights
         // it as its TEV does, from the lightmap's blue channel (channel 2; research/SKATE_IT_WORLD.md 5)
@@ -328,13 +332,13 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.flags |= visual_material_flags::decal_clamp;
         if (m.retail->shader.starts_with("environment.decal")) v.flags |= visual_material_flags::decal_shader;
         if (m.retail->render_flags & 4u) v.flags |= visual_material_flags::two_sided;
-        if (retail_material_culls_back(m.retail->shader)) v.flags |= visual_material_flags::culls_back;
+        if (retail_material_culls_back(m.retail->shader) && (!m.host_plant || m.host_plant == 4u || m.host_plant == 6u)) v.flags |= visual_material_flags::culls_back;
         // ==== skate 1 cull ==== Skate 1's world materials (model_<collection>) carry their effect's rasterizer state from the disc
         // (assets/world_district.cpp load_skate1_district, skate1_world.hpp Skate1MaterialRule::cull): "cw" = RasterizerState_CullMode_Front,
         // GPUCULL_BACK_FRONTFACE_CCW, the window-space clockwise triangles removed, as TU3's cullmode 5 (research/SKATE1_WORLD.md
         // "Back-face culling"). Every other value stays two-sided.
         for (const auto& p : m.retail->parameters)
-            if (p.name == "__skate1_cull" && !p.values.empty() && p.values[0] == "cw") v.flags |= visual_material_flags::culls_back;
+            if (p.name == "__skate1_cull" && !p.values.empty() && p.values[0] == "cw" && (!m.host_plant || m.host_plant == 4u || m.host_plant >= 6u)) v.flags |= visual_material_flags::culls_back;
         // ==== neon at night ==== the retail lit signs (neon, backlit signs, the stadium ticker, video screens): every
         // material_incandescent collection (incandescent.default / backlit / backlituvscroll / videoscreen / transparent; effects
         // baseincandescent / scrollincandescent / videoscreen / transparentincandescent, docs/rendering/ATTRIBULATOR_MATERIALS.md).
@@ -985,7 +989,8 @@ bool plain_world_material(const VisualMaterial& v, std::span<const std::uint32_t
     namespace f = visual_material_flags;
     constexpr std::uint32_t allowed = f::decal_clamp | f::decal_shader | f::two_sided | f::native_frame | f::native_world | f::culls_back | f::skate2_lightmap |
                                       f::decal2_uv | f::tree_animate | f::plant_mask | f::soft_ground | 256u; // (256: a tree's inputs, build_visual_map)
-    if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (v.flags & ~allowed) || !v.reserved[1]) return false;
+    const std::uint32_t grown = (v.flags & f::host_plant_mask) >> f::host_plant_shift, flags = grown == 4u || grown == 7u ? v.flags & ~f::host_plant_mask : v.flags; // (==== grown plants ==== ground under plants; the game's own hedges)
+    if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (flags & ~allowed) || !v.reserved[1]) return false;
     // the families map.frag treats on their own: glass, water, the sea's fake reflections, the sky and its cards, the HOST ones
     if (v.family == 13u || v.family == 16u || v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 46u)) return false;
     // bank words: 24 the program, 25 the vertex layout (2 .. 4 skate.Park pieces, 6 .. 8, 16 and 17 water, signs, see-through), 26 = 1 a

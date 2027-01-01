@@ -9,6 +9,7 @@ from .tas import TAS_TYPE, sync_tas
 from .weather import WEATHER_TYPE, sync_weather
 from .christmas import CHRISTMAS_TYPE, sync_christmas
 from .clouds import CLOUDS_TYPE, sync_clouds
+from .plants import PLANTS_TYPE, sync_plants
 from .challenges import CHALLENGES_TYPE, sync_challenges
 from .tricks import TRICKS_TYPE, sync_tricks
 from .plugins import PLUGIN_TYPE, sync_plugins
@@ -48,11 +49,14 @@ class RuntimePreparation:
     christmas_mods: tuple[str, ...] = ()
     christmas_copied: tuple[str, ...] = ()
     christmas_blocked: tuple[str, ...] = ()
-    # ==== clouds ==== (backend/clouds.py) the enabled Clouds packs now in the game's clouds folder, those copied this launch, and enabled
-    # ones whose folder there is the player's own.
+    # ==== clouds ==== ==== plants ==== (backend/clouds.py, backend/plants.py) the enabled Clouds and Plants packs now in the game's clouds and
+    # plants folders, those copied this launch, and enabled ones whose folder there is the player's own.
     clouds_mods: tuple[str, ...] = ()
     clouds_copied: tuple[str, ...] = ()
     clouds_blocked: tuple[str, ...] = ()
+    plants_mods: tuple[str, ...] = ()
+    plants_copied: tuple[str, ...] = ()
+    plants_blocked: tuple[str, ...] = ()
     # ==== custom challenges ==== (backend/challenges.py) the enabled challenge packs now in the game's challenges folder, those copied
     # this launch, and enabled ones whose folder there is the player's own.
     challenges_mods: tuple[str, ...] = ()
@@ -105,9 +109,11 @@ class RuntimeManager:
         # its decorations: the enabled christmas mods (the trees' and bulbs' models, where they stand) copied into the christmas folder
         christmas_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == CHRISTMAS_TYPE]
         christmas = sync_christmas(game_dir, self.paths.mods, christmas_packs)
-        # its clouds: the enabled clouds mods (their shaders and noise) copied into the clouds folder
+        # its clouds and its plants: the enabled clouds and plants mods put into the clouds and the plants folder
         cloud_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == CLOUDS_TYPE]
         clouds = sync_clouds(game_dir, self.paths.mods, cloud_packs)
+        plant_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == PLANTS_TYPE]
+        plants = sync_plants(game_dir, self.paths.mods, plant_packs)
         # its challenge packs: the enabled challenges mods (Smokey's Challenges ...) copied into the challenges folder
         challenge_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == CHALLENGES_TYPE]
         challenges = sync_challenges(game_dir, self.paths.mods, challenge_packs)
@@ -126,6 +132,7 @@ class RuntimeManager:
                                   weather_mods=weather.staged, weather_copied=weather.copied, weather_blocked=weather.blocked,
                                   christmas_mods=christmas.staged, christmas_copied=christmas.copied, christmas_blocked=christmas.blocked,
                                   clouds_mods=clouds.staged, clouds_copied=clouds.copied, clouds_blocked=clouds.blocked,
+                                  plants_mods=plants.staged, plants_copied=plants.copied, plants_blocked=plants.blocked,
                                   challenges_mods=challenges.staged, challenges_copied=challenges.copied, challenges_blocked=challenges.blocked,
                                   tricks_mods=tricks.staged, tricks_copied=tricks.copied, tricks_blocked=tricks.blocked,
                                   plugin_mods=plugins.staged, plugins_copied=plugins.copied, plugins_blocked=plugins.blocked,

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -305,8 +306,21 @@ struct HostClouds {
 inline HostClouds& host_clouds_storage() { static HostClouds c; return c; }
 inline HostClouds host_clouds() { std::scoped_lock lock(host_weather_mutex()); return host_clouds_storage(); }
 inline void set_host_clouds(HostClouds c) { std::scoped_lock lock(host_weather_mutex()); host_clouds_storage() = std::move(c); }
-// Whether the Clouds pack is there at all, its mod on or off (set before the first renderer): without it the world's shaders are compiled without the clouds' shade.
+// ==== plants ==== the Plants pack (a `plants` .sce mod: tools/deck_viewer/plant_pack.hpp): where its models and lists are, and what the
+// player picked. The folder and Greenery are read when a map loads, the rest counts at once.
+struct HostPlants {
+    std::filesystem::path folder;              // of plants.bin; empty: no pack, or its mod off: the game's own plants
+    int greenery = 3;                          // 1 low .. 4 ultra
+    float distance = 0.f, shadow_distance = 0.f; // how far they are drawn and throw shadows: x the Greenery step's own, .5 to 4; 0: auto (host_plants_reach)
+    float wind = .7f;                          // how far they sway on a clear day: 0 still, up to 2
+    bool installed = false;                    // there is a pack, its mod on or off: the shader sets get the plants' own programs
+};
+// Whether the Plants or the Clouds pack is there at all, its mod on or off (set before the first renderer): without either, the world's shaders are compiled without their shade.
 inline std::atomic<bool>& host_shade_packs() { static std::atomic<bool> there{false}; return there; }
+inline HostPlants& host_plants_storage() { static HostPlants p; return p; }
+inline HostPlants host_plants() { std::scoped_lock lock(host_weather_mutex()); return host_plants_storage(); }
+inline void set_host_plants(HostPlants p) { std::scoped_lock lock(host_weather_mutex()); host_plants_storage() = std::move(p); }
+inline float host_plants_reach(float picked, int greenery) { return picked > 0.f ? picked : greenery >= 3 ? 4.f : 1.f; }
 inline std::mutex& host_sky_mutex() { static std::mutex m; return m; }
 inline HostLighting& host_lighting_storage() { static HostLighting l; return l; }
 inline std::shared_ptr<const HostSkyImage>& host_sky_image_storage() { static std::shared_ptr<const HostSkyImage> i; return i; }

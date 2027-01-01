@@ -186,6 +186,22 @@ void select_anti_frustums(std::span<const CurtainQuad>, const ViewFrustum&, floa
                           std::span<const std::uint8_t> drawn = {});
 bool box_behind_anti_frustum(const AntiFrustum&, Vec3 minimum, Vec3 maximum);
 
+// ==== grown plants ==== HOST: what lies behind everything the last finished picture showed (walls, hills, other plants), from that picture's
+// own depth at 240 x 135, the farthest of each block (plant_hidden.frag). Only for the new plants. In doubt a box counts as seen: with its
+// back to that picture's edge, nearer than its near plane, or beside a gap that the camera may have opened since then.
+struct SeenDepth {
+    static constexpr int wide = 240, high = 135;
+    void take(std::span<const float> depth, const Mat4& view_projection, Vec3 from, Vec3 now); // (reverse-Z, 0: the sky; from / now: the camera then and now)
+    void none() { on = false; }
+    bool hides(Vec3 minimum, Vec3 maximum) const;
+private:
+    struct Level { int wide = 0, high = 0; std::vector<float> farthest; };
+    std::array<Level, 7> levels; // each half the size of the one before
+    Mat4 matrix{};
+    float margin = 0.f; // (texels)
+    bool on = false;
+};
+
 // A run of the uploaded index buffer: [first, first + count) index positions.
 struct IndexRun { std::uint32_t first{}, count{}; };
 // Draws [first, first + count) without the parts covered by `excluded` (sorted, non-overlapping runs): calls draw(first, count) for each

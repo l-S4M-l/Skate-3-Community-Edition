@@ -5,9 +5,10 @@
 //  - a ramp that stands on a floor without sharing its vertices gets the floor as the neighbour of its foot edge (a concave
 //    corner, matched), and floor tiles meeting in a T are flat and matched (the HOST resting-edge stage);
 //  - a box on the floor keeps its convex corners, surfaces are carried, the triangles are one-sided.
-#include "skate3/park_collision.hpp"
+#include "skate3/trunk_collision.hpp"
 #include <cmath>
 #include <cstdio>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -124,6 +125,59 @@ int main() {
             require(seam >= 0 && (seam & 0xBF) == 0x1A, "the seam across the two tops is flat and matched");
             const int corner = edge_byte(out, {0, 1, 0}, {0, 1, 1}, up);
             require(corner >= 0 && (corner & 0x80) == 0 && (corner & 0x20) != 0, "a box's top corner edge is matched and convex");
+        }
+        // ---- ==== grown plants ==== the grown trees' trunks from their lines (skate3/trunk_collision.hpp)
+        {
+            CollisionAsset map;
+            map.mesh_names = {"ground"};
+            map.triangles.resize(2);
+            std::istringstream lines("# a note\n"
+                                     "trunk 10 5 -20 .32 .3 .1 0 3\n"     // leaning: one band and a point
+                                     "trunk 10.1 5 -20 .9 .6 0 0 3 # elm\n" // a flared foot: four bands and a point, right through the first
+                                     "trunk 0 0 0 .01 .01 0 0 3\n"
+                                     "trunk 0 0 0 .3\n");
+            const auto count = add_trunks(lines, map);
+            require(count.trunks == 2 && count.refused == 2, "two trunks; the thread and the short line are refused");
+            require(map.triangles.size() == 2 + 24 + 72 && !map.triangles[1].has_surface && map.mesh_names.size() == 2, "they come after the map's own triangles, none lost to each other");
+            for (std::size_t i = 2; i < map.triangles.size(); ++i) {
+                const auto& t = map.triangles[i];
+                const bool first = i < 26;
+                require(t.mesh == 1 && t.cluster == (first ? 1u : 2u) && t.surface == 0x3AA && t.one_sided && t.has_edges && t.has_surface, "wood, one sided, each trunk its own cluster");
+                const Vec3 n = normal(t), m{(t.points[0].x + t.points[1].x + t.points[2].x) / 3.f, (t.points[0].y + t.points[1].y + t.points[2].y) / 3.f, (t.points[0].z + t.points[1].z + t.points[2].z) / 3.f};
+                require(n.x * (m.x - (first ? 10.f + .1f * (m.y - 5.f) : 10.1f)) + n.z * (m.z + 20.f) > 0.f && n.y < 0.5f, "every side faces away from the trunk's middle and none can be stood on");
+            }
+            const float x = 10.1f + .6f * 1.0539f;
+            const int side = edge_byte(map.triangles, {x, 6.5f, -20.f}, {x, 8.f, -20.f}, any);
+            require(side >= 0 && (side & 0x80) == 0 && (side & 0x20) != 0, "the corner between two sides is matched and convex");
+            drop_trunks(map);
+            require(map.triangles.size() == 2 && map.triangles[0].mesh == 0 && map.mesh_names == std::vector<std::string>{"ground"}, "refused plants take their trunks along: the map's own collision is left");
+            drop_trunks(map);
+            require(map.triangles.size() == 2 && map.mesh_names.size() == 1, "a map without trunks stays as it is");
+            // switched off they are not there at all: every query gives what it gives in the map alone (query_bounds gives whole leaves of its tree)
+            CollisionAsset field;
+            field.mesh_names = {"ground"};
+            for (int i = 0; i < 40; ++i) for (int k = 0; k < 40; ++k) {
+                const float u = static_cast<float>(i), v = static_cast<float>(k);
+                field.triangles.push_back({}); field.triangles.back().points = {{{u, 0, v}, {u, 0, v + 1}, {u + 1, 0, v}}};
+            }
+            CollisionAsset planted = field;
+            std::istringstream wood("trunk 11 0 7 .4 .3 0 0 3\ntrunk 25 0 30 .4 .3 0 0 3\n");
+            add_trunks(wood, planted);
+            const auto wooden = trunk_triangles(planted);
+            planted.mesh_names.push_back("later");
+            require(wooden.second > wooden.first && trunk_triangles(planted) == wooden, "found by their name, also with another mesh after them");
+            const CollisionWorld bare(field), grown(planted);
+            const auto near_first = [](const CollisionWorld& w) { return w.query_bounds({10, 0, 6}, {12, 1, 8}); };
+            require(grown.has_trunks() && near_first(grown).size() > near_first(bare).size() && grown.static_tree_matches_serial_build(), "the trunks are found while they are solid");
+            trunks_off = true;
+            bool same = true;
+            for (int i = 0; i < 39; ++i) for (int k = 0; k < 39; ++k) {
+                const float u = static_cast<float>(i), v = static_cast<float>(k);
+                same = same && bare.query_bounds({u, 0, v}, {u + 1, 1, v + 1}) == grown.query_bounds({u, 0, v}, {u + 1, 1, v + 1});
+            }
+            require(same && !grown.debug_raycast({9, 1, 7}, {1, 0, 0}, 4.f, false), "switched off, the map is the one without them");
+            trunks_off = false;
+            require(grown.debug_raycast({9, 1, 7}, {1, 0, 0}, 4.f, false).has_value(), "and solid again");
         }
         std::printf("world_collision_bake_tests: %d checks passed\n", checks);
         return 0;

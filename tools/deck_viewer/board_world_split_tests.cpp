@@ -3,8 +3,10 @@
 // return exactly what it returned over the merged meshes: the toolkit's line candidates and the ground geometry search's line hits
 // (SceneService::query_lines, 82C20BF0's batch). Data-free: a synthetic static grid plus copies of one box model scattered over 400 m.
 #include "offboard_contacts.hpp"
+#include "skate3/trunk_collision.hpp"
 #include <cstdio>
 #include <random>
+#include <sstream>
 #include <vector>
 
 namespace bw = skate3::viewer::reference::offboard::board_world;
@@ -96,6 +98,30 @@ int main() {
         skate3::invisible_walls_off = true;
         check(walls() == 0 && world.switched_off(ground) && !world.switched_off(0), "switch on: the slab is gone, the ground stays");
         skate3::invisible_walls_off = false;
+    }
+    { // ==== grown plants ==== the new trees' trunks, after the map's triangles: solid, and in no query while they are off
+        skate3::CollisionAsset grown = asset;
+        grown.mesh_names = {"MAP"};
+        std::istringstream lines("trunk 5 0 5 .3 .25 0 0 3\n");
+        const auto ground = grown.triangles.size();
+        check(skate3::trunk_triangles(grown).second == 0 && skate3::add_trunks(lines, grown).trunks == 1 &&
+                  skate3::trunk_triangles(grown) == std::pair(static_cast<std::uint32_t>(ground), static_cast<std::uint32_t>(grown.triangles.size())), "the trunk's triangles come last");
+        const auto end = grown.triangles.size();
+        grown.triangles.push_back(tri({40.f, 0.f, 40.f}, {40.f, 2.f, 40.f}, {42.f, 0.f, 40.f}, 0, 902, 1)); // (a placed object after them)
+        const bw::BoardWorld copy = bw::retail_collision_world(grown);
+        skate3::CollisionAsset alone = grown;
+        alone.triangles.pop_back();
+        const skate3::CollisionWorld world(std::move(alone));
+        const auto met = [&] {
+            std::size_t n = 0;
+            for (const auto i : copy.line_candidates({5.f, 1.f, 3.f}, {5.f, 1.f, 7.f}, 0.1f)) n += i >= ground;
+            for (const auto i : world.query_bounds({4.f, .5f, 4.f}, {6.f, 1.5f, 6.f})) n += i >= ground;
+            return n + (world.debug_raycast({5.f, 1.f, 3.f}, {0.f, 0.f, 1.f}, 3.f, false) ? 1u : 0u);
+        };
+        check(world.has_trunks() && met() > 2 && !copy.switched_off(ground), "a trunk is solid");
+        skate3::trunks_off = true;
+        check(met() == 0 && copy.switched_off(ground) && copy.switched_off(end - 1) && !copy.switched_off(end) && !copy.switched_off(0), "trunks off: gone, the ground and what was placed stay");
+        skate3::trunks_off = false;
     }
     { // the street objects of a world copy (user 2026-12-23, invisible but solid): one that is not spawned is in no query
         skate3::CollisionAsset street = asset;

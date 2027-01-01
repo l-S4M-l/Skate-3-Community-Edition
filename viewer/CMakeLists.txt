@@ -46,6 +46,9 @@ add_custom_command(
   VERBATIM)
 add_library(skate3_debug_viewer STATIC src/debug_viewer.cpp src/retail_shadows.cpp src/retail_world.cpp src/character_scene_lighting.cpp src/win32_window.cpp
             src/custom_map_world.cpp src/map_pack.cpp "${SKATE3_MAP_EXPORTER_SOURCE}" src/blend_export.cpp "${SKATE3_DEMO_ASSEMBLER_SOURCE}")
+if(MSVC)
+  set_source_files_properties(src/debug_viewer.cpp PROPERTIES COMPILE_OPTIONS /bigobj) # one large file: past the object format's 65,279 sections
+endif()
 # ==== map packs ==== (src/map_pack.cpp) sealed with Windows' own crypto and compressed with its own compression
 if(WIN32)
   target_link_libraries(skate3_debug_viewer PUBLIC bcrypt Cabinet)

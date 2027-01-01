@@ -12,7 +12,9 @@
 #include "skate3/render/vulkan_mode.hpp"
 #include "skate3/assets/skate1_postfx.hpp" // ==== Classic Look ====
 #include "skate3/assets/skate2_postfx.hpp"
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -67,6 +69,67 @@ struct DecorationPart {
     // the indices it casts with (a lighter copy of the part: christmas_pack.hpp Decor::tree_shadow_indices); 0 = casts with first / count
     std::uint32_t shadow_first = 0, shadow_count = 0;
     bool culls_back = false; // ==== city layer ==== its shadow pass: FRONT culled (else two-sided, alpha-tested); upload_static_pieces sets it from the material
+};
+// ==== grown plants ==== some plants of one kind that stand together (a tree: one), drawn as instances of the kind's one model: record k of
+// VisualMapData::host_plant_records says where the k-th stands (shaders/host_plant.glsl).
+struct PlantStand;
+struct PlantPart {
+    std::uint32_t first = 0;               // the model's first index
+    std::uint32_t steps = 0;               // its row of upload_plants' `steps`: how many indices are left when a share k / 64 of the model is
+    std::uint32_t first_record = 0, records = 0; // sorted so that those seen the farthest come first
+    std::array<float, 3> minimum{}, maximum{};    // of the whole plants, the wind's reach included
+    std::array<float, 3> root_minimum{}, root_maximum{};
+    float whole_to = 0.f, range = 0.f;     // m: everything is there up to whole_to (record word 6, the largest); gone at range (word 10; 0 = never)
+    bool caster = false, grass = false;    // casts into the shadow cascades; on the lawn's own material (the map's pipeline)
+    bool wide = false;                     // ==== grown plants ==== casts into the plants' wide shade map too (shrubs and ferns; a flower is too small to see out there)
+    std::uint8_t tiles = 3;                // ... into so many of them, the nearest first
+    float least = .03f;                    // the share of its cards it keeps however far it is
+    std::uint32_t far_first = 0, far_count = 0; // the model's far version (0: none), which takes over between 3 and 3.6 x a plant's whole_to
+    float whole_from = 0.f;                // the smallest whole_to of its plants
+    bool fine = false;                     // long grass: triangles of a pixel or less, not worth a depth pass of their own
+    std::uint32_t of = 0;                  // of the growing cover: so many there are of them in its cell, `records` of them (the first) worked out; 0: not of the cover
+    std::shared_ptr<const std::vector<PlantStand>> each; // its plants, in the order of their records (null: only drawn as a whole): near by they are chosen one by one, since a cell of the cover is 12 to 96 m wide
+};
+using PlantSteps = std::array<std::uint32_t, 65>;
+// The plants that stand for good are chosen one by one: each frame lists of their records are written, one a model and step, and each list is one draw.
+struct PlantModel {
+    std::uint32_t first = 0, steps = 0;         // as PlantPart's
+    std::uint32_t far_first = 0, far_count = 0; // its far stand-in's indices (0: none): it takes over between far_from and far_from + .6 x whole_to
+    float least = .03f;
+    bool caster = false;
+    float far_from = 3.f; // (a tree's: 3.5)
+};
+struct PlantStand {
+    std::array<float, 3> root{};
+    float side = 0.f, up = 0.f;            // m: how far it reaches round its root and above it, the wind included
+    float whole_to = 0.f, range = 0.f;     // record words 6 and 10
+    std::uint32_t model = 0, record = 0;   // of `models`; its place among host_plant_records
+};
+struct PlantStanding {
+    std::vector<PlantModel> models;
+    std::vector<PlantStand> plants;
+    std::uint32_t list_record = 0;               // first of the list_records free records the lists are written to
+    std::array<float, 4> tile_share{.7f, .7f, .35f, .3f}; // of whole_to in each shadow cascade (0: they cast none there), and in the wide map past them
+    std::array<float, 4> light{1.f, 1.f, 0.f, .043f};         // how strong the sun and the sky are on leaves (the older cities are drawn with other light and tone), how much greener (below 0: golden), how much light a plant's shade lets through
+    bool plain_blades = true;                            // the blades' lawns run the game's own programs: the slim grass shader will do
+    float shade_half = 170.f;                             // m round the camera that map covers (0: none)
+    std::array<float, 2> height{0.f, 1.f};                // the lowest root and the highest top
+};
+inline constexpr std::uint32_t plant_list_records = 49152; // (two frames of 393216 list entries)
+// How far the plants are drawn (HostPlants::distance), while playing: every distance `times` what the records and PlantStand hold. Of the growing cover
+// `times` as far would be the square of it as many plants: past 1 the share of it still seen falls with the square of the distance instead, from `tail` x its
+// range at 1 on (the plants on the map's own list all stay). host_plant.glsl works out the same.
+struct PlantReach {
+    float times = 1.f, tail = 1.f, most = 2.f; // most: no tree or bush keeps its full detail farther out than so many times its own distance (whole_to), nothing small than 2/3 of that
+    float to(float order) const { // so much of its range at 1 a plant of the cover is seen
+        const float fades = 1.f - .5f * order;
+        return times <= 1.f ? times * fades : std::max(fades, std::min(times * fades, tail / std::sqrt(std::max(order, 1e-4f))));
+    }
+    float left(float away) const { // to() the other way round: the share of them (those below this order) still seen from so much of that range
+        return times <= 1.f ? 2.f * (1.f - away / times) : std::max(2.f * (1.f - away), std::min(2.f * (1.f - away / times), tail * tail / std::max(away * away, 1e-6f)));
+    }
+    float spread() const { return times <= 1.f ? times : std::clamp(1.886f * tail, 1.f, times); }     // so much farther off than at 1 half of the cover is gone (map.frag: its ground turns green there)
+    float detail(bool woody) const { return woody ? std::min(times, std::max(most, 1.f)) : std::min({spread(), std::sqrt(times), std::max(most * (2.f / 3.f), 1.f)}); } // whole_to x this (a tree's or bush's own leaves: past `most`, some 300 m, a whole tree is 30 pixels high, and they were half the frame; grass and flowers are many: theirs grows slower, and their light versions take over before they get few)
 };
 
 // ==== ray tracing ==== some of a decoration's little lights as one (set_decoration_lights): their middle, linear colour, and how much light a
@@ -491,6 +554,14 @@ public:
     // prop uploads never copy them. Replaced whole on each call (empty: none); cleared with the visual map. Each part (a tree, a wire with
     // its bulbs) is drawn only when its bounds are in the view, and a caster part (a tree) casts only into the near shadow tiles its
     // bounds touch (as the living-world instances: frame culling on).
+    void upload_plants(std::span<const assets::SkateVertex> vertices, std::span<const std::uint32_t> indices, std::span<const PlantPart> parts,
+                       std::span<const PlantSteps> steps, PlantStanding standing); // ==== grown plants ==== (in the decorations' place; none: upload_decorations with nothing)
+    // The plants of the ground round the camera, which come and go while playing: new records for a place kept free among host_plant_records
+    // (word 0 = record 0's first), written ahead of the next frame's draws, and all the parts there are now (instead of the last ones).
+    void write_plant_records(std::uint32_t first_record, std::vector<std::uint32_t> words);
+    // One list a cell, shared: a cell that stays costs nothing, and what the last frame drew lives until the next call (a list is never changed once it is given).
+    void set_ground_plants(std::vector<std::shared_ptr<const std::vector<PlantPart>>> cells);
+    void set_plant_reach(PlantReach reach, float shade_times); // (shade_times: of PlantStanding::shade_half, HostPlants::shadow_distance). As it is from the next frame on
     void upload_decorations(std::span<const assets::SkateVertex>, std::span<const std::uint32_t> indices, std::span<const DecorationPart> parts);
     // ==== city layer ==== HOST: the pieces the player built on a map that is no skate.Park, in a second such buffer: the street objects' uploads
     // (every census, every prop that moves) never copy them, and only those in view are drawn. One part a piece; it casts by its materials.

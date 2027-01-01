@@ -118,6 +118,49 @@ bool box_behind_anti_frustum(const AntiFrustum& a, Vec3 lo, Vec3 hi) {
 }
 
 
+void SeenDepth::take(std::span<const float> depth, const Mat4& view_projection, Vec3 from, Vec3 now) {
+    const float moved = std::hypot(now.x - from.x, now.y - from.y, now.z - from.z);
+    on = depth.size() == static_cast<std::size_t>(wide) * high && moved < 1.5f; // (farther: another place)
+    if (!on) return;
+    matrix = view_projection;
+    // so much a gap beside something 2 m away has opened since then
+    margin = 2.f + moved * .5f * .5f * static_cast<float>(wide) * std::hypot(matrix[0], matrix[4], matrix[8]);
+    levels[0].wide = wide; levels[0].high = high; levels[0].farthest.assign(depth.begin(), depth.end());
+    for (std::size_t l = 1; l < levels.size(); ++l) {
+        const Level& a = levels[l - 1]; Level& b = levels[l];
+        b.wide = (a.wide + 1) / 2; b.high = (a.high + 1) / 2;
+        b.farthest.resize(static_cast<std::size_t>(b.wide) * b.high);
+        for (int y = 0; y < b.high; ++y) {
+            const float* r0 = &a.farthest[static_cast<std::size_t>(2 * y) * a.wide]; const float* r1 = 2 * y + 1 < a.high ? r0 + a.wide : r0;
+            for (int x = 0; x < b.wide; ++x) {
+                const int x1 = std::min(2 * x + 1, a.wide - 1);
+                b.farthest[static_cast<std::size_t>(y) * b.wide + x] = std::min({r0[2 * x], r0[x1], r1[2 * x], r1[x1]});
+            }
+        }
+    }
+}
+
+bool SeenDepth::hides(Vec3 lo, Vec3 hi) const {
+    if (!on) return false;
+    float x0 = 1.f, x1 = -1.f, y0 = 1.f, y1 = -1.f, nearest = 0.f;
+    for (int k = 0; k < 8; ++k) {
+        const float x = k & 1 ? hi.x : lo.x, y = k & 2 ? hi.y : lo.y, z = k & 4 ? hi.z : lo.z;
+        const float w = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
+        if (w < .5f) return false;
+        const float u = (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]) / w, v = (matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]) / w;
+        x0 = std::min(x0, u); x1 = std::max(x1, u); y0 = std::min(y0, v); y1 = std::max(y1, v);
+        nearest = std::max(nearest, (matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14]) / w);
+    }
+    if (x0 < -1.f || x1 > 1.f || y0 < -1.f || y1 > 1.f) return false;
+    const auto texel = [&](float at, int size, float more) { return std::clamp(static_cast<int>(std::floor((at * .5f + .5f) * static_cast<float>(size) + more)), 0, size - 1); };
+    int left = texel(x0, wide, -margin), right = texel(x1, wide, margin), top = texel(y0, high, -margin), bottom = texel(y1, high, margin);
+    std::size_t l = 0;
+    while (l + 1 < levels.size() && std::max(right - left, bottom - top) > 7) { left >>= 1; right >>= 1; top >>= 1; bottom >>= 1; ++l; }
+    const float in_front = nearest * 1.01f; // (reverse-Z: nearer is more)
+    for (int y = top; y <= bottom; ++y) for (int x = left; x <= right; ++x) if (levels[l].farthest[static_cast<std::size_t>(y) * levels[l].wide + x] <= in_front) return false;
+    return true;
+}
+
 std::vector<ClusterGroup> group_clusters(std::span<DrawCluster> clusters) {
     const auto centre_extent = [](Vec3 lo, Vec3 hi, Vec3& c, Vec3& e) {
         c = {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};

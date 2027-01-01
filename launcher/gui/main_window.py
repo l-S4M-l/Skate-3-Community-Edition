@@ -20,6 +20,7 @@ from backend.tas import TAS_TYPE
 from backend.weather import WEATHER_TYPE, weather_folder
 from backend.christmas import CHRISTMAS_TYPE, christmas_folder
 from backend.clouds import CLOUDS_TYPE
+from backend.plants import PLANTS_TYPE
 from backend.hd_textures import HD_TEXTURES_TYPE
 from backend.challenges import CHALLENGES_TYPE
 from backend.tricks import TRICKS_TYPE
@@ -864,6 +865,8 @@ class MainWindow(QMainWindow):
                    if mod.type == CHRISTMAS_TYPE else
                    "Clouds in the Community Edition game's sky (its own page: Game Settings > Mods > Clouds)"
                    if mod.type == CLOUDS_TYPE else
+                   "Trees, bushes, flowers and grass in the Community Edition game (its own page: Game Settings > Mods > Plants)"
+                   if mod.type == PLANTS_TYPE else
                    "Challenges in the Community Edition game's Party Play (its Custom Challenges mod: Game Settings > Mods > Custom Challenges)"
                    if mod.type == CHALLENGES_TYPE else
                    "New flick tricks in the Community Edition game (its Trick Packs mod: Game Settings > Mods > Trick Packs)"

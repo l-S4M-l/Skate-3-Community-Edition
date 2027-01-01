@@ -71,6 +71,7 @@ vec3 host_lamp_display_colour(vec3 original) {
 }
 // shadowWorld 0x8AB5C317: the shadow manager's +36, the 512 x 512 D24 static world-shadow map (read as depth, point sampled).
 layout(set = 0, binding = 11) uniform texture2D shadow_world_depth;
+layout(set = 0, binding = 35) uniform texture2D host_plant_shade_map; // ==== grown plants ==== (host_plant_shade)
 layout(set = 0, binding = 34) uniform texture2D host_cloud_shade_map; // ==== clouds ==== (host_cloud_light)
 // shadowAtlasExponential: the shadow manager's +128 (827F7F90), the park far set's 1024 x 512 G16R16 log-space blurred depth.
 layout(set = 0, binding = 12) uniform texture2D shadow_atlas_exp;
@@ -222,7 +223,7 @@ const uint S3_NO_PLAIN_CHARACTERS = 1073741824u, S3_NO_PARK_CHARACTERS = 2147483
 // plain_character_material), in the same frames.
 layout(constant_id = 11) const uint s3_slim_word = 0u;
 const uint s3_slim = s3_slim_word & 15u;
-// ==== clouds ==== bit 4: the Clouds mod is not there and on, and none of its shade is compiled (it would cost every world pixel all the same)
+// ==== plants ==== ==== clouds ==== bit 4: neither the Plants nor the Clouds mod is there and on, and none of their shade is compiled (it cost every world pixel, 13 to 26 % of a frame, with both off)
 const bool s3_shade_packs = (s3_slim_word & 16u) == 0u;
 // ==== chowder ==== (the Chowder mod; user 2026-12-28: "instead of using skate 3s normal uv coords everything uses camera coords so it looks like
 // the cartoon chowder where the camera doesnt follow the textures") a surface reads its pictures at its place on the screen: the pattern
@@ -263,10 +264,12 @@ vec4 s3_chowder_whole(vec4 own, vec4 there) { return s3_chowder ? mix(own, there
 #define s3_map_by_screen(id, own, dx, dy) s3_by_screen(sampler2D(textures[nonuniformEXT(id)], samplers[0]), own, dx, dy)
 #define s3_whole_map_by_screen(id, own, dx, dy) s3_whole_by_screen(sampler2D(textures[nonuniformEXT(id)], samplers[0]), own, dx, dy)
 #ifdef SKATE3_NATIVE_WORLD
-#define s3_plain_world (s3_slim == 1u)
+#define s3_plain_world (s3_slim == 1u || s3_slim == 4u) // (==== grown plants ==== 4: the grass blades, on the lawn's own plain material)
 #else
 #define s3_plain_world false
 #endif
+// ==== grown plants ==== 3, the plants (mp_plants): leaves and bark alone, on this file's own path, none of the games' programs
+#define s3_plants_only (s3_slim == 3u)
 bool s3_glass_family(uint family) { return s3_class_has(S3_CLASS_NO_GLASS) && (family == 13u || family == 16u); }
 layout(location = 3) in vec2 decal_uv;
 layout(location = 4) in vec3 world_position;
@@ -495,7 +498,7 @@ const uint FLAG_COLORIZE = 512u; // visual_material_flags::colorize; bits 16..23
 const uint FLAG_CULL_BACK = 1024u; // visual_material_flags::culls_back (TU3 effect rasterizer state, research/CULLING.md)
 const uint FLAG_HOST_EMISSIVE = 67108864u; // visual_material_flags::host_emissive, bit 26 (custom maps: a Principled emission keeps its own light)
 const uint FLAG_HOST_NEON_PAGE = 8388608u; // visual_material_flags::host_neon_page, bit 23 (in the look-slot byte; only without FLAG_COLORIZE)
-const uint FLAG_SOFT_GROUND = 262144u; // visual_material_flags::soft_ground, bit 18 (weather: grass, earth)
+const uint FLAG_SOFT_GROUND = 2097152u; // visual_material_flags::soft_ground, bit 21 (weather: grass, earth)
 const uint FLAG_HOST_SUN_LIT = 33554432u; // visual_material_flags::host_sun_lit, bit 25 (custom maps: lit live whatever Dynamic Lighting says)
 const uint FLAG_HOST_DETAIL = 2147483648u;     // visual_material_flags::host_detail, bit 31 (custom maps' surface detail: m2.y normal, m2.z mask, m3.z height)
 const uint HOST_DETAIL_GRAPH_BIT = 2147483648u; // visual_material_flags::host_detail_graph_mask, m3.z's bit 31 (the mask is R roughness, G metallic, B occlusion)
@@ -703,7 +706,7 @@ vec4 s3_host_cube(vec4 game, vec3 r, float live_weight);
 // Dynamic Lighting supplies the lightmap and the near cascade's attenuation through exposure.
 // The translated program reads a white lightmap (bank word 33) and zero coverage in the blurred cascade.
 bool s3_host_dynamic_lighting = false;
-vec4 host_csm_and_shade(vec4 cascades); // ==== clouds ====
+vec4 host_csm_and_shade(vec4 cascades); // ==== grown plants ====
 // (the cascades' answer in the atlas's own terms, as s3_world_s2csm_grad below)
 #define s3_world_ray_csm(taken) (s3_ray_sun() ? vec4(-1e30, 1.0 - s3_ray.x, 0.0, 0.0) : taken)
 #define s3_world_csm_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : host_csm_and_shade(s3_world_ray_csm(s3_world_atlas_grad(image,p,dx,dy))))
@@ -832,6 +835,33 @@ float s3_piece_csm(vec3 p, vec3 n) {
     const float ndl = max(dot(n, s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz), 0.0);
     return mix(1.0, s3_environment_csm(p + n * (5.0 * texel * sqrt(1.0 - min(ndl * ndl, 1.0)))), smoothstep(0.0, 0.1, ndl));
 }
+// ==== grown plants ==== the plants' shade where no cascade reaches (vk_renderer.cpp plan_plant_shade): 1 = none between p and the sun that stands more than
+// `lift` metres over p. It comes in where the widest cascade ends, so near by nothing changes.
+float host_plant_shade_of(vec4 at, float side) { // at: x, y in the map, the depth asked, how near its edge that is; side: which half of the picture (3 x 3 taps, as host_world_shadow)
+    const float size = float(textureSize(sampler2D(host_plant_shade_map, shadow_point_sampler), 0).y), finer = side == s3_frame.plant_shade_was.z ? s3_frame.plant_reach.z : s3_frame.plant_reach.w;
+    at.xy *= (1.0 + finer) / (1.0 + finer * abs(at.xy)); // (past 100 % the map reaches farther, but near by its texels stay as small as they were: plant_caster.vert)
+    const vec2 st = vec2(at.x * 0.5 + 0.5, at.y * -0.5 + 0.5) * size - 0.5, f = fract(st), corner = floor(st) + vec2(side * size, 0.0);
+    float lit = 0.0;
+    for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) {
+        const vec4 pass = step(vec4(at.z), textureGather(sampler2D(host_plant_shade_map, shadow_point_sampler), (corner + vec2(2 * i, 2 * j)) / vec2(2.0 * size, size)));
+        const vec2 wx = i == 0 ? vec2(1.0 - f.x, 1.0) : vec2(1.0, f.x), wy = j == 0 ? vec2(1.0 - f.y, 1.0) : vec2(1.0, f.y);
+        lit += wy.y * dot(pass.xy, wx) + wy.x * dot(pass.wz, wx);
+    }
+    return mix(1.0, max(lit / 9.0, s3_frame.plant_shade_was.w), 1.0 - smoothstep(0.84, 0.98, at.w));
+}
+float host_plant_shade_all(vec3 p, float lift) { // (near by too)
+    if (s3_frame.plant_shade.x < 1.0) return 1.0;
+    const vec4 P = vec4(p, 1.0), over = s3_frame.plant_shade_was;
+    vec4 at = vec4(dot(s3_frame.plant_shade_row[0], P), dot(s3_frame.plant_shade_row[1], P), dot(s3_frame.plant_shade_row[2], P) - lift * s3_frame.plant_shade.y, 0.0);
+    at.w = max(abs(at.x), abs(at.y));
+    float s = at.w < 0.98 ? host_plant_shade_of(at, over.z) : 1.0;
+    if (over.x < 1.0) { // (the map before: it goes over into this one)
+        at = vec4(dot(s3_frame.plant_shade_row_was[0], P), dot(s3_frame.plant_shade_row_was[1], P), dot(s3_frame.plant_shade_row_was[2], P) - lift * over.y, 0.0);
+        at.w = max(abs(at.x), abs(at.y));
+        s = mix(at.w < 0.98 ? host_plant_shade_of(at, 1.0 - over.z) : 1.0, s, over.x);
+    }
+    return s;
+}
 // ==== clouds ==== how much of the sun the Clouds pack's clouds leave at p, 0..1 (1 without the pack: clouds_shadow.frag). They take only the sun: what stands
 // in the shade already hardly changes, and the shadows of trees and houses fade as one passes.
 float host_cloud_light(vec3 p) {
@@ -850,22 +880,32 @@ float host_cloud_csm(float s) { // (==== weather ==== under its closed sky there
     if (s3_on(OFF_WEATHER) && s3_frame.host_weather.y > 0.0) s = mix(s, 1.0, clamp(s3_frame.host_weather.y * (1.0 - s3_frame.host_weather_light.x), 0.0, 1.0));
     return min(s + (1.0 - s3_cloud_keep) * 0.06, 1.0);
 }
-bool host_shade_now() { return s3_shade_packs && s3_frame.cloud_shade.w > 0.0; } // (else the light is the game's own, to the last step)
-// The sun shadows (the cascades) on Skate 3's baked light under the clouds: as dark as the game makes them, and a little cooler. Its fixed blue floor
+bool host_shade_now() { return s3_shade_packs && (s3_frame.plant_shade.x >= 1.0 || s3_frame.cloud_shade.w > 0.0); } // (else the light is the game's own, to the last step)
+float host_plant_shade(vec3 p, float lift) {
+    if (!s3_shade_packs || s3_frame.plant_shade.x < 1.0) return 1.0;
+    const vec4 P = vec4(p, 1.0);
+    const vec2 widest = vec2(dot(s3_frame.csm_row0[0], P), dot(s3_frame.csm_row1, P)) * s3_frame.csm_row0[2].xy + s3_frame.csm_row0[2].zw;
+    const float share = s3_ray_sun() ? 1.0 // (==== ray tracing ==== the rays take the cascades' place, and the new plants are not among what they meet)
+                      : max(smoothstep(0.72, 0.96, max(abs(widest.x), abs(widest.y))), 1.0 - smoothstep(0.02, 0.10, dot(s3_frame.csm_row2, P))); // (and over their top, 6 m above the skater: a hillside beside the road)
+    return share > 0.0 ? mix(1.0, host_plant_shade_all(p, lift), share) : 1.0;
+}
+// ==== grown plants ==== the sun shadows (the cascades, and the new plants' beyond them) on Skate 3's baked light: as dark as the game makes them, and a little cooler. Its fixed blue floor
 // (0.05, 0.09, 0.13) laid over ground that is in a soft warm shade already turned it blue, with coloured rims.
 vec3 host_shadow_on_baked(vec3 light, float s) {
     const float level = dot(light, vec3(0.2126, 0.7152, 0.0722)), left = min((s + 0.084) / max(level, 1e-4), 1.0);
     return left >= 1.0 ? light : left * mix(light, vec3(0.595, 1.07, 1.55) * level, 0.6 * (1.0 - left));
 }
 // The two functions below stand in every one of the games' programs, at every place they read a lightmap or a cascade (some 660): what they need is worked out once, before
-// the program runs (main(): host_shade_here), or the shaders grow until they are slower with no shade on as well.
+// the program runs (main(): host_shade_here), or the shaders grow until they are slower with no shade on as well (Skate 1 on a small card: by 40 %).
 bool s3_shaded = false, s3_own_lightmap = false, s3_shadow_in_light = false; // there is any of this shade at all; a Skate 3 lightmap lights this pixel; and the sun shadows are in it: not again through the cascades
-float s3_shade_sun = 1.0; // the cascades' here (only where it is asked)
+float s3_shade_plants = 1.0, s3_shade_sun = 1.0; // host_plant_shade here; and with the cascades' (only where it is asked)
 void host_shade_here() {
     s3_shaded = host_shade_now();
-    if (s3_shaded && (s3_own_lightmap || s3_cloud_keep < 1.0)) s3_shade_sun = s3_environment_csm(world_position);
+    if (!s3_shaded) return;
+    s3_shade_plants = s3_shade_sun = host_plant_shade(world_position, 0.3);
+    if (s3_own_lightmap || min(s3_shade_plants, s3_cloud_keep) < 1.0) s3_shade_sun = min(s3_shade_plants, s3_environment_csm(world_position));
 }
-vec4 host_cloud_lightmap(vec4 lm) { // Skate 3's lightmap as its programs get it: clouds and the sun shadows in it
+vec4 host_cloud_lightmap(vec4 lm) { // Skate 3's lightmap as its programs get it: clouds and plants in it
     if (!s3_shade_packs || !s3_shaded || !s3_own_lightmap) return lm;
     s3_shadow_in_light = true;
     return min(s3_shade_sun, s3_cloud_keep) >= 1.0 ? lm : vec4(sqrt(host_shadow_on_baked(host_cloud_baked(lm.rgb * lm.rgb), host_cloud_csm(s3_shade_sun))), lm.a);
@@ -873,7 +913,7 @@ vec4 host_cloud_lightmap(vec4 lm) { // Skate 3's lightmap as its programs get it
 vec4 host_csm_and_shade(vec4 cascades) { // what the game's own programs read of the cascades: x a depth over all = in the shade by y
     if (!s3_shade_packs || !s3_shaded) return cascades;
     if (s3_shadow_in_light) return vec4(0.0); // (lit)
-    return s3_cloud_keep < 1.0 ? vec4(-1e30, 1.0 - host_cloud_csm(s3_shade_sun), 0.0, 0.0) : cascades;
+    return min(s3_shade_plants, s3_cloud_keep) < 1.0 ? vec4(-1e30, 1.0 - host_cloud_csm(s3_shade_sun), 0.0, 0.0) : cascades;
 }
 // postfx_deck_AO: saturate(board(uv) + |h| * params.z + colour.w); uv from the
 // board-space x/z, h = board-space y. The stencil mask of characters is the
@@ -1448,9 +1488,21 @@ float host_fog_amount_own(vec3 view) {
     return most * (1.0 - exp(-optical_depth));
 }
 // ==== weather ==== (render/host_sky.hpp HostWeatherFrame; research/modding/WEATHER.md). HOST display choices throughout, not retail data.
+#include "host_plant_cut.glsl" // ==== grown plants ====
 // ---- Foliage Season (host_glow_params.z; research/modding/FOLIAGE_SEASON.md): HOST display choices throughout, not retail data.
 // What a world material grows (visual_map.cpp plant_kind, by its texture's name): bits 16..17 of its flags.
 const uint PLANT_LEAFY = 1u, PLANT_EVERGREEN = 2u, PLANT_WOOD = 3u;
+// ==== grown plants ==== the face of one of the game's own hedges or ivy walls (host_plant 7), under and past its leafy layer: colour x this. xz: its picture laid by
+// metres (the game's uv draws ivy leaves 5 to 20 cm wide, longer still on top). It is the dark inside where leaves stand on it and grows as bright as they are
+// where they thin out; humps the size of a mat of leaves, lit from above, that never come again; and a dark foot.
+vec2 host_hedge_uv(vec3 p, vec3 n) { return vec2(n.x > n.z ? p.z : p.x, n.y < 0.7 ? p.y : n.x > n.z ? p.x : p.z); } // (n: the size of each part of the normal)
+float host_hedge_humps(vec2 w) { return 0.6 * wx_noise(w * 4.6) + 0.4 * wx_noise(w * 10.3 + 5.0); }
+float host_hedge_face(vec2 w, float foot, float away) {
+    const float up = host_hedge_humps(w + vec2(0.0, 0.05)) - host_hedge_humps(w - vec2(0.0, 0.05));
+    const float humps = clamp(1.0 - up + 0.34 * (host_hedge_humps(w) - 0.5) + 0.22 * (wx_noise(w * 0.7 + 9.0) - 0.5), 0.45, 1.5);
+    return mix(1.0, humps, 1.0 - smoothstep(120.0, 220.0, away)) * mix(0.70, 0.92, smoothstep(6.0, 34.0, away)) * mix(0.45, 1.0, smoothstep(0.0, 0.16, fract(foot)));
+}
+vec3 host_hedge_hue() { return s3_frame.skate2_environment[0].w != 0.0 ? vec3(1.33, 1.14, 0.95) : vec3(1.22); } // (Skate 2's light is blue and green: its own hedges are painted golden)
 // Spring .. Winter (1..4) on a plant's finished pixel (colour), before the night's light. texel: its diffuse texture here, id that
 // texture; p the world position, dp1 .. du2 the screen derivatives of p and uv, card: a cut-out one.
 vec3 host_season(vec3 colour, int season, uint plant, bool card, vec4 texel, uint id, vec2 uv, vec2 du1, vec2 du2, vec3 p, vec3 dp1, vec3 dp2, vec3 to_eye) {
@@ -1992,6 +2044,73 @@ vec3 host_dynamic_light(vec3 n, vec3 p, float baked) {
     host_sun_share = dot(direct, vec3(0.2126, 0.7152, 0.0722)) / max(dot(direct + indirect, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
     return direct + indirect;
 }
+float host_picture_open = 1.0; // ==== grown plants ==== of a far tree's picture (its normal picture's alpha)
+// ==== grown plants ==== the light on a leaf or on bark (host_plant 1 / 2), all of it live: the same sun and sky as host_dynamic_light, but
+//  - how much sun: the shadows of the world's buildings (the world-shadow map), those of the plants and the skater near by (the cascades), and, where no
+//    cascade reaches, `through`: the share the crown lets through from the sun's side, worked out when the plant was grown (host_plant.glsl);
+//  - a leaf takes the sun on either face: what falls on its far side comes through it, yellower and greener, most when one looks toward the sun;
+//  - the sky's light fades into the crown (`open`), and a little of the sun is handed on from leaf to leaf there.
+vec3 host_plant_light(vec3 n, vec3 crown, bool leaf, bool thick, float open, float through, float stands_in, float own, vec3 p, vec3 to_eye, out float gloss) {
+    vec3 l = s3_frame.host_sun.xyz;
+    if (l.y < 0.0) l = -l;
+    // the buildings' shade: the world-shadow map near the camera, past it what was worked out for this plant when the map was loaded (grown_plants.hpp)
+    const bool low = stands_in < 0.0;
+    stands_in = s3_frame.host_light.y != 0.0 ? 1.0 : abs(stands_in); // (worked out for the game's own sun)
+    float world = stands_in;
+    if (s3_frame.host_light.w == 1.0 || s3_frame.host_light.y == 1.0) {
+        const float edge = max(abs(dot(s3_frame.world_row[0], vec4(p, 1.0))), abs(dot(s3_frame.world_row[1], vec4(p, 1.0))));
+        if (edge < 0.60) world = mix(host_world_shadow(p, crown), world, smoothstep(0.34, 0.60, edge)); // (no further: which blocks of the map cast there changes at a stroke as their full detail comes and goes)
+    }
+    const float over = low ? host_plant_shade(p, 1.2) : 1.0;
+    if (low) world = min(world, stands_in) * over; // (its foot stands in the map's baked shade; under trees past the cascades)
+    if (leaf && !low) through = clamp(0.46 + 1.45 * (through - 0.46), 0.03, 1.0); // (a tree's sunny side and its shaded one stand well apart)
+    // of the leaves in half shade some stand in the sun and some do not: the mean is the crown's, each card has its own share
+    through = mix(through, smoothstep(own * 0.8, own * 0.8 + 0.34, through), leaf ? 0.62 : 0.0);
+    float near = 1.0, reach = 0.0;
+    if (s3_frame.flags.x != 0u) {
+        const vec4 P = vec4(p, 1.0);
+        const vec2 widest = vec2(dot(s3_frame.csm_row0[0], P), dot(s3_frame.csm_row1, P)) * s3_frame.csm_row0[2].xy + s3_frame.csm_row0[2].zw;
+        // (the cascades hold 6 m above and below the skater: higher up there is no shadow in them)
+        reach = (1.0 - smoothstep(0.78, 0.97, max(abs(widest.x), abs(widest.y)))) * smoothstep(0.02, 0.22, dot(s3_frame.csm_row2, P));
+        const vec3 from = p + (leaf ? l * 0.17 : l * 0.04 + crown * 0.06); // (a little toward the sun, bark out of itself too: at its own place it would stand in its own shadow, in dots)
+        if (reach > 0.0 && leaf) near = s3_environment_csm(from);
+        else if (reach > 0.0) { // (on a big trunk the edge of a shadow went in steps, a texel each: four looks around)
+            const vec3 side = vec3(l.z, 0.0, -l.x) / max(length(l.xz), 1e-3), up = cross(side, l);
+            near = 0.25 * (s3_environment_csm(from + side * 0.03 + up * 0.09) + s3_environment_csm(from - side * 0.09 + up * 0.03) + s3_environment_csm(from - side * 0.03 - up * 0.09) + s3_environment_csm(from + side * 0.09 - up * 0.03));
+        }
+    }
+    float crowns = through, past = through; // (a trunk: its own crown's and its neighbours' shade from the plants' map, as far as that reaches)
+    if (!leaf && !low && s3_frame.plant_shade.x >= 1.0) {
+        const float known = 1.0 - smoothstep(0.84, 0.98, max(abs(dot(s3_frame.plant_shade_row[0], vec4(p, 1.0))), abs(dot(s3_frame.plant_shade_row[1], vec4(p, 1.0)))));
+        if (known > 0.0) crowns = mix(through, host_plant_shade_all(p, 2.2), known); // (2.2 m: not its own, the thickest is 2 m through along the sun)
+        past = crowns * mix(1.0, through, 0.40 * known);
+    }
+    const float sunlit = world * mix(past, near * mix(1.0, through, 0.40), reach);
+    vec3 sun = host_source_colour(vec3(1.0, 0.95, 0.86), s3_frame.host_sun_temperature) * 0.45, above = vec3(0.95, 1.0, 1.1) * 0.16, below = vec3(0.60, 0.58, 0.44) * 0.16;
+    if (s3_frame.host_sky.x != 0.0 && s3_frame.host_sky.w > 0.0) { // the custom sky's (host_dynamic_light)
+        const float scale = s3_frame.host_sky_sun.w;
+        const vec3 its = dot(s3_frame.host_sky_sun.rgb, vec3(1.0)) > 0.0 ? min(s3_frame.host_sky_sun.rgb * scale * (0.45 / (4.0 * 3.14159265 * 0.35)), vec3(0.9)) : vec3(1.0, 0.95, 0.86) * (0.45 * host_sky_level());
+        sun = host_source_colour(its, s3_frame.host_sun_temperature);
+        above = below = host_sky_irradiance(n) / s3_frame.host_sky_sh[0].w * scale * (0.16 / (3.14159265 * 0.35));
+    }
+    sun *= s3_frame.plant_shade.z * host_cloud_light(p); above *= s3_frame.plant_shade.w; below *= s3_frame.plant_shade.w; // (this city's: grown_plants.hpp `light`)
+    const float facing = dot(n, l), toward = max(-dot(to_eye, l), 0.0);
+    const float front = leaf ? clamp((facing + 0.28) / 1.28, 0.0, 1.0) : max(facing, 0.0), back = leaf ? clamp((0.28 - facing) / 1.28, 0.0, 1.0) : 0.0;
+    const float deep = leaf ? mix(0.48, 1.08, smoothstep(0.28, 0.80, open)) : 1.0; // (inside the crown the leaves before it take the sun)
+    if (low) { const float seen = mix(0.6, 1.0, over * mix(through, near, reach)); above *= seen; below *= seen; } // (what takes the sun from low growth, a tree or its own leaves, takes a good part of its sky too: it shone under trees)
+    vec3 direct = sun * (front * sunlit);
+    if (leaf) direct += sun * vec3(0.80, 1.08, 0.50) * ((thick ? 0.32 : 1.0) * sunlit * (back * (0.70 + 0.45 * toward * toward * toward) + 0.22 * pow(toward, 6.0))); // (a leaf lets through 0.6 to 0.9 of what it reflects, greener: measured aspen, birch, oak; needles and the thick leaves of palms and agaves a third of that)
+    direct *= deep * (leaf && !low ? 1.22 : 1.0);
+    vec3 indirect = mix(below, above, n.y * 0.5 + 0.5) * (leaf ? mix(0.16, 1.0, smoothstep(0.20, 0.92, open)) : mix(0.30, 1.0, open));
+    if (leaf) indirect += sun * vec3(0.86, 1.00, 0.56) * (0.15 * world * through * (1.2 - open) * mix(1.0, 0.2 + 0.8 * near, reach * smoothstep(0.35, 0.7, open))); // (deep in a crown the sunlit leaves round it light it; low grass in a tree's shade has none)
+    if (!leaf && !(s3_frame.host_sky.x != 0.0 && s3_frame.host_sky.w > 0.0)) indirect *= 1.0 + 0.38 * dot(n, normalize(vec3(l.x, 0.0, l.z) + vec3(1e-4))); // (the sky is brighter on the sun's side: a trunk or a cactus is round in the shade too)
+    if (!leaf) indirect *= mix(0.38, 1.0, world) * mix(0.60, 1.0, crowns); // (in a house's or a crown's shade the sky lights bark no more than the ground there)
+    host_weather_overcast(direct, indirect);
+    const float mirror = max(dot(n, normalize(l + to_eye)), 0.0);
+    gloss = sunlit * front * (leaf ? (thick ? 0.012 : 0.030) * pow(mirror, 14.0) : 0.012 * pow(mirror, 8.0)) * dot(sun, vec3(0.2126, 0.7152, 0.0722)) / 0.43 * (s3_on(OFF_WEATHER) && s3_frame.host_weather.y > 0.0 ? s3_frame.host_weather_light.x : 1.0);
+    if (low) gloss *= 0.2; // (most of its pictures have no bumps: a whole card shone at once, like grey paper)
+    return (direct + indirect) * (leaf ? (fract(s3_frame.plant_shade.x) >= 0.5 ? vec3(1.0) : mix(vec3(1.0), vec3(1.06, 1.0, 0.42), 1.0 - fract(s3_frame.plant_shade.x) * 2.0)) : vec3(1.0));
+}
 
 // ==== baked reflections ==== (render/reflection_probes.hpp; research/modding/WEATHER.md "Baked reflections") what a wet surface at
 // p reflects along r where the previous frame's picture has none of it, from the nearest loaded probe (a picture of the world
@@ -2458,7 +2577,10 @@ void main() {
         s3_host_pc.camera_position.xyz = s3_eye; // (the programs')
 #endif
     }
-    if (s3_slim != 0u) { // ==== squeeze ==== what these words are for a plain material (visual_map.cpp)
+    if (s3_plants_only) { // ==== grown plants ==== a plant's words: its picture, normal map, kind and season; no lightmap, decal, mask, family or bank
+        m.y = 0u; m2.x = 0u; m2.z = 0u; m3 = uvec4(0u); family = 0u; // (m.z stays: past 30 m no pre-pass has cut the leaves out)
+        m2.w = (m2.w & 0x1F0000u) | FLAG_HOST_SUN_LIT;
+    } else if (s3_slim != 0u) { // ==== squeeze ==== what these words are for a plain material (visual_map.cpp)
 #ifdef SKATE3_NATIVE_WORLD
         m.z = 0u; // (an alpha test is the pre-pass's)
         const uint kept = 3u | 256u | 4096u | 4194304u | 0x30000u; // the decal's flags, a tree's, the plant (Foliage Season)
@@ -2535,7 +2657,7 @@ void main() {
     bool performance_world = s3_slim == 0u && (!s3_on(OFF_PROGRAMS) || (s3_frame.host_water.w & 1u) != 0u);
     float city_piece = 0.0; // ==== city layer ==== > 0: a skate.Park piece in a world without a park's lightmap; its light's scale there
 #ifdef SKATE3_NATIVE_WORLD
-    native_world=s3_slim!=0u||((m2.w&64u)!=0u&&m3.w!=0u);
+    native_world=(s3_slim!=0u&&!s3_plants_only)||((m2.w&64u)!=0u&&m3.w!=0u);
     // A DMO (dynamicobject / alphatestdynamicobject, bank word 26 = 1): its state-0 technique by RenderMan+0x34786 (0x827C1188; the
     // world's IsSkatePark, 8279EBA0): set `skatepark` (word 27), clear `default` (word 24). A program the material lacks inputs for
     // (word 0) keeps the diagnostic path.
@@ -2653,6 +2775,16 @@ void main() {
     float pbr_side = 1.0;
     vec2 pbr_uv_dx = vec2(0.0), pbr_uv_dy = vec2(0.0);
     const bool pbr_material = s3_slim == 0u && (m2.w & FLAG_HOST_PBR) != 0u && (m2.w & FLAG_DYNAMIC_LIT) != 0u && m3.z != 0u;
+    // ==== grown plants ==== visual_material_flags::host_plant of a world material: 1 leaves, 2 bark, 3 grass
+    uint host_plant = s3_slim == 4u ? 3u : s3_shade_packs && (s3_slim == 0u || s3_plants_only) && (m2.w & (FLAG_DYNAMIC_LIT | FLAG_COLORIZE)) == 0u ? (m2.w >> 18) & 7u : 0u;
+    if (host_plant == 4u || host_plant >= 6u) host_plant = 0u; // (ground that plants grow on: greener far away, below; 7: the game's own hedges, whose program takes the plants' shade, below)
+    const bool host_tree_picture = host_plant == 5u; // (a far tree as one picture: lightmap_uv = how much of this side is shown, below zero = the other half of the pixels; how far it has come in)
+    if (host_tree_picture) host_plant = 1u;
+    if (s3_rays && (host_plant == 1u || host_plant == 2u)) s3_ray = vec3(-1.0); // (==== ray tracing ==== a plant keeps the shadows it has without rays: these know no leaf that shades another)
+    const bool on_hedge = host_plant == 1u && world_tangent.w < -1.5; // (a sprig on one of the game's own hedges: lit as that hedge is, world_tangent.rgb = its baked light there; host_plant.glsl)
+    const bool older_hedge = s3_shade_packs && (materials[3u * material + 1u].w & (7u << 18 | FLAG_SKATE2_LIGHTMAP | FLAG_DYNAMIC_LIT | FLAG_COLORIZE)) == (7u << 18 | FLAG_SKATE2_LIGHTMAP);
+    vec3 hedge_out = vec3(0.0); // where its shade is asked: outside its leaves, as theirs is
+    const bool s3_seen_from_behind = !gl_FrontFacing && host_plant == 0u; // (a leaf's and a blade's normal is the crown's or the lawn's, whichever side is seen; bark is closed and its normals point out, but most trunks' triangles run the other way round: turned about, they were lit from the wrong side)
     vec3 n = normalize(world_normal);
     vec3 to_camera = normalize(s3_eye - world_position);
 #ifdef SKATE3_NATIVE_LAMP_SPECULAR
@@ -2676,6 +2808,30 @@ void main() {
     // Sample before any discard so implicit derivatives stay in uniform control flow.
     albedo = host_detail ? textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), detail_uv, detail_du1, detail_du2)
                          : texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv); // id 0 = white
+    // ==== grown plants ==== a hedge of Skate 1's or 2's own (grown_plants.hpp `swap`): its picture laid by metres, as Skate 3's (below), in its own light
+    if (older_hedge) {
+        const vec3 flat_ = cross(detail_dp1, detail_dp2), face = abs(flat_) / max(length(flat_), 1e-12);
+        vec3 n = dot(world_normal, world_normal) > 1e-8 ? normalize(world_normal) : flat_ / max(length(flat_), 1e-12); if (dot(n, pc.camera_position.xyz - world_position) < 0.0) n = -n;
+        hedge_out = 0.10 * n + (s3_frame.host_sun.y < 0.0 ? -0.17 : 0.17) * s3_frame.host_sun.xyz;
+        const vec3 part = abs(face.x - face.z) < 0.45 || abs(face.y - 0.7) < 0.2 ? abs(n) * vec3(1.1, 1.0, 1.0) : face; const vec2 w = host_hedge_uv(world_position, part); // (an edge cut at 45 degrees, where either side would do: the vertices' normal, as so far from the map's middle the pixels' own is noise)
+        albedo.rgb = textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), w * 0.5, host_hedge_uv(detail_dp1, part) * 0.5, host_hedge_uv(detail_dp2, part) * 0.5).rgb
+                   * host_hedge_hue() * host_hedge_face(w, 0.5, distance(world_position, pc.camera_position.xyz));
+    }
+    // ==== grown plants ==== a leaf card's cut-out fades to grey in the smaller mips: lifted by the mip, so far leaves keep their cover (as map_depth.frag)
+    if (host_plant == 1u && !s3_alpha_by_prepass) albedo.a = host_leaf_alpha(albedo.a, uintBitsToFloat(m.w), textureQueryLod(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv).x, uv, vec2(textureSize(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), 0)), detail_dp1, detail_dp2, to_camera);
+    if (host_tree_picture) { // (two sides while one turns into the next, near leaves while it comes in: each takes its share of the pixels)
+        const float u = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), w = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(47.0, 17.0), vec2(0.06711056, 0.00583715))));
+#if defined(SKATE3_NATIVE_CHARACTER) || defined(SKATE3_NATIVE_WORLD)
+        // of the samples, where there is anti-aliasing: a quarter of a pixel is not seen as a dot (sample 0 alone is the whole pixel without it)
+        const float step_[8] = float[8](0.0, 0.5, 0.25, 0.75, 0.125, 0.625, 0.375, 0.875);
+        int kept = 0;
+        for (int i = 0; i < 8; ++i) { const float a = fract(u + step_[i]), b = fract(w + step_[(i * 3 + 1) & 7]); if ((lightmap_uv.x < 0.0 ? 1.0 - a : a) < abs(lightmap_uv.x) && b < lightmap_uv.y) kept |= 1 << i; }
+        gl_SampleMask[0] = kept;
+        if (kept == 0) albedo.a = 0.0;
+#else
+        if ((lightmap_uv.x < 0.0 ? 1.0 - u : u) >= abs(lightmap_uv.x) || w >= lightmap_uv.y) albedo.a = 0.0;
+#endif
+    }
     albedo = host_detail ? s3_map_by_screen(m.x, albedo, detail_du1, detail_du2) : s3_map_by_screen(m.x, albedo, s3_chowder_dx, s3_chowder_dy);
     // ==== performance mode ==== a character on the plain path gets Edit Skater's look the cheap way (user 2026-12-14: "Cheap"): the
     // part's own diffuse from its bank (role 0, the texture its program reads: the skin tone's, the item's; the mesh's material
@@ -2820,7 +2976,7 @@ void main() {
     // SKATE3_EARLY_ALPHA=0 = off.
     {
         bool cut = false;
-        if (s3_slim == 0u && (s3_frame.flags.z & 2u) != 0u && !native_character && m.z == 1u && !s3_alpha_by_prepass) {
+        if ((s3_slim == 0u || s3_plants_only) && (s3_frame.flags.z & 2u) != 0u && !native_character && m.z == 1u && !s3_alpha_by_prepass) {
             const float cutoff = uintBitsToFloat(m.w);
 #ifdef SKATE3_NATIVE_WORLD
             if (native_world) {
@@ -2832,7 +2988,7 @@ void main() {
 #endif
             cut = albedo.a < cutoff;
         }
-        if (s3_slim == 0u) {
+        if (s3_slim == 0u || s3_plants_only) {
         const bool cut_h = subgroupQuadSwapHorizontal(cut), cut_v = subgroupQuadSwapVertical(cut), cut_d = subgroupQuadSwapDiagonal(cut);
         if (cut && cut_h && cut_v && cut_d) discard;
         }
@@ -2848,7 +3004,7 @@ void main() {
 #else
     const uint host_lightmap = m.y;
 #endif
-    host_sun_lit_material = (m2.w & FLAG_HOST_SUN_LIT) != 0u ||
+    host_sun_lit_material = ((m2.w & FLAG_HOST_SUN_LIT) != 0u && !on_hedge) ||
                             (city_piece > 0.0 && s3_frame.host_light.x != 0.0); // ==== city layer ==== Dynamic Lighting on: no baked shadow either, the shadow map's
     // ==== glow cards ==== the families drawn ONE / ONE (visual_map.cpp build_blend_triangles: 41 glare, 42 godray, 43 Skate 2's flares and
     // added signs) and Skate 1's flares, blended by their alpha (46). A card is light, not a surface: nothing that covers, wets, shades
@@ -2858,12 +3014,12 @@ void main() {
     // no lamp light or lamp-head glow on it below; it stays as bright by night as by day, so it stands out and blooms.
     const bool host_emissive_material = (m2.w & FLAG_HOST_EMISSIVE) != 0u || glow_card;
     const bool host_dynamic = s3_plain_world ? s3_on(OFF_DYNAMIC) : s3_on(OFF_DYNAMIC) && (s3_frame.host_light.x != 0.0 || host_sun_lit_material) && world_receiver && (m2.w & 128u) == 0u && s3_lit_view &&
-                              (host_lightmap != 0u || host_sun_lit_material) && !host_emissive_material;
+                              (host_lightmap != 0u || host_sun_lit_material || on_hedge) && !host_emissive_material;
 #ifdef SKATE3_NATIVE_WORLD
     s3_host_dynamic_lighting = host_dynamic;
 #endif
-    s3_own_lightmap = s3_lit_view && !host_dynamic && world_receiver && m.y != 0u && s3_frame.flags.x != 0u && (m2.w & FLAG_SKATE2_LIGHTMAP) == 0u; // ==== clouds ====
-    if (s3_shade_packs && s3_frame.cloud_shade.w > 0.0 && s3_lit_view && !host_dynamic && world_receiver && m.y != 0u && !host_emissive_material && (m2.w & FLAG_SKATE2_LIGHTMAP) == 0u)
+    s3_own_lightmap = s3_lit_view && !host_dynamic && world_receiver && m.y != 0u && s3_frame.flags.x != 0u && (m2.w & FLAG_SKATE2_LIGHTMAP) == 0u; // ==== grown plants ====
+    if (s3_shade_packs && s3_frame.cloud_shade.w > 0.0 && s3_lit_view && !host_dynamic && world_receiver && (m.y != 0u || on_hedge) && !host_emissive_material && (m2.w & FLAG_SKATE2_LIGHTMAP) == 0u)
         s3_cloud_keep = host_cloud_light(world_position); // ==== clouds ====
     // The live light replaces lightmap^2: its luminance goes into the native programs' exposure (s3_host_pc) and is the diagnostic
     // path's lightmap; its colour is applied to the result at the end (host_light_tint).
@@ -2878,7 +3034,17 @@ void main() {
     float weather_light = -1.0; // ==== weather ==== the live light level (snow's light), set by the block below
     if (host_dynamic) {
         vec3 hn = dot(world_normal, world_normal) > 1e-8 ? normalize(world_normal) : vec3(0.0, 1.0, 0.0);
-        if (!gl_FrontFacing) hn = -hn;
+        if (s3_seen_from_behind) hn = -hn; // (a leaf's normal points out of the crown, whichever side of the card is seen)
+        if ((host_plant == 1u || host_plant == 2u) && m2.y != 0u) { // ==== grown plants ==== its normal map, on the card's own directions
+            const float turn = detail_du1.x * detail_du2.y - detail_du2.x * detail_du1.y;
+            const vec3 along_u = (detail_dp1 * detail_du2.y - detail_dp2 * detail_du1.y) * sign(turn), along_v = (detail_dp2 * detail_du1.x - detail_dp1 * detail_du2.x) * sign(turn);
+            if (turn != 0.0 && dot(along_u, along_u) > 0.0 && dot(along_v, along_v) > 0.0) {
+                const vec4 bumps = textureGrad(sampler2D(textures[nonuniformEXT(m2.y)], samplers[0]), uv, detail_du1, detail_du2);
+                const vec2 bump = bumps.xy * 2.0 - 1.0;
+                if (host_tree_picture) { hn = normalize(bump.x * normalize(along_u) + bump.y * vec3(0.0, 1.0, 0.0) + max(bumps.z * 2.0 - 1.0, 0.05) * hn); host_picture_open = bumps.a; }
+                else hn = normalize(hn + (host_plant == 1u ? 0.65 : 1.0) * (bump.x * normalize(along_u) - bump.y * normalize(along_v)));
+            }
+        }
         // Surface Detail: the normal map (Unity's: x = red x alpha, so DXT5nm (x in alpha, red 1) and BC5 / RGB (alpha 1) both read
         // right; y along +v) on the UV gradients; the mask's occlusion and smoothness / metallic for a sun highlight
         float detail_ao = 1.0, detail_smooth = 0.0, detail_metal = 0.0;
@@ -2917,7 +3083,20 @@ void main() {
         const float baked_scale = host_sun_lit_material ? 0.12 : baked_scale_live;
         const float baked = s3_plain_world || m.y != 0u ? dot(host_baked_lightmap * host_baked_lightmap, vec3(0.2126, 0.7152, 0.0722)) * baked_scale : 0.45;
         const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-        vec3 light = host_dynamic_light(hn, world_position, baked);
+        vec3 light;
+        if (on_hedge) light = host_dynamic_light(hn, world_position, lightmap_uv.y) * s3_frame.view_light.x, albedo.rgb *= world_tangent.rgb * (lightmap_uv.x / sqrt(max(lightmap_uv.y, 1e-3))); // ==== grown plants ====
+        else if (host_plant == 1u || host_plant == 2u) { // ==== grown plants ====
+            float gloss;
+            const vec3 host_plant_sun = s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz;
+            const vec2 host_inside = host_tree_picture ? vec2(host_picture_open, clamp(0.56 + 0.26 * dot(hn, host_plant_sun), 0.04, 1.0) * mix(0.55, 1.0, host_picture_open)) : lightmap_uv; // (open, how much sun the crown lets through)
+            light = host_plant_light(hn, normalize(world_normal), host_plant == 1u, (m2.w >> 16 & 3u) == PLANT_EVERGREEN, host_inside.x, host_inside.y, world_tangent.w, decal_uv.x, world_position, to_camera, gloss);
+            host_sun_share = 0.0; // (its shadows are in it)
+            host_detail_spec = vec3(1.0, 0.97, 0.90) * gloss;
+            albedo.rgb *= world_tangent.rgb; // its own shade of green
+            const float city = max(fract(s3_frame.plant_shade.x) * 2.0 - 1.0, 0.0); // (Skate 1: bluer greens, petals as they are, and browner bark, beside its own trees)
+            if (host_plant == 1u) light *= mix(vec3(1.0), vec3(0.64, 1.07, 1.35), city * clamp(4.0 * (albedo.g - max(albedo.r, albedo.b)) / max(albedo.g, 1e-3), 0.0, 1.0));
+            else light *= mix(vec3(1.0), vec3(0.60, 0.77, 1.15), city);
+        } else light = host_dynamic_light(hn, world_position, baked);
         if (host_detail) {
             // occlusion takes the sky's share (the shadow map already takes the sun's)
             light *= mix(1.0, detail_ao, 1.0 - 0.6 * host_sun_share);
@@ -2940,8 +3119,9 @@ void main() {
         const float level = max(dot(light, luma), 1e-4);
         host_light_tint = sqrt(clamp(light / level, vec3(0.5), vec3(1.6)));
         // Each shadow only blocks its own light. Apply both in linear luminance so the shadow cannot add a colour cast.
-        const float s = s3_frame.flags.x == 0u || s3_ray_sun_whole() ? 1.0 // (the rays' shadow, everybody's, is in the light)
-                      : city_piece > 0.0 ? s3_piece_csm(world_position, hn) : s3_environment_csm(world_position);
+        const float s = s3_frame.flags.x == 0u || (host_plant == 1u && !on_hedge) || host_plant == 2u ? 1.0 // (==== grown plants ==== a plant's is in its light)
+                      : (s3_ray_sun_whole() ? 1.0 // (the rays' shadow, everybody's, is in the light)
+                         : city_piece > 0.0 ? s3_piece_csm(world_position, hn) : s3_environment_csm(world_position)) * host_plant_shade(world_position, 0.3);
         host_detail_spec *= s;
         // ==== skate 1 / skate 2 worlds ==== the live light comes back in the game's own scale (/ host_foreign_baked_scale): these worlds
         // draw at world exposure 1 (debug_viewer.cpp WORLD_EXPOSURE) with lightmaps 1.5..3 x as bright as Skate 3's, where Skate 3's own
@@ -2981,15 +3161,22 @@ void main() {
         weather_light = direct.r + indirect.r;
         // The cascades cap the light, as in the city's own programs (min(lightmap^2, s + 0.09); here 0.12, the shade above, or a ramp has a band where its own shadow meets the side the sun does not reach): the park program's 0.2 .. 1 on top of a white
         // lightmap would darken the shade a second time.
-        if (s3_frame.flags.x != 0u) weather_light = min(weather_light, s3_piece_csm(world_position, hn) + 0.12);
+        if (s3_frame.flags.x != 0u) weather_light = min(weather_light, s3_piece_csm(world_position, hn) * host_plant_shade(world_position, 0.3) + 0.12);
         s3_host_dynamic_lighting = true;
         lightmap = vec3(sqrt(weather_light * city_piece));
         s3_host_pc.extra.z = floatBitsToUint(uintBitsToFloat(pc.extra.z) * weather_light * city_piece);
     }
 #endif
+    if ((host_plant == 1u || host_plant == 2u) && !host_dynamic) lightmap = vec3(sqrt(0.30 * min(s3_frame.plant_shade.w, 1.0) * (host_tree_picture ? 0.55 : lightmap_uv.x))); // ==== grown plants ==== the water's mirrors and the start-up shaders, which have no live light: a plain daylight (a night map's list dims it); a far tree's picture has no openness of its own there (lightmap_uv: which of its sides is shown)
+    if (on_hedge && !host_dynamic) { // ==== grown plants ==== tree_defaultPS's light, the hedge's own: max(lightmap^2, .02) x g_ViewDotLight.x (it goes with the way the camera looks); and the plants' shade, as on the hedge (below)
+        const vec3 l = s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz;
+        const float s = s3_frame.flags.x != 0u ? s3_environment_csm(world_position + l * 0.17) * host_plant_shade(world_position, 0.3) : 1.0;
+        const vec3 baked = min(host_cloud_baked(world_tangent.rgb * world_tangent.rgb), vec3(host_cloud_csm(s)) + vec3(0.05, 0.09, 0.13));
+        lightmap = sqrt(world_tangent.w < -2.5 ? baked : max(baked, vec3(s3_frame.view_light.y)) * s3_frame.view_light.x) * lightmap_uv.x; // (Skate 1's and 2's: the light alone, as on their hedges; darker where the leaves go into the hedge: its openness, 1 on the whole)
+    }
     // defaultenvironment_defaultPS ucode 62-64: lightmap^2 = min(lightmap^2, s + (0.05, 0.09, 0.13)).
     if (stand_in_inputs && world_receiver && m.y != 0u && s3_frame.flags.x != 0u && !host_dynamic)
-        lightmap = host_shade_now() ? sqrt(host_shadow_on_baked(host_cloud_baked(lightmap * lightmap), host_cloud_csm(s3_environment_csm(world_position))))
+        lightmap = host_shade_now() ? sqrt(host_shadow_on_baked(host_cloud_baked(lightmap * lightmap), host_cloud_csm(min(host_plant_shade(world_position, 0.3), s3_environment_csm(world_position + hedge_out)))))
                                     : sqrt(min(lightmap * lightmap, vec3(s3_environment_csm(world_position)) + vec3(0.05, 0.09, 0.13)));
     bool has_decal = m2.x != 0u && m3.x != 44u; // (a Skate It water's m2.x is its map0)
     // RECOVERED from the original decalenvironment_defaultPS (translated disassembly):
@@ -3005,6 +3192,7 @@ void main() {
         const vec3 d2 = base * base;
         if (0.001225 > d2.g) base = sqrt(d2.r * s3_frame.actor_look[3u * look_slot - 3u].rgb + d2.b * s3_frame.actor_look[3u * look_slot - 2u].rgb);
     }
+    if (on_hedge && world_tangent.w < -2.5) base *= host_hedge_hue(); // ==== grown plants ====
     vec3 lit = base * lightmap * exposure;
     bool character = false;
     // The sun a dynamic pixel's own shading is lit from (each path below sets its own): what the lamp light and Subsurface Skin
@@ -3145,6 +3333,20 @@ void main() {
         // path and its sky do.
         if(skate1_inputs&&!performance_world&&park_vs>=20u&&park_vs<=29u){result.rgb/=uintBitsToFloat(0x3fb47ae1u);skate1_weighted=true;}
         lit=result.rgb;native_alpha=result.a;character=true;
+        if(s3_shade_packs&&(materials[3u*material+1u].w&(7u<<18|FLAG_DYNAMIC_LIT|FLAG_COLORIZE))==7u<<18){ // ==== grown plants ==== the game's own hedges and ivy (grown_plants.hpp `swap`): tree_defaultPS over again,
+            // max(lightmap^2, .02) x g_ViewDotLight.x x colour^2, with their new picture laid by metres and the shade of the new trees, which that program knows nothing of:
+            // min(lightmap^2, s + (0.05, 0.09, 0.13)) as on the lawn beside them, so where it is dark already nothing changes. (Dynamic Lighting: the light is in the exposure, shade and all)
+            const vec3 n=abs(cross(detail_dp1,detail_dp2)),part=n/max(length(n),1e-12);
+            const vec2 w=host_hedge_uv(world_position,part),wx=host_hedge_uv(detail_dp1,part),wy=host_hedge_uv(detail_dp2,part);
+            const vec3 leaves=textureGrad(sampler2D(textures[nonuniformEXT(m.x)],samplers[0]),w*0.5,wx*0.5,wy*0.5).rgb*host_hedge_face(w,uv.y,distance(world_position,pc.camera_position.xyz));
+            vec3 light=vec3(1.0);
+            if(!host_dynamic){
+                const vec3 baked=textureLod(sampler2D(textures[nonuniformEXT(m.y)],samplers[1]),lightmap_uv,0.0).rgb,sun=s3_frame.host_sun.y<0.0?-s3_frame.host_sun.xyz:s3_frame.host_sun.xyz;
+                const float s=s3_frame.flags.x!=0u?s3_environment_csm(world_position+sun*0.17)*host_plant_shade(world_position,0.3):1.0; // (from outside its leaves)
+                light=max(min(host_cloud_baked(baked*baked),vec3(host_cloud_csm(s))+vec3(0.05,0.09,0.13)),vec3(s3_frame.view_light.y));
+            }
+            lit=tone_out(leaves*leaves*light*(s3_frame.view_light.x*uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y)))/uintBitsToFloat(0x3fb47ae1u); // (pc: with the live light in it; / 1.41: bloom.frag's)
+        }
     }else
 #endif
 #ifdef SKATE3_NATIVE_CHARACTER
@@ -3486,6 +3688,26 @@ void main() {
         }
     }
 #ifndef SKATE3_NATIVE_CHARACTER // (the actors' shader draws no plant)
+    if (on_hedge && s3_lit_view && world_tangent.w > -2.5) colour /= uintBitsToFloat(0x3fb47ae1u); // ==== grown plants ==== (tone_out has the postfx's 1.41 in it already, which Skate 3's hedge program leaves to bloom.frag)
+    if (host_plant == 3u && s3_lit_view) { // ==== grown plants ==== a blade in the lawn's own colour and light: darker between the blades, lighter at its tip
+        const float up = clamp(decal_uv.y / 0.11, 0.0, 1.0), other = fract(decal_uv.x * 17.31);
+        colour *= mix(0.40, 1.24, pow(up, 0.85)) * mix(vec3(0.90, 0.94, 0.86), vec3(1.10, 1.05, 0.90), other);
+    }
+    if (s3_shade_packs && s3_lit_view && !s3_plants_only && s3_slim != 4u && (((materials[3u * material + 1u].w >> 18) & 7u) == 4u || ((materials[3u * material + 1u].w >> 18) & 7u) == 6u) && (materials[3u * material + 1u].w & (FLAG_DYNAMIC_LIT | FLAG_COLORIZE)) == 0u) {
+        // ==== grown plants ==== ground that plants grow on: past where they are drawn one by one it takes their green, in patches as they stand, on its own light
+        const float away = distance(world_position, pc.camera_position.xyz), coarse = ((materials[3u * material + 1u].w >> 18) & 7u) == 6u ? 1.0 : 0.0; // (coarse: the game's own far copy of the land, one picture for earth, roads and roofs: only what has the colour of earth or grass takes the green)
+        const float spread = s3_frame.plant_reach.x <= 1.0 ? s3_frame.plant_reach.x : clamp(1.886 * s3_frame.plant_reach.y, 1.0, s3_frame.plant_reach.x); // (vk_renderer.hpp PlantReach)
+        const float over = smoothstep(30.0 * spread, 110.0 * spread, away) * mix(1.0, clamp(((colour.r - colour.b) / max(colour.r, 0.05) - 0.12) / 0.14, 0.0, 1.0) * clamp(((colour.g - colour.r) / max(colour.g, 0.05) + 0.26) / 0.10, 0.0, 1.0), coarse);
+        colour *= mix(0.74, 1.0, smoothstep(10.0 * spread, 60.0 * spread, away)); // (what is seen of it between the stalks lies in their shade; farther off the plants thin out and it stands for them)
+        if (over > 0.0) {
+            const vec2 at = world_position.xz;
+            const float drift = wx_noise(at * 0.085 + 3.7) * 0.6 + wx_noise(at * 0.31) * 0.4, lie = smoothstep(0.30, 0.80, abs(normalize(world_normal).y));
+            const float lum = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+            const float scrub = smoothstep(0.48, 0.70, wx_noise(at * 0.47 + 5.0)); // (bushes: darker spots in the grass)
+            const vec3 green = lum * mix(mix(vec3(0.76, 0.94, 0.47), vec3(0.94, 1.00, 0.58), wx_noise(at * 0.13 + 11.0)), vec3(0.50, 0.66, 0.36), scrub * 0.8);
+            colour = mix(colour, mix(green, vec3(lum), 0.45 * smoothstep(250.0, 1100.0, away)), over * (0.30 + 0.62 * smoothstep(0.25, 0.60, drift)) * (0.35 + 0.65 * lie));
+        }
+    }
     const int season = int(s3_frame.host_glow_params.z);
     const uint plant = s3_on(OFF_SEASON) && world_receiver && (m2.w & FLAG_COLORIZE) == 0u ? (m2.w >> 16) & 3u : 0u;
     if (s3_on(OFF_SEASON) && s3_lit_view && plant != 0u && season > 0 && season < 5) {
@@ -3493,7 +3715,7 @@ void main() {
         colour = host_season(colour, season, plant, materials[3u * material].z != 0u, texel, m.x, uv, detail_du1, detail_du2, world_position,
                              detail_dp1, detail_dp2, to_camera);
     }
-    if (s3_lit_view && foliage && season == 5) {
+    if (s3_lit_view && (foliage || (host_plant == 1u && (m2.w >> 16 & 3u) != 0u)) && season == 5) {
         // Keep bark and baked lighting. Recolour the green portion of the
         // native result, before night lighting, so it also appears in mirrors.
         colour = host_blossom(colour, world_position);
@@ -3608,7 +3830,7 @@ void main() {
     if ((host_lamps_lit > 0.0 || host_neon_on) && !host_dynamic && !host_emissive_material && (m2.w & 128u) == 0u &&
         dot(world_normal, world_normal) > 1e-8) {
         vec3 hn = normalize(world_normal);
-        if (!gl_FrontFacing) hn = -hn;
+        if (s3_seen_from_behind) hn = -hn;
         if (world_receiver)
             host_lamp_share = ((host_lamps_lit > 0.0 ? host_visible_lamp_light(hn, world_position, host_lamps_lit, true) : vec3(0.0)) +
                                (host_neon_on ? host_neon_light(hn, world_position) : vec3(0.0))) / host_full_light(hn, dynamic_sun, true);
@@ -3749,7 +3971,7 @@ void main() {
             alpha = 1.0;
         } else if (s3_frame.host_sky.w > 0.0 && !host_dynamic && !host_emissive_material && dot(world_normal, world_normal) > 1e-8) {
             vec3 hn = normalize(world_normal);
-            if (!gl_FrontFacing) hn = -hn;
+            if (s3_seen_from_behind) hn = -hn;
             const vec3 t = host_sky_tint(hn);
             // Street Lamps add to the sky's light (t is the square root of its linear scale; 0.6 = the retail day's sun + sky).
             // A dynamic pixel (the skater, actors, props) takes the scale before the game's tone curve, as the world's live light
@@ -3807,7 +4029,7 @@ void main() {
     // meshes receive the lamp's shaded light, without becoming part of the bulb.
     if (world_receiver && host_lamps_on > 0.0 && (m2.w & 128u) == 0u && !host_emissive_material) {
         vec3 hn = dot(world_normal, world_normal) > 1e-8 ? normalize(world_normal) : vec3(0.0);
-        if (!gl_FrontFacing) hn = -hn;
+        if (s3_seen_from_behind) hn = -hn;
         vec3 glow_colour;
         const float glow = host_lamp_glow(hn, world_position, host_lamps_on, glow_colour);
         colour = mix(colour, glow_colour, glow);
@@ -3823,7 +4045,7 @@ void main() {
         colour += host_emissive_halo(world_position, host_lamps_on);
     if (s3_on(OFF_GLOW) && s3_lit_view && s3_frame.host_glow_params.y > 0.0 && (m2.w & 128u) == 0u && !host_glow_on && // (==== ray tracing ==== the rays' has the signs)
         dot(world_normal,world_normal) > 1e-8) {
-        const vec3 normal = normalize(gl_FrontFacing ? world_normal : -world_normal);
+        const vec3 normal = normalize(s3_seen_from_behind ? -world_normal : world_normal);
         const vec3 light = host_sign_light(world_position,normal,world_receiver);
         if (dot(light,light) > 1e-8) {
             const vec3 reflectance = world_receiver ? mix(base*base,base,.8)*2.0 : base*base;
@@ -3891,16 +4113,16 @@ void main() {
     // in the shade already. People, props and glass as if in the open.
     if (s3_shade_packs && s3_frame.cloud_shade.w > 0.0 && s3_lit_view && !glow_card && !sky_pixel && !host_dynamic && city_piece == 0.0 && !host_emissive_material && !(s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u)) {
         const bool foreign = (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u;
-        const float keep = foreign || !world_receiver || m.y == 0u ? host_cloud_light(world_position) : 1.0;
+        const float keep = foreign || !world_receiver || (m.y == 0u && !on_hedge) ? host_cloud_light(world_position) : 1.0;
         if (keep < 0.997) {
             const vec3 luma = vec3(0.2126, 0.7152, 0.0722), linear = host_tone_in(colour);
             const float seen = dot(linear, luma);
             float sun = 0.36 * (world_receiver ? smoothstep(0.01, 0.10, seen) : smoothstep(0.003, 0.03, seen));
-            if (foreign && world_receiver && m.y != 0u) {
+            if (foreign && world_receiver && (m.y != 0u || on_hedge)) {
                 const bool skate1 = (m3.z & SKATE1_RAMP_BIT) != 0u;
                 const vec3 lm = native_world ? host_foreign_lightmap(m.y, m3.z, lightmap_uv) : lightmap;
-                float baked = dot(lm * lm, luma) * (skate1 ? 0.7 : 0.66); // (Skate 2's shade is much deeper than Skate 1's: twice host_foreign_baked_scale)
-                if (s3_frame.flags.x != 0u) baked = min(baked, s3_environment_csm(world_position) + 0.09);
+                float baked = dot(lm * lm, luma) * (on_hedge ? 1.4 : skate1 ? 0.7 : 0.66); // (Skate 2's shade is much deeper than Skate 1's: twice host_foreign_baked_scale)
+                if (s3_frame.flags.x != 0u) baked = min(baked, s3_environment_csm(world_position) * host_plant_shade(world_position, 0.3) + 0.09);
                 sun = mix(sun, 0.36 * smoothstep(0.05, 0.22, baked) * smoothstep(0.008, 0.05, seen), smoothstep(0.01, 0.04, baked));
             }
             const float lost = (1.0 - keep) * sun / (sun + 0.16);
@@ -3919,7 +4141,7 @@ void main() {
         if (sky_pixel || foreign_sky) colour = host_weather_clouds(colour, sky_pixel ? sky_view : world_position - s3_eye);
         else {
             vec3 wn = dot(world_normal, world_normal) > 1e-8 ? normalize(world_normal) : vec3(0.0, 1.0, 0.0);
-            if (!gl_FrontFacing) wn = -wn;
+            if (s3_seen_from_behind) wn = -wn;
             bool ground = world_receiver && !glass && !host_emissive_material;
 #ifdef SKATE3_NATIVE_WORLD
             ground = ground && !water_surface;
@@ -3933,12 +4155,12 @@ void main() {
             // the sky's share and half the dimmed sun's, so shaded snow under an overcast stays white. A Skate 1 / 2 lightmap that reads
             // near zero here (Skate 2's light is in its terrain colour) gets a flat overcast instead.
             float level = weather_light;
-            if (world_receiver && !host_dynamic && m.y != 0u && !host_emissive_material && s3_frame.host_weather.y > 0.0 &&
+            if (world_receiver && !host_dynamic && (m.y != 0u || on_hedge) && !host_emissive_material && s3_frame.host_weather.y > 0.0 &&
                 (s3_frame.host_weather_parts.x & 128u) == 0u) {
                 const bool foreign = (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u;
                 // (a pixel its game's own program drew: the stand-in inputs never decoded its lightmap)
                 const vec3 lm = foreign ? (native_world ? host_foreign_lightmap(m.y, m3.z, lightmap_uv) : lightmap)
-                                        : textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0).rgb;
+                                        : on_hedge ? vec3(sqrt(lightmap_uv.y)) : textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0).rgb;
                 const float foreign_scale = foreign ? host_foreign_baked_scale((m3.z & SKATE1_RAMP_BIT) != 0u) : 1.0;
                 const float baked = dot(lm * lm, vec3(0.2126, 0.7152, 0.0722)) * foreign_scale;
                 vec3 sun = s3_frame.host_sun.xyz;
@@ -3984,7 +4206,7 @@ void main() {
                     const float spots = smoothstep(0.6 - 0.2 * wet, 0.72 - 0.2 * wet, runs);
                     soak = wet * mix(1.0, 0.15 + 0.85 * spots, tilt);
                 }
-                const float flat_up = smoothstep(0.975, 0.995, wn.y);
+                const float flat_up = host_plant != 0u ? 0.0 : smoothstep(0.975, 0.995, wn.y);
                 // the puddle field: read only where it can show (flat_up, After Rain's damp edges from 0.965): ==== weather ==== cost, walls and slopes skip it
                 const bool soft = (m2.w & FLAG_SOFT_GROUND) != 0u; // grass and earth drink the rain: darker, but no water stands on them and they mirror nothing
                 const float field = !soft && wn.y > 0.965 && (s3_frame.host_weather_parts.x & 4096u) == 0u ? host_puddle_field(world_position.xz) : 0.0;
@@ -4165,7 +4387,7 @@ void main() {
                                                            : (level < 0.0 ? vec3(1.0, 0.0, 0.0) : vec3(clamp(level * 2.0, 0.0, 1.0)));
             const float flash = s3_frame.host_weather.w;
             // the characters, props and the world's unlightmapped pieces (trees' own programs) take the overcast as a whole
-            const bool own_light = !world_receiver || (m.y == 0u && !host_dynamic && !host_emissive_material && city_piece == 0.0); // (==== city layer ==== has it in its light)
+            const bool own_light = !world_receiver || (m.y == 0u && !on_hedge && !host_dynamic && !host_emissive_material && city_piece == 0.0); // (==== city layer ==== has it in its light)
             const float character_light = own_light ? mix(1.0, s3_frame.host_weather_light.z, s3_frame.host_weather.y) : 1.0;
             if (flash > 0.0 || character_light != 1.0) {
                 float facing = 0.3 + 0.7 * max(dot(wn, s3_frame.host_weather_flash.xyz), 0.0);

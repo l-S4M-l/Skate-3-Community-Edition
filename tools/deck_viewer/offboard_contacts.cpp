@@ -401,6 +401,7 @@ BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* inva
         for (std::size_t i = first; i < last; ++i) accepted[i] = WorldTriangle::from_vertices(points_of(source[i]), source[i].surface).has_value();
     });
     const auto walls = invisible_wall_triangles(source); // ==== no invisible walls ====
+    const auto trunks = trunk_triangles(asset); // ==== grown plants ====
     std::size_t cursor = 0, object = 0;
     while (cursor < source.size()) {
         // Preserve cluster order and partition further only for group filters.
@@ -422,6 +423,10 @@ BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* inva
             }
             if (std::binary_search(walls.begin(), walls.end(), static_cast<std::uint32_t>(cursor - 1)))
                 metadata.invisible_walls.push_back(static_cast<std::uint32_t>(triangles.size()));
+            if (cursor - 1 >= trunks.first && cursor - 1 < trunks.second) {
+                if (!metadata.trunks.second) metadata.trunks.first = static_cast<std::uint32_t>(triangles.size());
+                metadata.trunks.second = static_cast<std::uint32_t>(triangles.size()) + 1;
+            }
             triangles.push_back(WorldTriangle{points_of(t), t.surface});
             metadata.packed_surfaces.push_back(t.surface);
         }

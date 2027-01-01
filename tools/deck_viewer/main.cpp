@@ -134,6 +134,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/render/weather.hpp" // ==== weather ==== (research/modding/WEATHER.md)
 #include "weather_sound.hpp" // ==== weather ==== the thunder and the rain (through the audio engine)
 #include "cloud_pack.hpp" // ==== clouds ==== the Clouds pack (.sce mod): the clouds' shaders and noise
+#include "plant_pack.hpp" // ==== plants ==== the Plants pack (.sce mod): the new trees, flowers and grass
 #include "weather_pack.hpp" // ==== weather ==== the Weather pack (.sce mod): the drops' / bolt's shaders and the recordings
 #include "trick_pack.hpp" // ==== trick packs ==== tricks from a tricks .sce (docs/MODDING.md "Trick packs")
 #include "skate3/assets/hd_textures.hpp" // ==== HD textures ====
@@ -3985,6 +3986,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // Weather mod's setting, mods on or off; --weather-strike SECONDS[,METRES[,DEGREES]]: a lightning strike that many seconds
         // into the scene (the weather's clock), at that distance and bearing (from +z, about +y)
         std::optional<std::pair<int,float>> weather_arg;
+        std::vector<std::filesystem::path> plant_dirs; // --plants-dir DIR: where the Plants pack is (plant_pack.hpp; the playtest layout passes gamedata\plants)
         std::vector<std::filesystem::path> cloud_dirs; // --clouds-dir DIR: where the Clouds pack is (cloud_pack.hpp; the playtest layout passes gamedata\clouds)
         std::vector<std::filesystem::path> weather_dirs; // --weather-dir DIR: where the Weather pack is (weather_pack.hpp; the playtest layout passes gamedata\weather)
         std::vector<std::filesystem::path> tricks_dirs; // --tricks-dir DIR: where the trick packs are (trick_pack.hpp; the playtest layout passes gamedata\tricks)
@@ -4880,6 +4882,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(k<0)throw std::invalid_argument("--weather expects clear, light_snow, snow, rain, storm, cloudy, sunny or after_rain[,1..10]: "+v);
                 const float level=comma==std::string::npos?5.f:std::stof(v.substr(comma+1));
                 weather_arg=std::pair{k,std::clamp(level,1.f,10.f)/10.f};continue;}
+            if(arg=="--plants-dir"&&i+1<argc){plant_dirs.emplace_back(argv[++i]);continue;} // ==== plants ==== the Plants pack's folder
             if(arg=="--clouds-dir"&&i+1<argc){cloud_dirs.emplace_back(argv[++i]);continue;} // ==== clouds ==== the Clouds pack's folder
             if(arg=="--weather-dir"&&i+1<argc){weather_dirs.emplace_back(argv[++i]);continue;} // ==== weather ==== the Weather pack's folder
             if(arg=="--tricks-dir"&&i+1<argc){tricks_dirs.emplace_back(argv[++i]);continue;} // ==== trick packs ====
@@ -6405,8 +6408,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // first scene lays the UI out for the window's aspect now; a travel keeps the size the last viewer drew at (set_apt_screen).
         if(!carried_window&&!carried_renderer)
             assets::set_apt_screen(render::internal_extent(options.resolution,{static_cast<std::uint32_t>(options.width),static_cast<std::uint32_t>(options.height)}));
-        // ==== clouds ==== whether the Clouds pack is there, found once a process and before the loading screen's renderer: that one starts the last map's shaders
-        skate3::render::host_shade_packs()=viewer::cloud_pack::load(viewer::cloud_pack::roots(cloud_dirs,playtest_layout::executable_path().parent_path())).has_value();
+        // ==== plants ==== the Plants pack, found once a process and before the loading screen's renderer: that one starts the last map's shaders
+        static const auto plant_pack=viewer::plant_pack::find(plant_dirs.empty()?std::vector<std::filesystem::path>{playtest_layout::executable_path().parent_path()/"plants",std::filesystem::path("local")/"plants"}:plant_dirs);
+        if(plant_pack){auto own=skate3::render::host_plants();own.installed=true;skate3::render::set_host_plants(std::move(own));}
+        skate3::render::host_shade_packs()=plant_pack.has_value()||viewer::cloud_pack::load(viewer::cloud_pack::roots(cloud_dirs,playtest_layout::executable_path().parent_path())).has_value(); // (and the Clouds pack)
         std::unique_ptr<viewer::DebugViewer> preloader;
         viewer::host::PauseMenuHost* loading_host=previous_menu.get();
         const auto start_preloader=[&]{
@@ -7300,6 +7305,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         viewer::audio::mirrored_sides=mirror_world;
         if(mirror_world)std::cout<<"MIRRORED_WORLD on\n";
         const double viewer_began=load_timing_now();
+        // ==== plants ==== the pack's folder (while the mod is on) and the saved picks before the map loads, the mod itself starts after it
+        if(plant_pack){
+            const auto& id=plant_pack->info.id;const auto picked=g_session_mods.find(id);const auto given=mod_launcher.find(id);
+            const bool on=picked!=g_session_mods.end()?picked->second:given!=mod_launcher.end()?given->second:viewer::plant_pack::saved_on(*plant_pack,"local");
+            viewer::plant_pack::carry_saved(*plant_pack,"local");
+            auto own=skate3::render::host_plants();own.folder=on?plant_pack->folder:std::filesystem::path();skate3::render::set_host_plants(std::move(own));
+        }
         viewer::DebugViewer viewer(options);
 #if defined(SKATE3_HAS_CHALLENGE)
         // ==== walk-in doors ==== a Skate 1 / Skate 2 world's own walk-in teleporters, and the floating signs over them: Skate 2's records
@@ -7411,6 +7423,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 S3_RIDE_PICK(plugin->id,key,index)}; // (ride_points.hpp)
             mod_manager.add_pack_mod(std::move(pack));
         }
+        if(plant_pack)mod_manager.add_pack_mod(viewer::plant_pack::mod(*plant_pack)); // ==== plants ==== a mod on Game Settings > Mods, while it is installed
         // ==== clouds ==== the Clouds pack as a mod on Game Settings > Mods, while it is installed
         const auto& cloud_pack=viewer::cloud_pack::load(viewer::cloud_pack::roots(cloud_dirs,playtest_layout::executable_path().parent_path()));
         skate3::render::HostClouds clouds_picked;
@@ -9237,7 +9250,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             namespace mo=replay::demo::mod_option;
             if(demo_round_playing()||(tas_run_arg&&demo_options_kept))return demo_round_play.options;
             const bool in_game=online_play::Session::instance().in_game(),free=!in_game||online_free_roaming();
-            return (skate_out_of_bounds&&(free||online_roam_hold)?mo::out_of_bounds:0u)|(no_invisible_walls&&free?mo::no_walls:0u)|(no_board_magnetism&&!in_game?mo::no_magnetism:0u)|S3_RIDE_OPTIONS;}; // (ride_points.hpp)
+            return (skate_out_of_bounds&&(free||online_roam_hold)?mo::out_of_bounds:0u)|(no_invisible_walls&&free?mo::no_walls:0u)|(no_board_magnetism&&!in_game?mo::no_magnetism:0u)
+                |(!in_game&&!tas_run_arg&&viewer.collision().has_trunks()?mo::plant_trunks:0u)|S3_RIDE_OPTIONS;}; // ==== grown plants ==== (online every player has the same world: no trunks; an older TAS project has none)
         // test aid (HOST): --menu-input "F:padbtn=BACK:3" holds that pad button for N frames as if a pad pressed it, in the places the
         // game reads the real pad (the pause host's Back / Start / A / B, spectating's B and LB + B, Party Play's A and LB + D-pad Up). A
         // hidden run has no controller, so it is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB LB+B LB+UP.
@@ -13724,6 +13738,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(graph)graph->set_idle_brake(!demo_round_playing()||demo_round_play.idle_brake);
             object_legs=!demo_round_playing()||demo_round_play.object_legs;
             skate3::invisible_walls_off=(tick_options&replay::demo::mod_option::no_walls)!=0; // ==== no invisible walls ==== (Mods > Other); online only free roaming
+            skate3::trunks_off=!(tick_options&replay::demo::mod_option::plant_trunks); // ==== grown plants ====
             {static bool online_physics_shown=false;
              if(lab.online()!=online_physics_shown){online_physics_shown=lab.online();
                 std::cout<<"ONLINE_PHYSICS "<<(online_physics_shown?"on":"off")<<" at tick "<<lab.ticks()<<": "<<lab.solver_passes()<<" solver passes"
@@ -26039,6 +26054,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // points (a Skate 2 place takes its global locator's spawn point, below). A round moves the skater again at its
                     // sync point and teleports (online_challenge.hpp online_spawn).
                     if(const auto online_arrival=online.take_arrival()){
+                        skate3::trunks_off=true; // ==== grown plants ==== the players' places are worked out on the world they all have
                         const std::string online_at_name=online_play::whole_anchor(online_teams::without_team(online_arrival->first)); // ==== whole-map free skates ==== a whole map: at its first location; ==== team mode ==== a team game: at the game's
                         auto online_place=mission_host?mission_host->challenge_start(party_play::base_challenge(online_at_name)):std::nullopt; // (==== Rock Blocks (Manual) ==== its game's start)
                         const float side=1.2f*static_cast<float>(online_arrival->second);

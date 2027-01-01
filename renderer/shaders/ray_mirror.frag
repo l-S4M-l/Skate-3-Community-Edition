@@ -311,7 +311,7 @@ void main() {
     if (quarter && !corner && search) lone = beside < 0.0 || abs(beside - u.distance) > 0.02 * u.distance + 0.02;
     if (!RAY_LAST && (u.what == 0u || u.what == 4u)) return;
     const vec3 surface = pc.camera.xyz + view * u.distance;
-    const bool wet = (u.what & 2u) != 0u && (materials[3u * u.material + 1u].w & 262144u) == 0u && // (map.frag FLAG_SOFT_GROUND)
+    const bool wet = (u.what & 2u) != 0u && (materials[3u * u.material + 1u].w & 2097152u) == 0u && // (map.frag FLAG_SOFT_GROUND)
                      ((pc.what.x & 2048u) != 0u ? reflects_wet(surface, u.normal) : u.normal.y > 0.7 && wet_ground() && ray_rained_on(surface) > 0.0);
     const bool rough = u.what == 3u && !wet && !itself;
     bool send = u.what == 1u || wet || rough || (itself && (u.what & 2u) != 0u);

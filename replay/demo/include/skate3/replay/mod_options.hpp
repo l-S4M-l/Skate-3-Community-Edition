@@ -3,6 +3,7 @@
 // ==== demo mod options ==== the Mods > Other switches that change a run, as a demo keeps them (research/DEMO_FILES.md "Mods > Other"):
 // a set of bits. The header's "set mod_options <key,key|->" is what the run started with, "e <tick> mod_options <key,key|->" each
 // change. A file without the header's line (before 2026-12-22, or from a TAS project of then): OptionSearch finds what it plays back with.
+// ==== plants ==== The new trees' trunks (the Plants pack) are one too: they are solid, and a file without them plays without them.
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -12,7 +13,7 @@
 namespace skate3::replay::demo {
 
 namespace mod_option {
-inline constexpr unsigned out_of_bounds = 1, no_walls = 2, no_magnetism = 4;
+inline constexpr unsigned out_of_bounds = 1, no_walls = 2, no_magnetism = 4, plant_trunks = 32; // (8 and 16: online_play.hpp RIDE_OPTIONS)
 struct Entry {
     unsigned bit;
     std::string_view key, name; // config.ini's key, the menu row's name
@@ -20,7 +21,8 @@ struct Entry {
 };
 inline std::vector<Entry> list{{out_of_bounds, "skate_out_of_bounds", "Skate Out of Bounds"},
                               {no_walls, "no_invisible_walls", "No Invisible Walls"},
-                              {no_magnetism, "no_board_magnetism", "No Board Magnetism"}};
+                              {no_magnetism, "no_board_magnetism", "No Board Magnetism"},
+                              {plant_trunks, "plant_trunks", "Plants' Tree Trunks"}};
 // The file's text ("-": none), and back (a key this build does not know is left out).
 inline std::string text(unsigned options) {
     std::string out;

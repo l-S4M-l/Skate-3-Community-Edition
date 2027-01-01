@@ -116,6 +116,9 @@ struct SkateMaterial {
     // Dynamic Lighting setting (map.frag host_dynamic): a custom map has no retail lightmap, so without this it is flat. A lightmap
     // baked in Blender, when it has one, is the occlusion; its sun shadow is the world-shadow map's.
     bool host_sun_lit = false;
+    // HOST, not wire fields (==== grown plants ====): a grown plant's material: 1 leaves, 2 bark, 3 grass on the game's own lawn (render::
+    // visual_material_flags::host_plant); its normal map (one-based texture id); what Foliage Season takes it for (render::Plant).
+    std::uint32_t host_plant = 0, host_plant_normal = 0, host_plant_season = 0;
     // HOST, not a wire field (custom maps): a Principled emission material: keeps its own light (map.frag: no sky tint, no Dynamic
     // Lighting, no lamp light on it), so it stays bright at night and blooms (visual_material_flags::host_emissive).
     bool host_emissive = false;

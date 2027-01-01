@@ -1,5 +1,6 @@
 #version 450
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_GOOGLE_include_directive : require
 // ==== optimize ==== HOST: the world's depth pre-pass (vk_renderer.cpp, SKATE3_DEPTH_PREPASS). Drawn with the world opaque pass's own
 // vertex shader and ranges, colour writes off, depth write on, GREATER_OR_EQUAL (reverse-Z): afterwards the depth buffer holds the
 // nearest opaque surface, so the world pass that follows (same test, ties pass) shades each covered pixel once instead of once per
@@ -38,6 +39,8 @@ const uint FLAG_DYNAMIC_LIT = 8u, FLAG_HAIR_PASSES = 16u, FLAG_NATIVE_WORLD = 64
 // cut-out fragment a dependent fetch: research/PERFORMANCE.md 18)
 uint s3_world_word(uint profile, uint material, int word) { return world_bank[(material - 1u) * 96u + uint(word)]; }
 
+#include "host_plant_cut.glsl" // ==== grown plants ====
+
 void main() {
     const uvec4 m = materials[3u * material];
     const uvec4 m2 = materials[3u * material + 1u];
@@ -73,6 +76,11 @@ void main() {
             const float a = textureGrad(sampler2D(textures[nonuniformEXT(id)], samplers[0]), vec2(p.x, 1.0 - p.y),
                                         vec2(dx.x, -dx.y) * footprint, vec2(dy.x, -dy.y) * footprint).w;
             if (a < cutoff || inside) discard;
+            return;
+        }
+        if (((m2.w >> 18) & 7u) == 1u) { // ==== grown plants ==== leaves: map.frag's alpha (kept in the smaller mips)
+            const float lod = textureQueryLod(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv).x;
+            if (host_leaf_alpha(texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv).a, cutoff, lod, uv, vec2(textureSize(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), 0)), dFdx(world_position), dFdy(world_position), normalize(pc.camera_position.xyz - world_position)) < cutoff) discard;
             return;
         }
         // the stand-in path (Skate 1 / 2 worlds, custom maps without surface detail): map.frag's albedo, the same fetch

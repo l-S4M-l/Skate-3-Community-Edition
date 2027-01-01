@@ -1,3 +1,6 @@
+#include "grown_plants.hpp"
+#include "skate3/trunk_collision.hpp"
+#include "skate3/assets/host_graphics.hpp" // (its Greenery setting) // ==== grown plants ====
 #include "skate3/viewer/debug_viewer.hpp"
 #include "skate3/viewer/custom_map_world.hpp" // ==== custom maps ====
 #include "skate3/viewer/blend_export.hpp" // ==== blend export ====
@@ -1421,6 +1424,7 @@ struct DebugViewer::Impl {
     }
     void launch_draw(const FrameParams& p, std::vector<LineVertex>& tested, std::vector<LineVertex>& on_top) {
         join_render();
+        if (plants && renderer) plants->hand_over(*renderer); // ==== grown plants ====
         if (!render_worker) render_worker = std::make_unique<RenderWorker>();
         draw_params = p;
         draw_tested.swap(tested);
@@ -1491,6 +1495,7 @@ struct DebugViewer::Impl {
     bool board_at_rest=false; // set_board_at_rest: the trucks as built (a held board)
     std::size_t board_vertex_count = 0;
     std::optional<RetailShadowData> retail_shadows;
+    std::unique_ptr<grown_plants::Plants> plants; // ==== grown plants ==== the map's new trees, flowers and grass
     DebugDraw debug;
     DebugDraw bodies_draw; // rebuilt every frame from the latest snapshot
     bool has_map = false;
@@ -2872,7 +2877,9 @@ struct DebugViewer::Impl {
         textures.insert(textures.end(), std::make_move_iterator(merged.textures.begin()), std::make_move_iterator(merged.textures.end()));
         lap("textures");
         if (blend_recorder) blend_recorder->keep_world(data, textures, live_map->materials); // ==== blend export ==== (copies)
+        if (plants) data.host_plant_records = plants->records, data.host_plant_room = plants->room; // ==== grown plants ==== the plants are the map's too
         renderer->upload_visual_map(data, textures);
+        if (plants) renderer->upload_plants(plants->vertices, plants->indices, plants->parts, plants->steps, plants->standing), plants->forget();
         if (!static_pieces.parts.empty()) renderer->upload_static_pieces(static_pieces.vertices, static_pieces.indices, static_pieces.parts); // ==== city layer ==== (it cleared them)
         lap("upload");
         { // the next swap's matches: the player's textures as uploaded (after the map's)
@@ -3265,9 +3272,10 @@ struct DebugViewer::Impl {
     inline static std::shared_ptr<CollisionWorld> retained_district_collision;
     inline static std::string retained_collision_identity; // ==== world streaming ==== the stream archive's or the package's (path, size, time)
     inline static bool retained_collision_surfaceless = false;
+    std::filesystem::path trunks_file; // ==== grown plants ==== the drawn trunks' own collision (skate3/trunk_collision.hpp); empty: the map's alone. A kept tree is another one with them
     // The kept tree when it is this load's district (district_cache_identity), else null.
     std::shared_ptr<CollisionWorld> retained_collision() const {
-        const bool same = !options.placeholder_world && !district_cache_identity.empty() && retained_collision_identity == district_cache_identity &&
+        const bool same = !options.placeholder_world && !district_cache_identity.empty() && retained_collision_identity == district_cache_identity + trunks_file.generic_string() &&
                           retained_collision_surfaceless == options.include_surfaceless;
         return same ? retained_district_collision : nullptr;
     }
@@ -3276,6 +3284,10 @@ struct DebugViewer::Impl {
         drop_live_swap(); // ==== live looks ====
         const auto start = std::chrono::steady_clock::now();
         district_cache_identity.clear();
+        trunks_file.clear(); // ==== grown plants ==== (with the plants on only)
+        const auto plants_from = options.placeholder_world || options.custom_map ? std::filesystem::path() : render::host_plants().folder; // (a custom map may be named after a game's: the lists are not for it)
+        if (!plants_from.empty())
+            if (auto file = plants_from / ("trunks-" + options.map.stem().string() + ".txt"); skate3::io::ifstream(file).good()) trunks_file = std::move(file);
         native_sky.reset();
         // ==== world streaming ==== the board / character bundles and their material maps, read on a worker while the district
         // loads, their textures matched to the game's own createacharacter textures (cas_originals.hpp: stored format and mips in
@@ -3578,6 +3590,12 @@ struct DebugViewer::Impl {
                 }
             }
             else if (!kept_collision) asset = offload([&] { return decode_rwcmset(rwcm->payload, decode); });
+            if (!kept_collision && !trunks_file.empty()) { // ==== grown plants ==== after the map's own triangles, which stay as they are
+                const std::size_t own = asset.triangles.size();
+                const auto trunks = offload([&] { skate3::io::ifstream lines(trunks_file); return add_trunks(lines, asset); });
+                std::cout << "PLANTS trunks: " << trunks.trunks << " solid, " << asset.triangles.size() - own << " triangles after the map's own " << own
+                          << ", " << trunks.refused << " lines refused\n";
+            }
             const std::vector<Triangle>& solid = kept_collision ? kept_collision->asset().triangles : asset.triangles;
             if (native_start_unresolved) { // HOST (map_writer's SpawnSelector, as the converted package chose it): no start locator
                 // the converter decoded every ClusteredMesh (decode_rx2_clustered_meshes), surfaceless ones included
@@ -4166,6 +4184,27 @@ struct DebugViewer::Impl {
                 } else std::cout << "CHRISTMAS tree texture " << want->district << ' ' << want->key << " not found: the pack's tree model\n";
             }
         }
+        // ==== grown plants ==== before the native world step: the grass is the lawn's material once more, with its own row of the world bank
+        plants.reset();
+        if (const std::size_t own_textures = skate ? skate->textures.size() : 0, own_materials = skate ? skate->materials.size() : 0; skate && !plants_from.empty())
+            try {
+                Vec3 sun{-.95f, 1.15f, .5f}; // (University's, where the game's own cannot be read)
+                if (options.game_big_dir) try { sun = load_retail_shadow_data(*options.game_big_dir, options.shadow_location, std::string_view(skate->name)).sun; } catch (const std::exception&) {}
+                if (skate1_world && !skate1_data_dir.empty()) if (const auto s = assets::read_skate1_sun(skate1_data_dir)) sun = {(*s)[0], (*s)[1], (*s)[2]};
+                std::function<Vec3(float, float)> sun_by_place; // (Skate 2's sun map: another sun in each part of its city)
+                if (skate2_world && !skate2_data.empty()) try { sun_by_place = [map = assets::Skate2Sun::load(skate2_data)](float x, float z) { const auto s = map->at(x, 0.f, z); return Vec3{s[0], s[1], s[2]}; }; sun = sun_by_place(0.f, 0.f); } catch (const std::exception&) {}
+                std::vector<char> coarse; // (Skate 1's map holds a fine and a coarse copy of every square)
+                if (skate1_lod.lods && map_residency.material_set.size() > 1) {
+                    coarse.assign(map_residency.material_set.size(), 0);
+                    const auto& cells = skate1_lod.lods->cells;
+                    for (std::size_t i = 1; i < coarse.size(); ++i) { const auto& of = map_residency.sets[map_residency.material_set[i]].cells; coarse[i] = !of.empty() && std::all_of(of.begin(), of.end(), [&](std::uint32_t c) { return c >= cells.size() || !cells[c].high; }); }
+                }
+                plants = offload([&] { return std::make_unique<grown_plants::Plants>(*skate, plants_from, options.map.stem().string(), sun, host_plants().greenery, coarse, sun_by_place); }); // (up to 10 s: the loading screen goes on)
+            } catch (const std::exception& e) { // (what the pack had brought by then goes: some 230 MB of pictures)
+                std::cout << "PLANTS not loaded: " << e.what() << '\n';
+                skate->textures.erase(skate->textures.begin() + static_cast<std::ptrdiff_t>(own_textures), skate->textures.end());
+                skate->materials.erase(skate->materials.begin() + static_cast<std::ptrdiff_t>(own_materials), skate->materials.end());
+            }
         #if SKATE3_HAS_NATIVE_WORLD
         if(skate && options.game_big_dir && options.native_world){
             try{world_lighting=offload([&]{return load_retail_world_materials(*skate,*options.game_big_dir,options.shadow_location,native_sky?&*native_sky:nullptr,options.retail_water,
@@ -4225,8 +4264,22 @@ struct DebugViewer::Impl {
         });
         auto collision_done = offload([&] { return collision_chain.get(); }); // ==== performance ==== the collision chain's join
         world = std::move(collision_done.world);
+        if (!plants && !trunks_file.empty()) { // ==== grown plants ==== the plants were refused after the collision had begun: no trunk without its tree (a second build, only then)
+            collision_done.fingerprint = offload([&] {
+                CollisionAsset own = world->asset();
+                const auto props = own.triangles.begin() + static_cast<std::ptrdiff_t>(world->static_count());
+                std::vector<Triangle> dynamic(props, own.triangles.end());
+                own.triangles.erase(props, own.triangles.end());
+                drop_trunks(own);
+                world = std::make_shared<CollisionWorld>(std::move(own));
+                world->set_dynamic(std::move(dynamic));
+                return collision_fingerprint(world->asset().triangles);
+            });
+            trunks_file.clear();
+            std::cout << "PLANTS trunks taken out again: " << world->static_count() << " triangles of the map's own\n";
+        }
         if (reuse_collision) std::cout << "LOADING reused district collision tree\n";
-        else if (district) { retained_district_collision = world; retained_collision_identity = district_cache_identity; retained_collision_surfaceless = options.include_surfaceless; }
+        else if (district) { retained_district_collision = world; retained_collision_identity = district_cache_identity + trunks_file.generic_string(); retained_collision_surfaceless = options.include_surfaceless; }
         std::cout << "LOADING collision chain world_ms=" << collision_done.world_ms << " mesh_ms=" << collision_done.mesh_ms
                   << " fingerprint_ms=" << collision_done.fingerprint_ms << " (beside the visual chain)\n";
         const CollisionAsset& a = world->asset();
@@ -4419,7 +4472,9 @@ struct DebugViewer::Impl {
                 glow_picker = picker;
                 publish_glow_paint_picker(std::move(picker));
             }
+            if (plants) visual_data.host_plant_records = plants->records, visual_data.host_plant_room = plants->room; // ==== grown plants ====
             const VisualMapStats s = renderer->upload_visual_map(visual_data, textures, options.loading_tick);
+            if (plants) renderer->upload_plants(plants->vertices, plants->indices, plants->parts, plants->steps, plants->standing), offload([&] { plants->settle(); return true; }); // ==== grown plants ====
             if (kept_player_textures && skater) { // a copy: the load's list is used below (==== Edit Skater swaps ====)
                 const auto first = textures.end() - static_cast<std::ptrdiff_t>(skater->textures.size());
                 live_model_textures.assign(first, first + static_cast<std::ptrdiff_t>(kept_player_textures));
@@ -5112,6 +5167,7 @@ struct DebugViewer::Impl {
         params.debug_on_top = on_top;
         params.view_projection = camera.view_projection(static_cast<float>(internal.width) / static_cast<float>(internal.height));
         params.camera_position = camera.position;
+        if (plants && renderer) plants->follow(camera.position); // ==== grown plants ==== the grass and flowers round the camera
         if (blend_recorder) blend_recorder->drawn(camera); // ==== blend export ====
         params.skate2_environment = false;
         if (skate2_grade && skate2_environment_on) { // ==== skate 2 world ==== _PrepareWorldPainterData's eFog / eSky keys, UpdateWorldPainterAttribs
@@ -5959,7 +6015,7 @@ struct DebugViewer::Impl {
             launch_draw(photo_params ? *photo_params : params, tested, on_top); // ==== render thread ====
             ++presented;
             ++fps_frames;
-        } else if (join_render(); renderer->draw_frame(photo_params ? *photo_params : params, pending_screenshot || pending_capture || frame_sink || dump_presented ? &capture : nullptr)) {
+        } else if (join_render(), (plants ? plants->hand_over(*renderer) : void()); renderer->draw_frame(photo_params ? *photo_params : params, pending_screenshot || pending_capture || frame_sink || dump_presented ? &capture : nullptr)) {
             ++presented;
             if (dump_presented) {
                 present_dump.frames.emplace_back(presented, capture);
