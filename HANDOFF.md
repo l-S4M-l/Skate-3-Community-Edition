@@ -31,10 +31,12 @@ SKATE 1 SET: THE 3x IN AN ONLINE SPOT BATTLE, AND A TESTER'S LIST (2027-01-01, b
   Skate 3 to Skate 1 in the middle of a ride (30 degrees): 5 of 7 and 7 of 7. Kerbs as on 2026-12-29. The tester's build is older than the Skate 1 camera (user).
 - "i cant pop glitch" (a kush pop, a flick out of a revert; user): FIXED. In Skate 1 the board turns to the clip's pose in one tick (8265E1D0, spring 3600, damping 62.4); our set used Skate 3's
   20000 / 283, half the gap a tick, so the wheels went into the ground inside the clip's danger zone and he fell. `DeckLab::tick`, `SKATE1_PHYSICS.md` row 130, test `board_ollie_tests`. Every trick in the air uses this drive.
-  Hardflips now fly 3.20, 2.35 and 1.97 m at 10, 11 and 12 ticks after the stick. Kickflips still fall at 7 to 14, ollies do not fly (Skate 2 set: much the same). NOT compared with a run of the real Skate 1.
+  Hardflips now fly 3.20, 2.35 and 1.97 m at 10, 11 and 12 ticks after the stick. Kickflips still fall at 7 to 14, ollies do not fly (Skate 2 set: hardflips 2.63, 2.23 and 1.85 m at the same ticks, kickflips land low). NOT compared with a run of the real Skate 1.
 - "doesnt seem to spin as fast", 1260s that do not count: as Skate 1. An ollie off a roof, 2.8 s of air, stick held: 894 degrees plain, 889 and 892 with a right and a left grab, counted 878 to 880 (a 900);
   Skate 1's formula with the disc's numbers gives 880. Skate 3's set turns 844 in the same air. A 1260 counts from 1180 degrees, which takes 4.0 s of air after an ollie, 4.7 s without one.
-- Joined with GitHub main 8495a10e, then 28c3dbe1. On the first: built, 309 tests, launcher 421, stock gate 21 of 21. NOT checked: a Spot Battle played online, the spins on a vert ramp.
+- Joined with GitHub main 8495a10e, then 28c3dbe1. With the kush pop fix on the second: built, 309 tests, stock gate 21 of 21, grinds 31 of 42 (29 before), the same spins (the 900s count).
+  Launcher tests: 420 of 421; `test_grid_cards_share_out_the_row_and_list_rows_fill_it` fails now and then with the same code (the launcher is not touched here), and one run ended in a crash of the test program.
+  NOT checked: a Spot Battle played online, the spins on a vert ramp, the measured tricks again after the fix.
 
 DEMO FILES: ONE MORE LINE A SECOND (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/DEMO_FILES.md "The beat line".
 - A run keeps one `beat` event about once a second; the seal covers it, a playback does nothing with it. Older builds skip it: tried with the readers of c9a810ef^, v.0.5.2 and V.0.5.5.

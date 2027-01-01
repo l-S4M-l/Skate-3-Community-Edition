@@ -488,11 +488,11 @@ line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates 
 - 502 deg/s in an ollie is what Skate 1's own curve gives (501).
 - **A long air** (2027-01-01, University, an ollie off a roof at 364.7, 132, -688.5; 2.77 s, stick held): 894 degrees, with a right grab 889, with a left one 892; counted 878 to 880, a 900. Skate 1's formula
   with the disc's numbers: 880. The stick's curve falls with the time in the air, so a 1260 (counted from 1180) takes 4.0 s after an ollie and 4.7 s without one. Skate 3's set: 844 degrees in the same air.
-- **Ledges** (2027-01-01, University, 0.17 and 0.71 m high, met at 15, 30 and 45 degrees, seven pop timings each): locks on 29 of 42 tries; Skate 3's set on 21 of 35.
+- **Ledges** (2027-01-01, University, 0.17 and 0.71 m high, met at 15, 30 and 45 degrees, seven pop timings each): locks on 29 of 42 tries, 31 with row 130's drive; Skate 3's set on 21 of 35.
   With the set picked in the middle of the ride (30 degrees): 12 of 14.
 - **A pop out of a revert, the "kush pop"** (2027-01-01; flicked 7 to 20 ticks after the revert's stick, one ride per trick): a hardflip flies 3.20 m at 10 ticks, 2.35 at 11, 1.97 at 12,
   against 0.50 m for an ordinary one; before 10 he falls. A kickflip falls at 7 to 14 and is ordinary after that; an ollie does not fly.
-  The kickflip's clip pushes the tail into the ground at 0.68 m/s, over this game's limit of 0.1 (Skate 2's is 0.6). The Skate 2 set: hardflip 2.35 m at 10, kickflip 0.42 m at most.
+  The kickflip's clip pushes the tail into the ground at 0.68 m/s, over this game's limit of 0.1 (Skate 2's is 0.6). The Skate 2 set, same sticks: hardflip 2.63, 2.23 and 1.85 m at 10, 11 and 12, a fall before; kickflip 0.43 m at most.
   Until that day he fell on hardflips too: the board turned to the clip too slowly (row 130) and its wheels went into the ground in the clip's danger zone (826A1340, limit 0.1, as in the game).
   Not compared with a run of the real Skate 1: heights and timings there are not known.
 - Five presses 70 ticks apart: 2.0, 3.7, 5.2, 7.3, 8.5 m/s, each one a push. On Skate 3's clips the fourth was lost (row 55: a press during a push does not count).
