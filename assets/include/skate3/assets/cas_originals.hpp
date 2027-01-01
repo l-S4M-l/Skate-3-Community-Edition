@@ -37,6 +37,10 @@ struct CasOriginalStats {
 // released. Thread-safe for distinct models. Never throws for a texture that does not match (it keeps its RGBA).
 CasOriginalStats attach_cas_originals(const CasSources&, SkaterModel* model, std::vector<MaterialMap>* maps);
 
+// ==== HD textures ==== a pack's larger copy of a Skate 1 deck's map. The game turns that map (turn_skate1_deck), the pack holds it as Skate 1
+// does: looked up turned back, and turned as the map is. Null when no pack has it.
+std::shared_ptr<const GpuTexture> hd_skate1_deck(const SkateTexture& map);
+
 // The same for bundles from the other character archives (marquee.big: pros and AI skaters; livingworld.big: pedestrians and
 // vehicles): a texture whose name carries its id ("Rostral_00001f3303e38818_diffuse", the living-world converters) has that
 // data/content/<kind>/texture/0x<id>.rx2 as its candidate; else the candidates are the texture references of the character's own

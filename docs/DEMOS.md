@@ -119,6 +119,8 @@ score bar (Session Spot, Spot Battle, 1-Up) has to be a combo landed just before
 does not is "not verified", and says which score is wrong; a good one names its score ("score 505 as recorded"). Points already on
 the bar when the clip begins are named as not checked. The leaderboard's rows, Hall of Meat's and S.K.A.T.E.'s results and files
 that keep no score (before December 2026) are not checked.
+
+After the verdict the check also says when a demo was made with the TAS tools. That does not change the verdict or the exit code.
 When that does not match, or the demo was saved before teleports were marked (December 2026; Party Play a little later), it plays
 the whole map run up to the clip first, about 7 to 8 times faster than real time: about 8 minutes for a clip an hour into a
 session. Something that differs before the clip does not fail it. A file without a clip is checked as a whole. Playing a clip runs

@@ -1467,8 +1467,8 @@ wasteful got a switch and was measured by turns in one build (section 24's metho
 
 | Switch | What | User's own look in a storm, card time when off |
 |---|---|---|
-| 100000000000 `perf_post_swap` | the last colour step's picture is the frame's from there on, not copied back | +0.024 +- 0.005 of 1.399 ms (1.7 %) |
-| 200000000000 `perf_weather_depth` | rain without anti-aliasing: the scene draws its depth into the pair the next frame's wet ground reads, no copy | +0.047 +- 0.007 ms (3.3 %) |
+| 400000000000 `perf_post_swap` | the last colour step's picture is the frame's from there on, not copied back | +0.024 +- 0.005 of 1.399 ms (1.7 %) |
+| 800000000000 `perf_weather_depth` | rain without anti-aliasing: the scene draws its depth into the pair the next frame's wet ground reads, no copy | +0.047 +- 0.007 ms (3.3 %) |
 | both | | +0.071 +- 0.012 ms (5.1 %) |
 | no switch | the painted signs' glow pass runs BEFORE the wet ground's copy | see below |
 

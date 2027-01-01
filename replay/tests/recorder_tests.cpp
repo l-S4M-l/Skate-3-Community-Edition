@@ -329,6 +329,19 @@ int main() {
         }
     }
 
+    { // ==== skater tags ==== a tag is there from the frame it came on to the one it went, never blended away
+        Recorder tagged;
+        const skate3::viewer::SkaterTags on{{skate3::viewer::tagged_player, 8}, {1200, 16}};
+        for (int t = 0; t < 30; ++t) {
+            tagged.stamp(static_cast<std::uint64_t>(t), t >= 10 && t < 20 ? on : skate3::viewer::SkaterTags{});
+            tagged.capture(t * step, t == 0, snapshot, joints, camera, {});
+        }
+        const auto at = [&](double frame) { return tagged.sample(tagged.first() + frame * step).tags; };
+        check(at(9.3).empty() && at(9.7) == on && at(15.5) == on && at(19.3) == on && at(19.7).empty(), "a replay's frames keep their tags");
+        check(skate3::replay::tags_from_text(skate3::replay::tags_text(on)) == on && skate3::replay::tags_text({}) == "-" &&
+              skate3::replay::tags_from_text("-").empty(), "and a demo's note of them comes back");
+    }
+
     if (failures) { std::printf("replay_recorder_tests: %d failure(s)\n", failures); return EXIT_FAILURE; }
     std::printf("replay_recorder_tests: all passed\n");
     return EXIT_SUCCESS;

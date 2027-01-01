@@ -3444,6 +3444,9 @@ team and to give the scripts the calls they make there.
   number).
 - Skate 1 battles, custom map games and challenge packs have their team games too.
 
+**Tags over the skaters** (2027-01-01). Bits 0x0018 of the frames' flags word (`Session::RIDE_OPTIONS`, `RemoteView::options`): the mod options of that
+player's which have a tag (replay/demo mod_options.hpp), by the same two bits. Older builds do not read them.
+
 **Teams without the servers' help** (`tools/deck_viewer/online_teams.hpp`). The Skate 2 port's servers know no teams.
 - A team game is a challenge of its own, `<game>~team` under the key `hash("skate3-native/team/" + the game's key)`: only builds that have it meet in it.
 - A pick (none, red, blue) is each player's own: two free bits of the lobby frames' flags word, and a vote note on the round's first facts, so all games

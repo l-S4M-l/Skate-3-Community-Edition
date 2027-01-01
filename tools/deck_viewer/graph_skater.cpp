@@ -1235,7 +1235,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     if (I.board_ground && I.board_ground->part_contact) {
         part_contact = *I.board_ground->part_contact;
         wheel_contact = part_contact[0] || part_contact[1] || part_contact[2] || part_contact[3];
-        trucks_or_deck = part_contact[4] || part_contact[5] || part_contact[6];
+        trucks_or_deck = I.board_ground->trucks_or_deck.value_or(part_contact[4] || part_contact[5] || part_contact[6]);
         anything_in_contact = wheel_contact || trucks_or_deck; // Collision 3477
     }
     std::int32_t wheel_count = 0;

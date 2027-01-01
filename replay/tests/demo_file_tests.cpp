@@ -260,6 +260,32 @@ int main() {
             check(scripted.ok && !scripted.sealed && demo::check_seal(dir / "scripted.s3demo") == demo::Seal::none, "a run not begun sealable writes no seal");
             demo::set_seal_key({});
         }
+        { // ==== beats ==== one a second of a run, afresh (" 1") past a break; a clip keeps its own and the one before it
+            demo::History h;
+            h.begin(header);
+            std::int64_t ms = 1000;
+            const auto frame = [&](int ticks, int after) {
+                ms += after;
+                h.frame_time(std::chrono::steady_clock::time_point(std::chrono::milliseconds(ms)), std::chrono::system_clock::time_point(std::chrono::milliseconds(ms + 5)));
+                for (int i = 0; i < ticks; ++i) h.record(rows[h.ticks() % rows.size()]);
+            };
+            for (int i = 0; i < 130; ++i) frame(1, 16);
+            frame(1, 121);
+            for (int i = 0; i < 60; ++i) frame(1, 16);
+            check(h.notes() == std::vector<demo::Note>{{0, "beat", "1016 1021 1"}, {60, "beat", "1976 1981"}, {120, "beat", "2936 2941"}, {130, "beat", "3201 3206 1"}, {190, "beat", "4161 4166"}},
+                  "a beat on the first tick, then every 60 ticks, afresh after a break");
+            const fs::path file = dir / "beats.s3demo";
+            check(demo::History::write_clip(*h.copy_clip(125, h.ticks()), file).ok && demo::read(file).notes == std::vector<demo::Note>(h.notes().begin() + 2, h.notes().end()),
+                  "a clip has its own beats and the one before it");
+            h.begin(header);
+            frame(1, 16);
+            check(h.notes().size() == 1 && h.notes()[0].value.ends_with(" 1"), "a new run starts them afresh");
+            auto tas = header;
+            tas.set("tas", "1");
+            demo::File made;
+            made.header = tas;
+            check(demo::run_text(made).starts_with("Tool-assisted") && demo::run_text(back).empty(), "a TAS export says so, another demo nothing");
+        }
         { // a history keeps its round events and gives them to every clip; a new run starts without them
             demo::History h;
             h.begin(header);
@@ -347,6 +373,10 @@ int main() {
             check(round_trip && mo::text(0) == "-" && mo::text(edge) == "skate_out_of_bounds,no_invisible_walls", "a set of options comes back from its text");
             check(mo::from_text("moon_gravity,no_board_magnetism") == mo::no_magnetism, "an option this build does not know is left out");
             check(mo::with_text(edge) == ", with Skate Out of Bounds, No Invisible Walls on" && mo::with_text(0).empty(), "the player reads the rows' names");
+            mo::list.push_back({64, "low_gravity", "Low Gravity", true}); // ==== skater tags ==== one with a tag, as a pack of the PC's own adds it
+            mo::list.push_back({128, "big_pop", "Big Pop", true});
+            check(mo::from_text(mo::text(64 | edge)) == (64 | edge) && mo::tagged(~0u) == 192 && mo::tagged(edge) == 0, "an added option is kept, and only it has a tag");
+            check(mo::tag_text(192 | edge) == "LOW GRAVITY + BIG POP" && mo::tag_text(edge).empty(), "the tag's words");
             demo::OptionSearch plain;
             check(plain.options() == 0 && !plain.again(500, 0) && plain.options() == 0, "a difference no option explains: no other play");
             demo::OptionSearch both;

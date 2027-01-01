@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 NOBODY'S TURN IS SKIPPED WHEN SOMEBODY LEAVES OR COMES BACK (2027-01-01, branch `online-turn-skips` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
-  session Online; user: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running"; not merged, not pushed)
+  session Online; user: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running"; merged into CE main 2027-01-01; not pushed)
 - The fault is in Skate 3's own scripts: the online 1-Up, and the Spot Battle where it runs on Skate 3's script. Skate 2's scripts do not have it.
 - 1-Up: when the runner leaves, the script also takes the next player out of the round, and out of the whole 1-Up. Five such cases, all in
   research/ONLINE.md "Turns kept when somebody leaves, joins or comes back".
@@ -36,6 +36,23 @@ NOBODY'S TURN IS SKIPPED WHEN SOMEBODY LEAVES OR COMES BACK (2027-01-01, branch 
   console players on a local server (1-Up and Spot Battle, the runner vanishes and signs in again, one with an older game): right order, same states.
 - NOT checked: the whole game with a window, over the internet, a 1-Up / Spot Battle with more than four players, team games (they keep the old rule).
 - Left: the Rust port runs the same Skate 3 1-Up script; the fix would have to go there too before its players have it.
+
+A PLUGIN MOD CAN HAVE A PAGE IN THE LAUNCHER (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/modding/PLUGINS.md "A page in the launcher".
+- A plugin pack with a signed `mod/launcher_page.py` has a button in the sidebar while it is installed (launcher/gui/mod_pages.py, main_window.py `_show_mod_pages`). Without such a pack nothing changes.
+- Checked: every launcher test (426 with the 6 new ones; the four about window sizes need a real screen, offscreen they fail with and without this), and a real pack in the real window.
+- State: on main. In players' hands with the next launcher release.
+
+GITHUB'S 21 COMMITS JOINED, AND TAGS OVER THE SKATERS (2027-01-01, branch `join-github-jan01` on CE main 172c8a7c + GitHub main 28c3dbe1;
+  merged into CE main 2027-01-01; not pushed)
+- The join: ten clashes, all in the ray tracing and the notes. Ray Quality's half and quarter size reflection passes read the surface's bumps, grain and
+  gloss as the full-size one does; wet ground keeps its own look. Two renderer performance switches moved to free bits (research/PERFORMANCE.md).
+- Skater tags: a mod option (replay/demo mod_options.hpp, a list that can be added to) can have a tag. Its name stands over the skater while it is on, drawn with
+  him and kept inside the picture while he is in it: live, in the Replay Editor, in videos (Skater Only and its mask too), and over other players online. None of the
+  built-in options has one. Demos: research/DEMO_FILES.md; online: two bits of the flags word, research/ONLINE.md. `tools/deck_viewer/ride_points.hpp`: your own PC's additions.
+- Checked: full build, 300 of 300 tests (without world_query_candidate; Skate 1 and 2 discs there). Hidden on University, 1080p, ray quality High: night in the
+  rain and day against the exe before the join, at most 0.3 of 255 apart in the mean, no mirror on the wet ground, no dot patterns. Three PB demos of older builds
+  play back bit for bit. A tag: live, in the editor, in a video, in a Skater Only video and its mask, in a demo saved and loaded again.
+- NOT checked: Ray Quality Low, Medium and Ultra, AMD and Intel cards, speed, by hand in play.
 
 OLDER INTEL CHIPS CRASHED AT EVERY START (2026-12-31, branch `intel-old-driver` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
   session bug shi; user sent GitHub issue 41; same crash as issue 30; merged into CE main 2027-01-01; not pushed)
@@ -51,7 +68,7 @@ OLDER INTEL CHIPS CRASHED AT EVERY START (2026-12-31, branch `intel-old-driver` 
 SHADERS READ ONCE MORE, TWO COPIES GONE (2026-12-31, branch `shader-squeeze` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session performance bugs;
   user: "just start auditing shader code and try and optimize more shi, that includes like graphics overhaul too"; merged into CE main 2027-01-01; not pushed)
 - About 9 % less card time in the rain without anti-aliasing (1.58 to 1.44 ms, University, the user's own look), 0.02 ms elsewhere. No more fps on the user's PC: the processor is the limit there.
-- Kept: `perf_post_swap` (100000000000), `perf_weather_depth` (200000000000), and the signs' glow pass before the wet ground's copy. Only vk_renderer.cpp, no shader changed.
+- Kept: `perf_post_swap` (400000000000), `perf_weather_depth` (800000000000), and the signs' glow pass before the wet ground's copy. Only vk_renderer.cpp, no shader changed.
 - Dropped after measuring, with numbers: opacity micromaps, the sun by the shadow map in rays, two more. research/PERFORMANCE.md section 26.
 - Checked: full build without warnings, ctest 298 of 298 (without world_query_candidate); Vulkan's validation layer in the rain, with 4 x anti-aliasing and with every ray: 0 messages; stills, both on against both off: University in the rain 0.03 % of the pixels by at most 2 of 255, DownTown dry 0.001 % by 2, Skate 2 in the rain 0.005 % by 2, DownTown in the rain no more than two equal runs, University with every ray 0.05 of 255 in the mean.
 - NOT checked: AMD and Intel cards, by hand in play, a gain on a slower card.
@@ -303,15 +320,57 @@ HD TEXTURES FOR SKATE IT'S 14 MAPS (2026-12-30, branch `hd-textures-skate-it` on
   two more took 12 and 14 s, the cause was not found. One run of the upscaler died by itself (python, 0xc000070a) and went on after a restart.
 - How it is made, numbers: research/modding/HD_TEXTURES.md "Skate It".
 
+DEMO FILES: ONE MORE LINE A SECOND (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/DEMO_FILES.md "The beat line".
+- A run keeps one `beat` event about once a second; the seal covers it, a playback does nothing with it. Older builds skip it: tried with the readers of c9a810ef^, v.0.5.2 and V.0.5.5.
+- The check (`--demo-verify`, Validate) says when a demo was made with the TAS tools (`set tas 1`). The verdict and the exit code are as before.
+- Checked on 4b8b1368: full build, ctest 298 of 298 (-E world_query_candidate); hidden University rides recorded and verified (2522 ticks), one with a pause, one at 200 ms a frame;
+  a demo of 2026-12-25 still verifies; Validate in the Replay Editor.
+- NOT checked: HDR, the playtest build, and a build together with e654a3ce (queued). State: on main.
+SKATE 1'S BOARDS ARE THE RIGHT WAY UP (2027-01-01, branch `claude/s1-boards-way-round-8ca046`, a side session of "Core: S3CE"; user: "the skate 1 boards are
+  upside down"). research/CREATE_A_SKATER.md "Skate 1's boards were upside down".
+- Skate 1's decks have their graphic half a turn round on the map; the game laid it on Skate 3's deck as it was, so every Skate 1 graphic was end for end
+  (Edit Skater, on the street, online, replays). `turn_skate1_deck` turns it. Skate 2's own decks were right.
+- The pros' boards in Edit Skater had a rule that turned all of Skate 1's and 30 of Skate 2's and Skate 3's the wrong way (`marquee_deck_texture`): gone.
+- 63 of those pros' boards stood on their head in the menu's pictures: turned, and the picture tool takes decks nose first as the game's own are.
+- Saved skaters are built again by themselves (`foreign_cosmetics_build_version` 13: a branch that raises it too needs the higher one plus one). HD packs still fit.
+- Checked from the game files alone: every deck and pros' board mesh of the three games, 145 pros' boards drawn from their own meshes, 53 Skate 1 decks with the turn (each where its
+  own game has it; with the old code none was).
+- NOT checked yet, queued in the shared queue: that it compiles, the tests (new: `puppet_board`'s graphics, `foreign_cosmetics`, `hd_textures`), pictures in the running game, online, an
+  HD pack's deck in the game.
+- State: on main by the user's word (2027-01-01, "just push it"), before it was built.
+RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
+  tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
+- High / Medium / Low at 2560 x 1440, everything on, dusk, still camera: University 106 / 144 / 162 fps (before 93 / 93), San Vanelona 91 / 143 / 171 (76 / 79), Industrial 117 / 174 / 193 (98 / 101).
+  Low and Medium trace at half, a third or a quarter of the size and make the picture even again; High only lost work nobody sees. Ultra and rendered videos have none of it.
+- A map's structures and the ray programs are made behind the loading screen; the first frame stands still 0.12 s at University (0.63) and 0.3 in San Vanelona (1.5), and no more 3 s after an update.
+- Checked: full build, ctest 298 of 298, four maps loaded twice, the validation layer with synchronisation (no message), 42 still pictures and 40 rides against the old Medium (no more flicker; the builds before the last loading fix, the last 18 and 12 with these shaders), settled pictures over
+  time by day, two readers through the whole change (they found a crash in the first load; mended and tested).
+- NOT checked: any card but the RTX 3070, HDR, Party Play, a rendered video, snow, play by hand. Open: one ray pass slowed down half way in two of the comparison runs, never in a plain run (RAY_TRACING.md 6).
+- Left for later: San Vanelona's list of sign lights is made anew every 4 m (2 to 3 ms of the processor); three waits for the card when another player's skater joins with rays on.
+
+THE ERIC SHIRT: NO T-SHIRT THROUGH IT, AND WORN OPEN (2026-12-29, branch `claude/eric-shirt-open-e8b406`, a side session of "Core: S3CE"; user, with two pictures: "fix this and make it
+  openable pls"). research/CREATE_A_SKATER.md "The undershirt came through".
+- Skate 3's undershirt goes behind the Skate 1 / Skate 2 top worn over it (`tuck_undershirt`, `trim_undershirt`): Eric, Alex Chalmers, Fabio, Seb, Jerry Hsu and Skate 2's ten open tops. Skate 1's
+  pros' tops and Skate 2's open ones swell with Body Shape as Skate 3's long tee: no ledges, no belly through the front.
+- Edit Clothing > Wear Style on the Eric Shirt: Option 2 is worn open, on Skate 3's own open shirt, with the Undershirt row. Not Skate 1's other 23 button shirts (their pictures are laid out differently).
+- Merged with the sleeves (`claude/s1-shirt-collars-d63a3c`, fefda7fc), their work untouched; their `collar_fit` leaves the open style out. `foreign_cosmetics_build_version` 12.
+- Checked with single files built against another worktree's libraries: ctests `undershirt_fit` (new) and `collar_fit`, all tops before and after drawn and looked at, Skate 3's own the same to the bit.
+- On main 79ec4c49 (2026-12-31): the changed files compile without a warning; ctests `undershirt_fit`, `collar_fit` and `waist_fit` pass, linked with the ray tracing worktree's libraries.
+- NOT checked yet, queued in the shared queue (`build/eric/all.sh`): the full build, the full test run, pictures in the running game, the Wear Style and Undershirt rows in Edit Skater, a ride (the open shirt's cloth).
+- State: on main by the user's word (2026-12-31, "fire just push now"), before its full build and before it was seen in the game.
+
 RAY TRACING, THIRD ROUND OF SPEED-UPS (2026-12-31, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "push any new optimisations", "push it")
 - Built and tested whole (3a0cae2a, 2026-12-31 14:32): full build without an error, ctest 297 of 297. That is also the first whole test of what went to main unbuilt today: no cube map under ray traced
   reflections (issue 37), Skate 1's sleeves with the trick name fix, the speed-ups below. The wet ground's second lamp post (issue 37) is repaired in it: no march through the screen where the rays know the answer.
-- NOT done yet: pictures, the validation layer, the flicker ride and the timings of this round (job `ray-tracing-pics`, `build/rt/pics3.sh`); the savings are estimates until then.
+- Done 2026-12-31 evening: the timings and the flicker rides (section 9), sea, wall, canal, trees and snow with and without the speed-ups (the same picture).
 - Traced reflections turn the cube maps off by themselves (c0dfb08d; user: "auto turn off the cubemap reflections", issue 37; section 10). Built and tested whole as 74575864 (2026-12-31 18:29): ctest 297 of 297;
   the issue 37 chat read it through and takes the pictures (dropped objects, glasses, a waterfall).
 - In, each with its switch (`PerfBit`, research/RAY_TRACING.md 9): Industrial's sea mirrored once, not twice (also with the rays off); with rays no planar water picture while no water is in sight
   (VK_EXT_conditional_rendering, where the card has it); the Christmas trees' depth first; the signs' list walked with less work.
-- OFF until a ride shows no flicker (SKATE3_PERF_ON=2000000000): rough reflections by one ray for 2 x 2 pixels, the largest saving in San Vanelona.
+- On since the rides showed no added flicker (82c077c8): rough reflections by one ray for 2 x 2 pixels. Off again: the passes with no wait between them (they cost time). The wet ground by the last frame's picture stays off
+  (it saves nothing, two blind readers split on its look).
+- 82c077c8 also: the skater takes the colour of a closed place's light (a red tunnel), dust and the cigarette's smoke take a custom sky's light (they stayed at full daylight at night), a video set to "as in the game" sends all its rays.
+- 82c077c8 built and tested whole (2026-12-31 20:01): ctest 298 of 298, Eric's shirt (df5a9f75) with it. Seen in San Vanelona's red tunnel at night: the shirt takes the red, the smoke by the face stays dim (at most 101 of 255, 239 before).
 - Two readers went through it before the merge; what they found is in. Reports: the hub's notes folder, `rt-deep-dive\hunt-2026-12-31`.
 - With it: Skate 1's long sleeves and the replay trick name fix (459e1d90, built and tested on 5a86d4cb: 296 of 296; their pictures are still to come). Their own entries are below.
 
@@ -319,9 +378,10 @@ NO CUBE MAP UNDER RAY TRACED REFLECTIONS (2026-12-31, branch `claude/rt-cube-map
   next update", then "push")
 - Where a reflection's ray met nothing, the reflection source's cube map (Live, Baked or Game) stayed there, with a second, wrong street in it. Now that ray shows the sky: a cube of the
   map's sky alone, drawn as the scene draws it (`ray_sky_image`, `record_reflection` with `sky`, `sky_cube_faces`). Glass, soft surfaces and wet ground. No new setting. research/RAY_TRACING.md 10.
-- PUSHED TO MAIN AT THE USER'S WORD BEFORE THE BUILD WAS DONE: when it went up only `ray_mirror.frag` had been compiled, by itself. The full build was running; no test, no picture and no timing yet.
-  A playtest or release from main waits for that result, which goes in here.
-- Still a cube map, by reading the code: a shiny surface behind a pane of glass, dropped objects and characters, the sea, what is over 400 m away.
+- On main, built and tested with the rest of the day's ray tracing (74575864: 297 of 297). Also in it: a lamp post stood in a puddle twice (the wet ground's march over the last picture lay on the rays' answer).
+- Looked at in hidden pictures: University's glass tower, glass roof and puddles, day and night, San Vanelona, Industrial: Live, Baked and Game are nearly the same picture now. No cost measured: 12.5 to 13.0 ms a frame
+  against 12.8 to 13.5 before (2560x1440, High, one run each, about 0.3 ms of noise). A moving camera flickers no more than before. Ray tracing off: the same picture. Numbers: research/RAY_TRACING.md 10.
+- Not looked at: rain falling, lightning, HDR, Render Video, a shiny dropped object (the three tried are dull).
 - For `claude/rt-speed-3`: `ray_mirror.frag` writes no -1 any more and `s3_ray_mirror.a` is 0 or 1; its `lone` and `beside` lines meet these. An old `ray_mirror.spv` in a sweep shows black.
 
 SKATE 1'S LONG SLEEVES (2026-12-29, branch `claude/s1-shirt-collars-d63a3c`, a side session of "Core: S3CE"; user, with a picture: "fix these arms look ass
