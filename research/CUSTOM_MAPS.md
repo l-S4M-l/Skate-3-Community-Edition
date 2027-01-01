@@ -603,10 +603,13 @@ multi-draw-indirect batches as before. Retail islands keep TU3's order. SKATE3_F
 
 The packer (map_pack.cpp build_lods) cuts the welded mesh into 32 m cells (by triangle centre) and each cell's piece of one opaque
 material is simplified twice (assets/mesh_simplify.cpp: quadric edge collapse, half-edge only, so no new vertex; a collapse that
-turns a triangle more than ~75 degrees from its own original normal or leaves a sliver is not taken; error caps about 3 cm and
-15 cm), to about a quarter and a sixteenth (kept only when it saves at least a fifth). Locked: every position two vertex records
-share (UV / material seams), every vertex two pieces share, both ends of every open edge, so any mix of levels meets without
-cracks. Distances: level 0 below 48 m, level 1 to 128 m, level 2 beyond (the eye to the cell's box). Blended pieces keep their one
+turns a triangle more than ~75 degrees from its own original normal or leaves a sliver is not taken; error caps about 4 cm and
+20 cm), to about a quarter and a sixteenth (level 1 kept only when it saves a fifth, level 2 a tenth; either may be missing).
+Locked: every position two pieces share, so they meet there at any mix of levels. The vertices at one position (a texture seam, a
+hard edge) move together, each onto the vertex whose texture runs on (at most 6 / 30 cm of slide); seams and open edges keep their
+line; a piece keeps nine tenths of its surface (leaf cards). Loose parts under 20 cm are left out at level 1, under 50 cm at level
+2. Until 2027-01-01 every double corner was locked: on a real town (its models are almost all seams) the last level kept 99 % of
+the solid triangles, now about 72 %. Distances: level 0 below 48 m, level 1 to 128 m, level 2 beyond (the eye to the cell's box). Blended pieces keep their one
 level. MESH holds every level's triangles in runs (cell, level, material); LODS lists the runs.
 - The game: custom_map::File::lods (parse checks they cover the mesh in order), visual_lods (visual_map's order: an unseen
   material's runs dropped), debug_viewer attach_map_islands makes them RetailIslands with lod_near / lod_far (group = cell);

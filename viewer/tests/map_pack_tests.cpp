@@ -238,6 +238,49 @@ int main() {
             check(upright, "no triangle is flipped (" + std::to_string(down) + " turned over, " + std::to_string(level) + " flat)");
             const auto none = skate3::assets::simplify::simplify(grid, tris, std::vector<std::uint8_t>(grid.size(), 1), 10, 1e-6);
             check(none.indices.size() == tris.size(), "with every vertex locked nothing changes");
+
+            // the same grid as a town has it: two textures (a seam down the middle, both sides with their own vertices there), its edge open
+            namespace sm = skate3::assets::simplify;
+            std::vector<std::array<float, 3>> town;
+            std::vector<sm::Corner> corners;
+            std::vector<std::uint32_t> faces;
+            for (int half = 0; half < 2; ++half) {
+                const auto base = static_cast<std::uint32_t>(town.size());
+                for (int y = 0; y < n; ++y)
+                    for (int x = 0; x <= 10; ++x) {
+                        town.push_back({static_cast<float>(x + 10 * half), 0.f, static_cast<float>(y)});
+                        corners.push_back({{0.f, 1.f, 0.f}, {x * 0.1f + 5.f * half, y * 0.1f}, {}});
+                    }
+                for (int y = 0; y + 1 < n; ++y)
+                    for (int x = 0; x < 10; ++x) {
+                        const std::uint32_t a = base + y * 11 + x, b = a + 1, c = a + 11, d = c + 1;
+                        faces.insert(faces.end(), {a, c, b, b, c, d});
+                    }
+            }
+            const std::vector<std::uint8_t> open(town.size(), 0);
+            const auto area = [&](const std::vector<std::uint32_t>& t) {
+                double sum = 0.0;
+                for (std::size_t i = 0; i + 2 < t.size(); i += 3) {
+                    const auto &a = town[t[i]], &b = town[t[i + 1]], &c = town[t[i + 2]];
+                    sum += std::abs((double(b[0]) - a[0]) * (double(c[2]) - a[2]) - (double(c[0]) - a[0]) * (double(b[2]) - a[2])) / 2;
+                }
+                return sum;
+            };
+            const auto seamed = sm::simplify(town, faces, open, 4, 1e-6, corners, 0.01);
+            bool own_side = true; // no triangle has one corner in the one texture and one in the other
+            for (std::size_t i = 0; i + 2 < seamed.indices.size(); i += 3) {
+                const auto side = [&](std::size_t k) { return corners[seamed.indices[i + k]].uv[0] >= 4.f; };
+                own_side = own_side && side(0) == side(1) && side(1) == side(2);
+            }
+            check(seamed.indices.size() / 3 <= 40, "a grid of two textures simplifies across its double corners (800 to " + std::to_string(seamed.indices.size() / 3) + " triangles)");
+            check(own_side && std::abs(area(seamed.indices) - 400.0) < 1e-3, "each side keeps its own texture, and the grid its outline");
+            auto bent = corners; // a texture that does not run on evenly stays where it is
+            for (std::size_t v = 0; v < bent.size(); ++v) bent[v].uv[0] += 0.05f * static_cast<float>(v % 3);
+            check(sm::simplify(town, faces, open, 4, 1e-6, bent, 0.01).indices.size() > faces.size() / 2, "no collapse that would slide the texture");
+            town = {{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f}, {1.f, 0.f, 1.f}, {0.f, 0.f, 1.f}}; // a leaf card with both its faces
+            const std::vector<sm::Corner> leaf{{{0.f, 1.f, 0.f}, {0.f, 0.f}, {}}, {{0.f, 1.f, 0.f}, {1.f, 0.f}, {}}, {{0.f, 1.f, 0.f}, {1.f, 1.f}, {}}, {{0.f, 1.f, 0.f}, {0.f, 1.f}, {}}};
+            const std::vector<std::uint32_t> card{0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0};
+            check(sm::simplify(town, card, std::vector<std::uint8_t>(4, 0), 0, 1.0, leaf, 1.0).indices.size() == card.size(), "a leaf card does not collapse to nothing");
         }
 
         { // ==== custom maps ==== a .blend from another player is exported with the Python it carries switched off
