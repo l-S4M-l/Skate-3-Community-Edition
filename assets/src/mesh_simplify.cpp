@@ -32,6 +32,9 @@ struct Quadric {
     }
 };
 
+// Triangles a collapse may gather at one vertex: each later collapse there walks them all, against each other (a zone's packing hung on it).
+constexpr std::size_t kMostAround = 128;
+
 struct Collapse {
     double cost;
     std::uint32_t from, to;
@@ -221,6 +224,7 @@ Result simplify(std::span<const std::array<float, 3>> positions, std::span<const
         }
         if (common > shared_faces) continue;
         if (border[c.from] && shared_faces != 1) continue; // (an open edge shortens along itself only)
+        if (around[c.from].size() + around[c.to].size() > kMostAround) continue;
         // no triangle may flip or collapse to a sliver, and the whole keeps nine tenths of its surface (leaves, thin sheets)
         bool ok = true;
         double loss = 0.0;

@@ -238,6 +238,24 @@ int main() {
             check(upright, "no triangle is flipped (" + std::to_string(down) + " turned over, " + std::to_string(level) + " flat)");
             const auto none = skate3::assets::simplify::simplify(grid, tris, std::vector<std::uint8_t>(grid.size(), 1), 10, 1e-6);
             check(none.indices.size() == tris.size(), "with every vertex locked nothing changes");
+            {
+                constexpr int wide = 121; // 480 locked vertices round the edge: without a limit the middle becomes one fan of them all, and a dense piece never ends
+                std::vector<std::array<float, 3>> field;
+                std::vector<std::uint8_t> edge;
+                std::vector<std::uint32_t> faces;
+                for (int y = 0; y < wide; ++y)
+                    for (int x = 0; x < wide; ++x) {
+                        field.push_back({static_cast<float>(x), 0.f, static_cast<float>(y)});
+                        edge.push_back(x == 0 || y == 0 || x == wide - 1 || y == wide - 1 ? 1 : 0);
+                        const std::uint32_t at = y * wide + x;
+                        if (x + 1 < wide && y + 1 < wide) faces.insert(faces.end(), {at, at + wide, at + 1, at + 1, at + wide, at + wide + 1});
+                    }
+                std::vector<int> around(field.size());
+                const auto light = skate3::assets::simplify::simplify(field, faces, edge, 4, 1e-6).indices;
+                for (const auto v : light) ++around[v];
+                const int most = *std::max_element(around.begin(), around.end());
+                check(light.size() * 10 < faces.size() && most <= 128, "a simplified field gathers at most " + std::to_string(most) + " triangles at a vertex");
+            }
 
             // the same grid as a town has it: two textures (a seam down the middle, both sides with their own vertices there), its edge open
             namespace sm = skate3::assets::simplify;

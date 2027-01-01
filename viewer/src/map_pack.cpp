@@ -16,6 +16,7 @@
 #include <bcrypt.h>
 #include <compressapi.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <map>
@@ -23,11 +24,13 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <future>
 #include <iterator>
 #include <set>
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace skate3::viewer {
@@ -408,8 +411,8 @@ LodResult build_lods(const Bytes& welded, const cm::File& file, MapPackReport& r
         }
     }
 
-    // the levels
-    for (auto& c : cells)
+    // the levels: no piece depends on another, so the cells are shared out over the processor
+    const auto make_levels = [&](Cell& c) {
         for (auto& p : c.pieces) {
             auto& full = p.levels[0];
             for (const auto t : p.triangles) full.insert(full.end(), {indices[3 * t], indices[3 * t + 1], indices[3 * t + 2]});
@@ -424,6 +427,14 @@ LodResult build_lods(const Bytes& welded, const cm::File& file, MapPackReport& r
             auto two = lighter(last, 16, 4, kLevel2Error, kLevel2Slide, kLevel2Loose);
             if (two.size() <= last.size() * 9 / 10 && !two.empty()) p.levels[2] = std::move(two);
         }
+    };
+    {
+        std::atomic<std::size_t> next{0};
+        std::vector<std::future<void>> workers;
+        for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
+            workers.push_back(std::async(std::launch::async, [&] { for (std::size_t c; (c = next++) < cells.size();) make_levels(cells[c]); }));
+        for (auto& w : workers) w.get();
+    }
 
     // runs: per cell, per level, per material
     std::vector<std::uint32_t> out_indices;
