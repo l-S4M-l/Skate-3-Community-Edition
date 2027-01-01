@@ -100,8 +100,9 @@ stay as they are without that data). research/ONLINE.md "Revert maps, Hall of Me
   `online_hall_of_meat` checks hom_univ_01's result rows carry each player's bail score.
 - **Test aid**: `--online-race-gates N` (HOST) moves the local skater into the next course volume every N ticks of run_heat, so hidden
   clients race to the finish over the real trigger test and facts.
-- **Test aid**: `SKATE3_ONLINE_TEST_BAIL=<ticks>:<limit>:<up m/s>` (HOST) bails on every turn of this game's own, thrown up so the fall
-  breaks bones. Without the third number it stays the one bail at a round tick it was.
+- **Test aid**: `SKATE3_ONLINE_TEST_BAIL=<ticks>:<limit>:<up m/s>[:<ahead m/s>:<spin rad/s>]` (HOST) bails on every turn of this game's own,
+  thrown up so the fall breaks bones, and ahead and tumbling with the last two. Without the third number it stays the one bail at a round tick
+  it was.
 
 ## 6. Runs: two hidden games on a local server (0.3.8, throwaway key), University
 
