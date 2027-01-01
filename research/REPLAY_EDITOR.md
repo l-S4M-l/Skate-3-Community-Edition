@@ -425,6 +425,11 @@ User: "Replay editor doesn't exiat in freeplay, it shouldn't exist anywhere else
   the others' heads (main.cpp, the online block's labels), and with the HUD row On not the session's player box (the online box with layout 11 is
   names alone; a round's scoreboard in a demo stays) nor the lines the session said ("X joined"): `PauseMenuHost::frame`, `editor_names`. All of
   it is back as the editor closes.
+- The others as recorded (2027-01-01, a player: "i can see players shadows skate by", "their outfits get updated in real time"): the recording
+  holds the other skaters' poses, but the soft shade under their boards (Dynamic Shadows) stood at the live boards, and a look taken up while
+  the editor was open went on the recorded skater. The shade now follows the recorded boards, and each look is kept with the tick it was taken
+  up at (`online_looks::WornLog`, at most 256), so a moment shows what was worn in it; the newest looks are back as the editor closes. Crossing
+  a change builds the look again, as a change in play does: that skater is missing for a moment.
 - Checked (local 0.3.7 server, one client, `--online-join`): ONLINE_FREESKATE's rows `[multiplayer] OnlineChallengeMap HostOptions
   PlayerList MyCareerTeam QuitSession [create] ReplayEditor [learn] TrickGuide(off) OnScreenHelp [options] ...`; pause, right, A:
   `FE push ReplayEditor`, the session on to a clean shutdown. Not run: the round-loading exit (no free skate session starts a round on

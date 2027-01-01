@@ -135,6 +135,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     // ---------------------------------------------------------------- Online (offline answers: IsNetworkGame() == 0)
     add("Online", "IsOnline", [&g](ChallengeRuntime&, Args) -> Out { return {boolean(g.online())}; }); // 0x82846248
     add("Online", "IsTeamChallenge", [&g](ChallengeRuntime&, Args) -> Out { return {boolean(g.team_challenge())}; }); // 0x82846340
+    add("Online", "KeepTurns", [](ChallengeRuntime&, Args) -> Out { return {boolean(false)}; }); // ==== online turns kept ==== CE's own: the online round answers it
     add("Online", "IsPlayerDisconnected", [&g](ChallengeRuntime&, Args a) -> Out { return {boolean(g.player_disconnected(geti(a, 0)))}; }); // 0x82847208
     add("Online", "GetLocalPlayerID", [&g](ChallengeRuntime&, Args) -> Out { return {num(g.local_player())}; }); // 0x828466C8
     add("Online", "GetNumOnlineSkaters", [&g](ChallengeRuntime&, Args) -> Out { return {num(g.player_count())}; }); // 0x82846778

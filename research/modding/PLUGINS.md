@@ -40,6 +40,14 @@ runs an unsigned one only with that env set; a checkout's build runs it and says
 The DLL is built with its own static C runtime (no Visual C++ redistributable needed) and `/Brepro`, so the same source gives the same
 bytes and a rebuild does not need a new signature.
 
+## A page in the launcher (2027-01-01, launcher/gui/mod_pages.py)
+
+Optional: `mod/launcher_page.py`, Python the launcher runs (PyQt5, its own `gui` and `backend` modules, what of Python's library it carries itself),
+with `TITLE`, `ICON` (a name of gui/icons.py; another one gives the mods icon) and `page(folder)`, which makes the widget from the installed mod's
+folder. It is code, so it is signed as the DLL is: `tools/sign_plugin.py mod/launcher_page.py` writes `launcher_page.py.sig`. Not signed, changed or broken:
+no page, and the launcher's log says why. main_window.py `_show_mod_pages` runs at every refresh: a mod installed, replaced or removed while the
+launcher is open shows at once (switched on or off makes no difference). Before a page goes its `closeEvent` is called. Tests: launcher/tests/test_mod_pages.py.
+
 ## The game's side (tools/deck_viewer/plugin_host.hpp / .cpp)
 
 - Found once a process: every folder of the given roots (and a root that is itself a pack) whose info.json says `plugin`, in folder

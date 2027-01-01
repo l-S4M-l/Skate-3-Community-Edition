@@ -1181,8 +1181,11 @@ struct Remote {
     // The audio records passed so far (Session::sample): the tick they are followed to.
     bool audio_following = false;
     std::uint32_t audio_tick = 0;
-    std::array<Steady, 4> steady; // its skater's place, its board's, its camera's from the skater and the camera's aim (keep_steady)
-    Steady head{10}; // its skater's head: a fast flip or a hard bail swings it to and fro eight times a second
+    // ==== steady ==== (keep_steady) its skater's hips, head and board (a fast flip or a hard bail swings them to and fro eight times a second;
+    // none of them flashes by going somewhere fast), its camera's place and aim, and that camera as it last was steady
+    Steady body{10, 1, 1.f, INFINITY}, head{10, 1, 1.f, INFINITY}, board{10, 1, 1.f, INFINITY}, camera_place, camera_aim;
+    std::optional<Mat4> camera;
+    float camera_fov = 60.f;
 };
 
 // ==== spectator ==== Whether the player of these frames plays the round as the one at `shown` is on show: in a game of turns, it is theirs.
@@ -1230,8 +1233,9 @@ struct RemoteView {
 };
 
 // ==== steady ==== What would flash on this screen is not shown (steady.hpp): another player's skater while it, its head or its board goes to
-// and fro or comes and goes, and the view through its camera while that does. The camera stays within 15 m of its skater, its field of view
-// what a game has. (160,000 recorded frames, bails included: five turns a second at most, 4.2 m away and 60 to 77 degrees.)
+// and fro or comes and goes, and their camera while that does: who watches them keeps its last steady picture until then. The camera stays
+// within 15 m of its skater, its field of view what a game has. (270,000 recorded frames, bails included: five turns a second at most, 4.2 m
+// away and 60 to 77 degrees, but for a bail that threw its skater off at 600 m/s: fast, and no flash.)
 inline void keep_steady(Remote& remote, RemoteView& view, double now) {
     const bool posed = view.pose.size() == wire_bones, drawn = posed && !view.turn_wait;
     const auto place = [&](std::size_t first, std::size_t last) { // of the wire's bones, each under the one before it, as to_puppet has them
@@ -1241,13 +1245,14 @@ inline void keep_steady(Remote& remote, RemoteView& view, double now) {
         return std::array<float, 3>{m[12], m[13], m[14]};
     };
     const auto body = place(1, 1), head = place(1, 8), board = place(25, 25); // the hips, the head by way of spine and neck, the board
-    const auto seen = [](bool there, const std::array<float, 3>& at) { return there ? std::vector<float>{at[0] * 4.f, at[1] * 4.f, at[2] * 4.f} : std::vector<float>{0.f, -1e6f, 0.f}; };
-    const bool body_steady = remote.steady[0](seen(drawn, body), now);
-    const bool head_steady = remote.head(seen(drawn, head), now);
-    const bool board_steady = remote.steady[1](seen(drawn && !scaled_away(view.pose[25]), board), now);
+    const auto seen = [](bool there, const std::array<float, 3>& at, float steps) { return there ? std::vector<float>{at[0] * steps, at[1] * steps, at[2] * steps} : std::vector<float>{0.f, -1e6f, 0.f}; };
+    const bool body_steady = remote.body(seen(drawn, body, 4.f), now);
+    const bool head_steady = remote.head(seen(drawn, head, 4.f), now);
+    const bool board_steady = remote.board(seen(drawn && !scaled_away(view.pose[25]), board, 4.f), now);
+    const bool still = body_steady && head_steady && board_steady;
     if (!posed) view.camera.reset(); // (not a skater's pose: never drawn, to_puppet)
+    Mat4 c = view.camera.value_or(identity());
     if (view.camera) {
-        Mat4& c = *view.camera;
         std::array<float, 3> off{c[12] - body[0], c[13] - body[1], c[14] - body[2]};
         const float away = std::hypot(off[0], off[1], off[2]);
         for (std::size_t k = 0; k < 3; ++k) {
@@ -1255,14 +1260,18 @@ inline void keep_steady(Remote& remote, RemoteView& view, double now) {
             c[12 + k] = body[k] + off[k];
         }
         view.camera_fov = view.camera_fov > 1.f ? std::clamp(view.camera_fov, 30.f, 110.f) : 60.f;
-        const bool place_steady = remote.steady[2]({off[0] / .3f, off[1] / .3f, off[2] / .3f}, now);
-        constexpr float turn = 9.55f; // six degrees of one are a step
-        const bool aim_steady = remote.steady[3]({c[4] * turn, c[5] * turn, c[6] * turn, c[8] * turn, c[9] * turn, c[10] * turn, view.camera_fov / 6.f}, now);
-        view.held = !place_steady || !aim_steady;
-        if (view.held) view.camera.reset(); // (who watches it has their own camera until then)
     }
-    const bool still = body_steady && head_steady && board_steady;
-    view.held |= !still;
+    const bool place_steady = remote.camera_place(seen(view.camera.has_value(), {c[12], c[13], c[14]}, 1.f / .3f), now);
+    constexpr float turn = 9.55f; // six degrees of one are a step
+    const bool aim_steady = remote.camera_aim({c[4] * turn, c[5] * turn, c[6] * turn, c[8] * turn, c[9] * turn, c[10] * turn, view.camera_fov / 6.f}, now);
+    if (!place_steady || !aim_steady) { // the last steady picture of theirs (none yet: who watches has their own camera)
+        view.camera = remote.camera;
+        view.camera_fov = remote.camera_fov;
+    } else if (view.camera) {
+        view.camera = remote.camera = c;
+        remote.camera_fov = view.camera_fov;
+    }
+    view.held = !place_steady || !aim_steady || !still;
     if (!posed || !still) view.pose.clear();
 }
 

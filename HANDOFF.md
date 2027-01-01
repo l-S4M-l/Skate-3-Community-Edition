@@ -28,8 +28,46 @@ GHOST SECONDS IN THE CHALLENGE MAKER (2027-01-01, branch `ghost-seconds` on CE m
   have Ghost Seconds On / Off for a Session Spot, manual map and revert map; Off at first, so nothing made before changes.
 - In the pack file: `"ghost_seconds": true`. Party Play and online both read it (`Host::cut_at_timer`); it is in the online key, so players with and without it
   do not meet. docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md.
-- Checks: `party_play_host_ready` plays 5 s pack challenges of the three types on the real graph: every run, the last too, is 5.0 s without and 7.0 s with.
+- Checks: `party_play_host_ready` plays 5 s pack challenges of the three types on the real graph: every run, the last too, is 5.0 s without and 7.0 s with. The button seen in a hidden
+  editor run (Session Spot, Revert Map; none for a 1 Up) and in the saved file; 300 of 300 tests on main 0e962538. Not played in an online round.
 - State: NOT merged.
+
+WATCHING SOMEONE IN AN ONLINE HALL OF MEAT, THE OTHERS IN A REPLAY (2027-01-01, branch `meat-spectate` on CE main c1ab4d11, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; merged into CE main 2027-01-01, not pushed; user: "hall of meat spectate breaks and we can't see their points", "shadows are a
+  bug when you have dynamic shadows on"; a player: "i can see players shadows skate by", "their outfits get updated in real time")
+- Their points: who watches a bail now has its score on the screen, the total alone (the rows are not sent). In a round from the facts
+  (online_challenge.hpp, `watched_bail`), for a spectator in a lobby or a free skate from the audio record, whose three Hall of Meat fields were sent empty.
+- The view: `keep_steady` took a skater flung off at hundreds of m/s for one that flashes, hid it and threw who watched back on their own skater for four
+  seconds. Going somewhere fast is no flash now; only to and fro is (ten times a second for the skater, its head and its board). A camera that does
+  flash stands still where it last was steady, and the view stays with the watched player while their skater is hidden.
+- The others in the Replay Editor: the soft shade under their boards stood at the live boards, and a look changed while it was open went on the recorded
+  skater. Both are the recording's now (research/REPLAY_EDITOR.md section 8).
+- The Game row's help text on the Online Challenge Map and in Party Play's Versus Options ran out of its box: the list of games is gone from it.
+- Checked: full build, 300 tests pass (4 skipped: discs). Two hidden games on a local server: six bails in a row, both see the other's score count up and
+  go once; the old build showed lone shades in the editor, this one none, and the looks go back with the timeline. 139 saved clips (272,000 frames)
+  through the real `keep_steady`: ordinary play never held, the clip "Crazy bail bug" keeps its skater and its view (before: both gone for 220 frames).
+- NOT checked: the join with `online-turn-skips` (clean, both touch online_challenge.hpp) is not built; a real Hall of Meat bail that broke the view (none
+  was sent; found from a saved online clip that did it); a video rendered across a change of outfit, where a few frames can be without that skater.
+
+NOBODY'S TURN IS SKIPPED WHEN SOMEBODY LEAVES OR COMES BACK (2027-01-01, branch `online-turn-skips` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
+  session Online; user: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running"; merged into CE main 2027-01-01; not pushed)
+- The fault is in Skate 3's own scripts: the online 1-Up, and the Spot Battle where it runs on Skate 3's script. Skate 2's scripts do not have it.
+- 1-Up: when the runner leaves, the script also takes the next player out of the round, and out of the whole 1-Up. Five such cases, all in
+  research/ONLINE.md "Turns kept when somebody leaves, joins or comes back".
+- Spot Battle: after somebody joined or came back, players who had gone went again, and the last run ended in the loading screen without its 2 s.
+- `kOneUpLeaverSource` and `kTu3SpotBattleEndSource` (missions/src/skate2_challenge.cpp); a leave is delivered before that tick's timers (online_challenge.hpp).
+- ONLY WHEN EVERY GAME IN THE ROUND HAS IT: each says so in its tick 0 notes; with a V.0.5.5 game or the Rust port in the round the old turns stay, the
+  same for all. The log says "turns after a leave or a join: kept" or "the game's own". No server change.
+- Checked: new ctest `online_turns` (about 1,460 games with a leave, a join or both at every part of a run: nobody skipped; with the old rule hundreds are),
+  `online_round_load_retail` (three games' 1-Up, the runner leaves), full build (one old warning, mixmap_runtime.hpp), ctest 300 of 300;
+  console players on a local server (1-Up and Spot Battle, the runner vanishes and signs in again, one with an older game): right order, same states.
+- NOT checked: the whole game with a window, over the internet, a 1-Up / Spot Battle with more than four players, team games (they keep the old rule).
+- Left: the Rust port runs the same Skate 3 1-Up script; the fix would have to go there too before its players have it.
+
+A PLUGIN MOD CAN HAVE A PAGE IN THE LAUNCHER (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/modding/PLUGINS.md "A page in the launcher".
+- A plugin pack with a signed `mod/launcher_page.py` has a button in the sidebar while it is installed (launcher/gui/mod_pages.py, main_window.py `_show_mod_pages`). Without such a pack nothing changes.
+- Checked: every launcher test (426 with the 6 new ones; the four about window sizes need a real screen, offscreen they fail with and without this), and a real pack in the real window.
+- State: on main. In players' hands with the next launcher release.
 
 GITHUB'S 21 COMMITS JOINED, AND TAGS OVER THE SKATERS (2027-01-01, branch `join-github-jan01` on CE main 172c8a7c + GitHub main 28c3dbe1;
   merged into CE main 2027-01-01; not pushed)
