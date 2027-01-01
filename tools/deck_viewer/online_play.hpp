@@ -2215,6 +2215,9 @@ public:
     // This game's audio record of the tick (online/audio_record.hpp): every frame carries the latest one, and the other
     // games play this skater's board from it.
     void set_local_audio(const net::SkaterAudioRecord& record) { local_audio_ = record; }
+    // ==== skater tags ==== HOST: the options of this player's that have a tag (mod_options.hpp), for the others to show: these bits of the flags word.
+    static constexpr std::uint32_t RIDE_OPTIONS = 0x0018;
+    void set_ride_options(std::uint32_t options) { ride_options_ = options & RIDE_OPTIONS; }
     // ==== replay editor online ==== the game is held under the Replay Editor (no ticks, so no frames of its own): update()
     // sends the last sample again, as from the character-creator set.
     void set_held_still(bool held) {
@@ -2564,9 +2567,6 @@ private:
         end_round();
     }
 
-    // ==== skater tags ==== HOST: the options of this player's that have a tag (mod_options.hpp), for the others to show: these bits of the flags word.
-    static constexpr std::uint32_t RIDE_OPTIONS = 0x0018;
-    void set_ride_options(std::uint32_t options) { ride_options_ = options & RIDE_OPTIONS; }
     std::uint32_t player_flags() const {
         return ride_options_ | (afk() ? Afk::FLAG : 0u) | online_teams::pick_flags(team_pick_)
              | (spectator() ? Afk::SPECTATOR | (watches() ? 0x0800u : 0u) : 0u); // ==== spectator ==== (TURN_WAIT_FLAG: nobody sees their skater stand there while they watch)

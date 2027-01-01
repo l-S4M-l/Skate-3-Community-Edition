@@ -810,6 +810,10 @@ was skated. The file said nothing about either switch.
   the file's. A TAS run keeps its start's too, and a new run made from inside it takes them along.
 - "Verified" names the ones that were on during the clip ("DEMO VERIFIED: ..., with Skate Out of Bounds, No Invisible Walls on"; also
   in Validate, the message box and the end notice): a run that had help is not shown as a plain one.
+- An option can have a tag (`Entry::tag`, 2027-01-01): its name stands over the skater while it is on. A round event `tags
+  <whom>:<option bits>,...` (`-` none; whom = an extra actor's instance, or 4294967295 for the player) says who had one from that
+  tick on, the online players included. The Replay Editor's frames take them from there (`Sample::tags`), so they are drawn whatever
+  this game's own options are. None of the three above has a tag.
 - A file without the line (an older build's, or the export of a TAS project made with one) plays with all three off, as it always
   did. At its first difference the game looks which of the three rules decided something in the last 600 ticks: an invisible wall
   within 3 m of the skater, of his way in the next 2 s or of the board; an out-of-bounds or grass surface that asks for something
