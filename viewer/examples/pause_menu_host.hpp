@@ -3,6 +3,7 @@
 // XInput button word and composited by a DebugViewer. Shared by the kinematic
 // playtest and the deck viewer; presentation and FE state only, never simulation.
 #include "skate3/viewer/debug_viewer.hpp"
+#include "host_points.hpp"
 #include "skate3/viewer/custom_map_world.hpp" // HOST: the custom maps the New Park screen lists (find_custom_maps)
 #include "skate3/io/long_path.hpp"
 #include "skate3/game_files.hpp"
@@ -3501,6 +3502,7 @@ public:
         }
         if(controller_only_){pause_vertices.clear();pause_batches.clear();draw_controller_cam();} // ==== controller cam ==== a video with no HUD
         render_video_picture(viewer,hud_vertices,hud_batches,editor_hud); // ==== render video ====
+        S3_HOST_UI(pause_vertices,pause_batches) // (host_points.hpp)
         viewer.set_ui_frame(pause_vertices,pause_batches);
         const auto& fe_blur=pause_fe->blur();
         render::ScreenBlur screen_blur;

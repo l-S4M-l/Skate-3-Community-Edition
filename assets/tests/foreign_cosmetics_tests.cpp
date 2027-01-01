@@ -274,6 +274,21 @@ std::size_t skull_through(const CasPartGeometry& hat, const CasPartGeometry& hea
 }
 
 void synthetic() {
+    { // ---- Skate 1's decks (user 2027-01-01: "the skate 1 boards are upside down"): the graphic half a turn round, the grip and the ply as they are
+        SkateTexture map{"deck", 512, 256, 0, std::vector<std::uint8_t>(512 * 256 * 4), nullptr};
+        for (std::size_t i = 0; i < map.rgba.size(); ++i) map.rgba[i] = static_cast<std::uint8_t>(i / 4 * 31 + i % 4 * 7 + i / 2048);
+        const auto was = map;
+        const auto texel = [](const SkateTexture& t, std::size_t x, std::size_t y) { return std::vector<std::uint8_t>(&t.rgba[(y * 512 + x) * 4], &t.rgba[(y * 512 + x) * 4] + 4); };
+        turn_skate1_deck(map);
+        check(texel(map, 0, 128) == texel(was, 457, 255) && texel(map, 457, 255) == texel(was, 0, 128) && texel(map, 100, 130) == texel(was, 357, 253),
+              "a Skate 1 deck's graphic is turned half a turn");
+        check(std::equal(map.rgba.begin(), map.rgba.begin() + 512 * 128 * 4, was.rgba.begin()) && texel(map, 458, 200) == texel(was, 458, 200) && texel(map, 511, 255) == texel(was, 511, 255),
+              "its grip and ply stay");
+        turn_skate1_deck(map);
+        check(map.rgba == was.rgba, "turned twice it is Skate 1's again");
+        turn_skate1_deck(map, true);
+        check(texel(map, 0, 128)[3] == 255 - texel(was, 457, 255)[3] && texel(map, 0, 0) == texel(was, 0, 0), "a bump map's directions turn with it");
+    }
     // ---- 1. the source set
     {
         CosmeticSources all;

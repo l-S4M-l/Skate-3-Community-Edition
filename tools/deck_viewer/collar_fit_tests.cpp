@@ -107,7 +107,7 @@ int main(int argc, char** argv) try {
         const auto& p = cas.parts.parts[static_cast<std::size_t>(i)];
         if (p.source != CosmeticSource::skate1 || p.flag(cac::is_skinned) || !seen.insert(p.model).second) continue;
         const auto m = live.db()->models.find(std::strtoull(p.model.c_str(), nullptr, 16));
-        if (m == live.db()->models.end() || (p.marquee && !long_sleeved(m->second))) continue;
+        if (m == live.db()->models.end() || (p.marquee && !long_sleeved(m->second)) || !m->second.attribute("Skate3Mesh").empty()) continue; // (a shirt worn open is Skate 3's mesh: undershirt_fit)
         cas.new_player(true);
         cas.record.installed[cac::outer_torso] = i;
         jobs.push_back({&m->second, CasLiveSkater::parse(cas.profile_text()), {}, {}, p.marquee});

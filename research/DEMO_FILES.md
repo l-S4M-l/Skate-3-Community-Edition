@@ -810,6 +810,10 @@ was skated. The file said nothing about either switch.
   the file's. A TAS run keeps its start's too, and a new run made from inside it takes them along.
 - "Verified" names the ones that were on during the clip ("DEMO VERIFIED: ..., with Skate Out of Bounds, No Invisible Walls on"; also
   in Validate, the message box and the end notice): a run that had help is not shown as a plain one.
+- An option can have a tag (`Entry::tag`, 2027-01-01): its name stands over the skater while it is on. A round event `tags
+  <whom>:<option bits>,...` (`-` none; whom = an extra actor's instance, or 4294967295 for the player) says who had one from that
+  tick on, the online players included. The Replay Editor's frames take them from there (`Sample::tags`), so they are drawn whatever
+  this game's own options are. None of the three above has a tag.
 - A file without the line (an older build's, or the export of a TAS project made with one) plays with all three off, as it always
   did. At its first difference the game looks which of the three rules decided something in the last 600 ticks: an invisible wall
   within 3 m of the skater, of his way in the next 2 s or of the board; an out-of-bounds or grass surface that asks for something
@@ -943,6 +947,14 @@ a run cost ten minutes of simulation before its first frame.
   manual"). A file without the line, and a TAS project from before with its exports, is scored as it was recorded, a revert counting on every tick of it
   (main.cpp `demo_old_revert_score`): with the new rule its combos could come out longer than recorded and an honest run would be refused. Any later change to
   what the scoring gives needs the next number and the same kind of branch.
+
+## The beat line (2027-01-01)
+- One more event, about one a second of a run: `e <tick> beat <ms> <ms> [1]`, the frame's time in ms, every 60 ticks. ` 1`: the count
+  starts afresh (the run's first tick, or more than 120 ms since the last frame with a tick: a pause, a load, a long frame).
+- Written by `History::frame_time` / `record` (history.hpp). A clip keeps its own and the one before it; the seal covers them; a playback does nothing
+  with them. Older builds skip an event they do not know (tried with the readers of c9a810ef^, v.0.5.2 and V.0.5.5), and a file without the line opens as before.
+- A check says after its verdict when the header has `set tas 1`: `DEMO RUN: Tool-assisted ...` (`run_text`), in Validate and the message box too. The
+  verdict and the exit code do not change.
 
 ## The steps on the render screen (2026-12-25, branch render-log; user: "rendering has like a log it shows so like opening demo pre render")
 - The first 10 to 15 s of a render are the hidden copy's own load. The screen knew only the frame count, so it said "0 %, about 0 s left".

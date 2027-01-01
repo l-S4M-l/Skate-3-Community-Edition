@@ -132,7 +132,7 @@ RayHit ray_find(vec3 from, vec3 direction, float farthest, uint mask, float spre
     hit.piece = (hit.flags & 64u) != 0u && materials[3u * material + 2u].w != 0u && ray_bank[(material - 1u) * 96u + 26u] == 3u ? uintBitsToFloat(ray_bank[(material - 1u) * 96u + 20u]) : 1.0;
     const vec2 texels = vec2(textureSize(sampler2D(textures[nonuniformEXT(picture)], samplers[0]), 0));
     const float a_metre = sqrt(tiles * texels.x * texels.y / area); // texels
-    const float lod = max(log2(max(a_metre * hit.distance * spread, 1.0)), 0.0);
+    const float lod = max(log2(max(a_metre * hit.distance * (m.z == 1u && spread < 0.1 ? min(spread, 0.002) : spread), 1.0)), 0.0); // (a reflection's leaves and wire sharp: the colour under their holes is not theirs)
     vec3 texel = textureLod(sampler2D(textures[nonuniformEXT(picture)], samplers[0]), uv, lod).rgb;
     // the season's leaves, as map.frag has them (without the snow on them)
     const int season = int(s3_frame.host_glow_params.z);

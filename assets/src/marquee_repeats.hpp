@@ -4,6 +4,7 @@
 // SKATE3_MARQUEE_OTHERS (research/MARQUEE_SKATE2_SKATE1.md): a list, not measured at start, so every player derives the same items.
 #pragma once
 #include <string_view>
+#include <utility>
 namespace skate3::assets {
 // 140 items
 constexpr std::string_view kSkate2Repeats[]{
@@ -45,6 +46,10 @@ constexpr std::string_view kSkate1Repeats[]{
 };
 // Tops open over a bare chest, or with wide armholes: worn over Skate 3's undershirt
 constexpr std::string_view kOpenTops[]{"alex_chalmers__windbreaker", "ip_seb__hoodie", "jerry_hsu__cardigan", "ip_fabio__jersey", "ip_eric__shirt"};
+// ==== open shirts ==== (user 2026-12-29: "make it openable") a button shirt and Skate 3's own open shirt it is worn open on: its picture is laid out as
+// that one's (the button line, the collar, the hem and both sleeves in the same places). Skate 1's Create-A-Skater button shirts are not: tried on
+// it, their collars' shadows lay on the shoulders and the short ones' prints on the wrong side
+constexpr std::pair<std::string_view, std::string_view> kOpenShirts[]{{"ip_eric__shirt", "shirt_ls_buttonup_male_open"}};
 // Left out because they look wrong on another skater (user 2026-12-24: every item photographed from the front, side and back)
 struct LeftOut {
     std::string_view item, why;

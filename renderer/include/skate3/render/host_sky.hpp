@@ -160,7 +160,7 @@ struct HostLighting {
         bool operator==(const Rays&) const = default;
     } rays;
 };
-// ==== ray tracing ==== a rendered video's own (Render Video's Ray Tracing row, --render-rays): -1 as the game and the edit have it, 0 none, 1 .. 4 all of it at Low .. Ultra
+// ==== ray tracing ==== a rendered video's own (Render Video's Ray Tracing row, --render-rays): -1 as the game and the edit have it (-2 the same, in a video), 0 none, 1 .. 4 all of it at Low .. Ultra
 inline std::atomic<int>& host_video_rays() { static std::atomic<int> v{-1}; return v; }
 // ==== ray tracing ==== why this PC has none: "" when it has. Set once, by the renderer when it makes its device.
 inline std::mutex& host_ray_tracing_mutex() { static std::mutex m; return m; }
