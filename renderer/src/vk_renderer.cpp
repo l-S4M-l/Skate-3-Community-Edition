@@ -1138,6 +1138,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         perf_mirror_seen = 0x1000000000, // the last frame's picture where it saw what the ray found: its colours, not the ray's own light (another picture: off)
         perf_ray_same = 0x4000000000, // a pixel's second sun and lamp ray only where the 2 x 2 round it did not all find the same with their first (ray_light.frag; a rendered video sends all)
         perf_ray_few = 0x8000000000, // High: one path and one glowing thing a pixel where the frames before have plenty, as Medium has it (it keeps its third bounce)
+        perf_post_swap = 0x100000000000, // the last colour step's picture taken as the frame's, not copied back into it
+        perf_weather_depth = 0x200000000000, // wet ground, no anti-aliasing: the scene's depth drawn into the pair the next frame's reflections read, not copied there
         perf_mirror_quarter = 0x2000000000 // a rough surface sends one ray for 2 x 2 pixels (San Vanelona, where two thirds of a picture and more are rough; Ultra and a rendered video send all)
     };
     static std::string perf_env(const char* name) {
@@ -5081,11 +5083,18 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                       << " draws, " << triangles << " triangles\n";
         }
     }
+    // ==== squeeze ==== The scene pass draws into the pair's depth instead of its own (perf_weather_depth), and the other way round again
+    void swap_weather_depth() {
+        std::swap(depth_image, weather_prev_depth[frame]);
+        std::swap(depth_memory, weather_prev_depth_memory[frame]);
+        std::swap(depth_view, weather_prev_depth_view[frame]);
+    }
     // After the scene pass: this frame's pair (weather_prev_*[frame]), which the next frame's wet ground reflects (host_weather_ssr):
     // the picture copied in; the depth already resolved into it (weather_depth_direct: the scene pass's resolve target) or copied from
     // the stored / resolved scene depth. Every image comes back to the layout the passes after expect (the pair to its resting layouts).
     void record_weather_history(VkCommandBuffer cb, VkExtent2D internal, const FrameParams& p) {
         const bool direct = weather_depth_direct;
+        if (direct && !msaa_image) swap_weather_depth(); // the pass drew into the pair's
         weather_depth_direct = false;
         const VkImage depth_source = direct ? VK_NULL_HANDLE : msaa_image ? park_depth_image : depth_image;
         weather_history_valid[frame] = false;
@@ -8113,6 +8122,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             image_barrier(cb,target,aspect,colour,VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                           fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
+    // ==== squeeze ==== the last colour step drew into blur_images[0]: until the frame's end that is colour_image, instead of a copy of all of it back. Only
+    // where no later step reads either through a descriptor set (draw() says so: post_swap_ok): the lens, the replay looks, the menus' blur, the window's upscale.
+    bool post_swap_ok = false, post_swapped = false;
+    void swap_post(){std::swap(colour_image,blur_images[0]);std::swap(colour_memory,blur_memory[0]);std::swap(colour_view,blur_views[0]);post_swapped=!post_swapped;}
     // composite = false (set 286, park worlds): stop at the bloom result bloom_images[0] (f_bloom_texture of postfx_visualfxPS) and
     // leave colour_image in SHADER_READ_ONLY_OPTIMAL for record_park_postfx; the fast uber (stage 5) is not run.
     // ==== performance mode ==== the fast uber with nothing but its scale (no bloom, grade or Killed It): colour_image x 1.41 in
@@ -8246,6 +8259,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             return;
         }
         pass(bloom_sets[5],blur_images[0],blur_views[0],render_size,5,float(steps));
+        if(post_swap_ok){ // ==== squeeze ==== what follows goes by the image: this one is the frame's from here to its end (PostBack)
+            image_barrier(cb,blur_images[0],aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,colour,VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            swap_post();
+            return;
+        }
         image_barrier(cb,blur_images[0],aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,transfer,VK_ACCESS_2_TRANSFER_READ_BIT,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         image_barrier(cb,colour_image,aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,transfer,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         VkImageCopy copy{};copy.srcSubresource=copy.dstSubresource={aspect,0,0,1};copy.extent={render_size.width,render_size.height,1};vkCmdCopyImage(cb,blur_images[0],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,colour_image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
@@ -15592,6 +15610,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // The exposure's meter reads many frames in play, so it takes the HDR picture cut off at white instead.
         hdr_now = hdr_on && !offscreen && (!capture || capture->metering || hdr_dump_asked());
         struct HdrBack { Impl* r; ~HdrBack() { if (r->hdr_swapped) r->swap_hdr(); } } hdr_back{this};
+        struct PostBack { Impl* r; ~PostBack() { if (r->post_swapped) r->swap_post(); } } post_back{this}; // ==== squeeze ====
         const bool capture_window = capture && capture->window && swapchain_readable && !unseen && !hdr_on; // (an HDR10 image is no picture file's)
         const VkExtent2D captured = capture_window ? extent : internal;
         const VkDeviceSize capture_bytes = VkDeviceSize{captured.width} * captured.height * 4;
@@ -16450,13 +16469,6 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                           VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-        image_barrier(cb, depth_image, VK_IMAGE_ASPECT_DEPTH_BIT,
-                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
-                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                      VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-
         VkRenderingAttachmentInfo colour{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         colour.imageView = colour_view;
         colour.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -16471,7 +16483,6 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             colour.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         }
         VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        depth.imageView = depth_view;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -16486,12 +16497,20 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const bool motion_blur_wanted = motion_blur_on(p);     // ==== motion blur ====
         // ==== weather ==== the wet ground reflects the previous frame's picture: this pass's picture and depth go into this slot's pair
         // after it (record_weather_history). Multisampled with nothing else wanting the resolved depth (the playtest's case): the
-        // pass resolves its depth straight into the pair (no copy).
+        // pass resolves its depth straight into the pair (no copy). ==== squeeze ==== Single-sampled then too: the pass draws into the pair's own depth.
         const bool weather_sized = weather_prev_size.width == internal.width && weather_prev_size.height == internal.height;
-        const bool weather_direct = msaa_image && !park_post && !ambient_occlusion && !depth_of_field && !sun_rays && !god_rays_now && !skate1_post && !motion_blur_wanted && weather_sized && weather_prev_depth[frame];
+        const bool weather_direct = (msaa_image || ((perf & perf_weather_depth) && !rays_drawn)) && !park_post && !ambient_occlusion && !depth_of_field && !sun_rays && !god_rays_now && !skate1_post && !motion_blur_wanted && weather_sized && weather_prev_depth[frame];
         const bool weather_ssr = !unseen && weather_now.watery() && weather_prev_colour[frame] && p.map_view == MapView::lit && !(weather_parts_off() & 8u) &&
                                  (!msaa_image || park_depth_image || weather_direct);
         weather_depth_direct = weather_ssr && weather_direct;
+        if (weather_depth_direct && !msaa_image) swap_weather_depth(); // (back in record_weather_history)
+        image_barrier(cb, depth_image, VK_IMAGE_ASPECT_DEPTH_BIT, // (FRAGMENT_SHADER: the pair's was last read by the previous frame's)
+                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                      VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+        depth.imageView = depth_view;
         if (!park_post && !p.capture_only) park_prev_valid = false; // the blur matrices restart from a still camera when set 286 resumes
         if (park_post || ambient_occlusion || depth_of_field || sun_rays || god_rays_now || weather_ssr || skate1_post || motion_blur_wanted) {
             if (!msaa_image) depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -17187,9 +17206,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdDraw(cb, static_cast<std::uint32_t>(p.park_labels.size()), 1, 0, 0);
         }
         vkCmdEndRendering(cb); // scene (resolved into colour_image when multisampled)
+        if (paint_bloom) record_paint_emission(cb,p,internal); // (before the pair's depth is handed back: swap_weather_depth)
         if (weather_ssr) record_weather_history(cb, internal, p); // ==== weather ====
         else if (!unseen) weather_history_valid[frame] = false; // (this slot's pair not written: the next frame reflects nothing)
-        if (paint_bloom) record_paint_emission(cb,p,internal);
         checkpoint(16);
         if (ambient_occlusion) record_ambient_occlusion(cb, p, internal);
         if (god_rays_now)
@@ -17388,7 +17407,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         } else if (skate1_k) { // ==== Classic Look ==== in place of the chain and the composite
             record_skate1_post(cb, *skate1_k, character_mark || ambient_occlusion ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                                character_mark || edge_pass || masked_blur);
-        } else if((p.bloom.enabled||p.bloom.native_output)&&p.map_view==MapView::lit)record_bloom(cb,p);
+        } else if((p.bloom.enabled||p.bloom.native_output)&&p.map_view==MapView::lit){
+            post_swap_ok = (perf & perf_post_swap) && !offscreen && !hdr_on && !p.lens.enabled && !p.replay_fx.enabled && !fe_blur_on && render_size.width >= extent.width && render_size.height >= extent.height;
+            record_bloom(cb,p);
+        }
         if (hdr_now && !hdr_swapped) promote_to_hdr(cb); // ==== hdr ==== no last colour step in this frame (a menu, a debug view)
         checkpoint(21); // (the post effects' own marks, numbered after 20: GPU_PASSES orders the marks by time)
         if (paint_bloom) record_paint_bloom(cb);
