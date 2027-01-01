@@ -484,6 +484,12 @@ line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates 
 - The first held push is 4.38 m/s by Skate 1's own clip (`ANIMATION_DECODER.md`); it speeds up evenly, as the clip does.
 - The same input gives the Skate 1 set less speed in the carve, grind and pipe runs (slower first pushes), so those rows do not compare the games at one speed.
 - 502 deg/s in an ollie is what Skate 1's own curve gives (501).
+- **A long air** (2027-01-01, University, an ollie off a roof at 364.7, 132, -688.5; 2.77 s, stick held): 894 degrees, with a right grab 889, with a left one 892; counted 878 to 880, a 900. Skate 1's formula
+  with the disc's numbers: 880. The stick's curve falls with the time in the air, so a 1260 (counted from 1180) takes 4.0 s after an ollie and 4.7 s without one. Skate 3's set: 844 degrees in the same air.
+- **Ledges** (2027-01-01, University, 0.17 and 0.71 m high, met at 15, 30 and 45 degrees, seven pop timings each): locks on 29 of 42 tries; Skate 3's set on 21 of 35.
+  With the set picked in the middle of the ride (30 degrees): 12 of 14.
+- **A pop out of a revert** (2027-01-01; ollie, kickflip, hardflip, flicked 2 to 30 ticks after the revert's stick): 0.49 m at most, and a fall on most flips flicked while he still reverts. The Skate 2
+  set gets 2.35 m at one timing. The board touches the ground in the clip's danger zone (826A1340). OPEN: no run of the real Skate 1 to compare with.
 - Five presses 70 ticks apart: 2.0, 3.7, 5.2, 7.3, 8.5 m/s, each one a push. On Skate 3's clips the fourth was lost (row 55: a press during a push does not count).
   Ridden again on 2026-12-29 (8c2b2762): 2.0, 3.7, 5.4, 7.4, and the fifth is lost by one tick. The third push scatters by itself (5.21 to 5.40 m/s with other pauses, `PHYSICS_THREE_GAMES_MEASURED.md`); the faster he
   is the longer the push lasts, and the fourth now ends on the very tick of the fifth press. No fault, but do not read 8.5 m/s into this script.

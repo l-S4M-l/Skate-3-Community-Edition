@@ -26,11 +26,14 @@ SKATE 1 SET: THE 3x IN AN ONLINE SPOT BATTLE, AND A TESTER'S LIST (2027-01-01, b
 - "theres no 3x in spot battle under skate 1 physics either": Skate 1 8233D1D0 turns the multiplier off in Photo, Best Trick and Mega Ramp only, so its Own the Spot
   scores with it. Who rides the Skate 1 set now has x1.5 / x2 / x3 in an online Spot Battle (`online_challenge.hpp scores_with_multiplier`, `SKATE1_PHYSICS.md` P20).
   1-Up and Domination, which Skate 1 does not have, stay without. Party Play rides Skate 3's set, as before.
-- OPEN, "grinding doesnt work at all": not reproduced. Along a kerb an ollie still locks from 0.8, 1.1 and 1.4 m aside, as on 2026-12-29. Rails, ledges and angles not ridden yet.
-- OPEN, "i cant pop glitch": a pop out of a revert starts as on Skate 2, then the deck touches the ground inside the clip's danger zone (limit 0.1, 826A1340) and he falls at
-  10 and 12 ticks; at 14 he rises 0.44 m. Whether the real Skate 1 falls there is not known.
-- OPEN, "doesnt seem to spin as fast" and grabbed 1260s: rule and counting are Skate 1's (a 1260 counts from 1180 degrees), no long air with a grab ridden yet.
-- Joined with GitHub main 8495a10e. Built, 309 tests. NOT checked: the stock gate and any ride on this build, a Spot Battle played online.
+- "grinding doesnt work at all": not reproduced. University, ledges of 0.17 and 0.71 m met at 15, 30 and 45 degrees, seven pop timings each: the Skate 1 set locks on 29 of 42 tries
+  (2, 3, 5 of 7 on the low one; 6, 7, 6 of 7 on the high one), Skate 3's on 21 of 35. After a switch from
+  Skate 3 to Skate 1 in the middle of a ride (30 degrees): 5 of 7 and 7 of 7. Kerbs as on 2026-12-29. The tester's build is older than the Skate 1 camera (user).
+- OPEN, "i cant pop glitch": a pop out of a revert starts as on Skate 2, then the deck touches the ground inside the clip's danger zone (limit 0.1, 826A1340) and he falls.
+  Ollie, kickflip and hardflip flicked 2 to 30 ticks after the revert's stick: 0.49 m at most, where the Skate 2 set gets 2.35 m. Whether the real Skate 1 falls there is not known.
+- "doesnt seem to spin as fast", 1260s that do not count: as Skate 1. An ollie off a roof, 2.8 s of air, stick held: 894 degrees plain, 889 and 892 with a right and a left grab, counted 878 to 880 (a 900);
+  Skate 1's formula with the disc's numbers gives 880. Skate 3's set turns 844 in the same air. A 1260 counts from 1180 degrees, which takes 4.0 s of air after an ollie, 4.7 s without one.
+- Joined with GitHub main 8495a10e. Built, 309 tests, launcher 421, stock gate 21 of 21. NOT checked: a Spot Battle played online, the spins on a vert ramp.
 
 RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
   tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
