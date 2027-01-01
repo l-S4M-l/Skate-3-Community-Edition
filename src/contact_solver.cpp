@@ -132,9 +132,9 @@ template<class O> ContactTrace contact_iteration(const O& op,ContactWords& recor
     return trace;
 }
 // HOST performance (research/PERFORMANCE.md 24): contact_iteration's steps on four lanes at once, every value in a register, as joint_solver.cpp's
-// joint_row. False: a NaN was seen, nothing written (the pass then does the row with FastOps).
-bool contact_row(ContactWords& record,ReactionWords& a,ReactionWords& b){
-    using fast::kernel::Row;using fast::kernel::zxy;using fast::kernel::yzx;using fast::kernel::splat;using fast::kernel::store;
+// joint_row. False: not clean (a NaN; for QuickRow an underflow too), nothing written (the pass then does the row with Row, after it with FastOps).
+template<class Row> bool contact_row(ContactWords& record,ReactionWords& a,ReactionWords& b){
+    using fast::kernel::zxy;using fast::kernel::yzx;using fast::kernel::splat;using fast::kernel::store;
     Row r;
     const auto row=[&](std::size_t n){return r.load(&record[4*n]);};
     const auto point=[&](__m128 arm,__m128 linear,__m128 angular){return r.nmsub(zxy(angular),yzx(arm),r.madd(yzx(angular),zxy(arm),linear));};
@@ -164,7 +164,7 @@ bool contact_row(ContactWords& record,ReactionWords& a,ReactionWords& b){
         r.madd(a2,splat<2>(change),r.madd(a1,splat<1>(change),r.madd(a0,splat<0>(change),angular_a))),r.madd(a0,splat<3>(change),orientation_a)};
     const __m128 out_b[]{r.nmsub(push,splat<3>(b0),linear_b),r.nmsub(shift,splat<3>(b0),position_b),
         r.nmsub(b2,splat<2>(change),r.nmsub(b1,splat<1>(change),r.nmsub(b0,splat<0>(change),angular_b))),r.nmsub(b0,splat<3>(change),orientation_b)};
-    if(!r.clean())return false;
+    if(!r.clean(impulse,static_low,static_high,dynamic_low,dynamic_high,next,out_a[0],out_a[1],out_a[2],out_a[3],out_b[0],out_b[1],out_b[2],out_b[3]))return false;
     store(&record[20],next);
     for(std::size_t i=0;i<4;++i){store(&a[4*i],out_a[i]);store(&b[4*i],out_b[i]);}
     return true;
@@ -177,10 +177,18 @@ void solve_contact_pass(std::span<ContactConstraint> contacts,std::span<Reaction
             throw std::invalid_argument("Invalid host contact reaction binding");
     if(fast_reference(ops)){
         const FastOps op{ops};
-        for(auto& contact:contacts){
+        const auto solve=[&](ContactConstraint& contact){
             auto& a=reactions[contact.reaction_a];auto& b=reactions[contact.reaction_b];
-            if(!contact_row(contact.words,a,b))contact_iteration(op,contact.words,a,b);
+            if(!contact_row<fast::kernel::Row>(contact.words,a,b))contact_iteration(op,contact.words,a,b);
+        };
+        if(!fast::has_fma3){for(auto& contact:contacts)solve(contact);return;}
+        const unsigned usual=_mm_getcsr(),quick=fast::kernel::quick_mxcsr(usual);
+        _mm_setcsr(quick);
+        for(auto& contact:contacts){
+            if(contact_row<fast::kernel::QuickRow>(contact.words,reactions[contact.reaction_a],reactions[contact.reaction_b]))continue;
+            _mm_setcsr(usual);solve(contact);_mm_setcsr(quick);
         }
+        _mm_setcsr(usual);
         return;
     }
     for(auto& contact:contacts)
