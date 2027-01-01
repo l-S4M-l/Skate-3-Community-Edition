@@ -130,7 +130,7 @@ int main() {
     check(old_rigid.steers && old_rigid.truck[0] == 4, "a rigid board's trucks are bodies 4 and 5");
     // the player's own board: four wheel bodies that roll as one are drawn rolling as one (the back truck's body faces the other way)
     {
-        const auto rolled = [&](float angle) {
+        const auto posed = [&](float angle) {
             std::array<Mat4, 7> bodies;
             bodies.fill(identity);
             bodies[4] = engine[1]; // (the engine's frames have the back one first)
@@ -143,7 +143,7 @@ int main() {
             return skate3::render::board_skin_poses(bones, bodies, engine, 0.f, {0.f, 0.f});
         };
         const float turn = .3f;
-        const auto from = rolled(.2f), to = rolled(.2f + turn);
+        const auto from = posed(.2f), to = posed(.2f + turn);
         for (std::size_t w = 0; w < 4; ++w) {
             const auto& hub = bones.bind[w];
             const Vec3 rim{hub[12], hub[13] + .03f, hub[14]};
