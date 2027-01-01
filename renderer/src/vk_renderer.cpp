@@ -2209,7 +2209,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     std::uint64_t map_variant_clock = 0;  // select_map_variant calls: MapVariant::used
     // ==== lost card ==== (map_set_guard.hpp) when the compiled set in use began to draw (map_variant_in_use), and whether the sets may
     // be used at all: not where the card was lost right after a switch to one, with this card, driver and build of the map shaders
-    std::chrono::steady_clock::time_point map_set_switched{};
+    std::chrono::steady_clock::time_point map_set_switched{}, map_last_submit{}; // (and when the last frame was handed to the card)
     std::optional<bool> map_sets_usable; // (read once, at the first frame: map_sets_allowed)
     std::filesystem::path map_set_loss_path() const { return map_cache_path().parent_path() / "map-set-lost.txt"; }
     bool map_sets_allowed() {
@@ -2226,7 +2226,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // A call (check_card) found the card lost: the GPU markers (report_checkpoints), then the set that had just come into use, if one had.
     void device_lost(const char* where) {
         report_checkpoints(where);
-        const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - map_set_switched).count();
+        const double since = std::chrono::duration<double>(map_last_submit - map_set_switched).count();
         if (!skate3::render::map_set_loss(map_variant_in_use, since)) return;
         try { skate3::render::write_map_set_loss(map_set_loss_path(), map_cache_path().stem().string(), map_variant_in_use); } catch (...) {}
         std::cout << "MAP_VARIANT the graphics card was lost at " << where << ' ' << since << " s after the switch to set off=0x" << std::hex << map_variant_in_use << std::dec
@@ -3236,10 +3236,20 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // ==== chowder ==== (render/host_sky.hpp) the map shaders this renderer compiles are the Chowder mod's: a load that finds the mod switched turns it
     // over and has every set again (upload_visual_map, ensure_base_games). map_base_chowder: what the base set was compiled as.
     bool map_chowder = host_chowder_storage(), map_base_chowder = map_chowder;
+    // ==== early mips ==== (GitHub issue 44; map_set_guard.hpp) SKATE3_EARLY_MIPS=1 / 0: on / off on any card (A / B, tests)
+    bool early_mips() const {
+        char* v = nullptr; std::size_t n = 0;
+        const std::string asked = _dupenv_s(&v, &n, "SKATE3_EARLY_MIPS") == 0 && v ? v : ""; std::free(v);
+        VkPhysicalDeviceProperties props{}; vkGetPhysicalDeviceProperties(physical, &props);
+        const bool on = asked.empty() ? skate3::render::needs_early_mips(props.vendorID, props.deviceID) : asked != "0";
+        if (on) std::cout << "EARLY_MIPS the world programs' texture steps are worked out before the program switch\n";
+        return on;
+    }
     // The mod's shaders are the same ones with map.frag's s3_chowder (constant_id 12) on, for every set at once.
     std::span<const std::uint32_t> map_world_frag(bool ray_traced = false) const {
         static const bool vote = fragment_subgroup_vote();
-        const auto code = vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv);
+        static const std::vector<std::uint32_t> early = early_mips() ? spirv_with_constant_on(vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv), 14) : std::vector<std::uint32_t>{};
+        const auto code = !early.empty() ? std::span<const std::uint32_t>(early) : vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv);
         if (ray_traced) { // ==== ray tracing ==== s3_rays (constant_id 13)
             if (!map_chowder) { static const std::vector<std::uint32_t> words = spirv_with_constant_on(code, 13); return words; }
             static const std::vector<std::uint32_t> words = spirv_with_constant_on(spirv_with_constant_on(code, 12), 13);
@@ -17875,6 +17885,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         submit.pSignalSemaphoreInfos = semaphores ? signals : nullptr;
         const auto recorded_at = timing_clock::now();
         last_record_ms = timing_ms(record_began, recorded_at);
+        map_last_submit = std::chrono::steady_clock::now(); // ==== lost card ====
         VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
         // Test aid (SKATE3_TEST_DEVICE_LOST=1): the first submit with a compiled map set in use is taken for a lost card (the card is fine)
         static const bool test_lost = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_TEST_DEVICE_LOST") == 0 && v && *v == '1'; std::free(v); return on; }();
