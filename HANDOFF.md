@@ -49,8 +49,9 @@ RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-wor
 - Checked: full build without warnings, ctest 299 of 299 (without world_query_candidate), `python tools/test_generate_world_shader.py`; on an RTX 4070 Ti
   Super the new reads forced on, against the old ones: University at the player's own spot with
   the report's settings (validation layer silent, the same shader set as in the report) and at the spawn in night rain: the same to the eye, at most 0.03 % of the
-  pixels differ by more than 8 of 255.
-- NOT checked: an RTX 50 card (none here): an owner has to confirm. That the reads are the cause is inferred from v.0.5.1, not shown.
+  pixels differ by more than 8 of 255. DownTown, Skate 1 and San Vanelona (Skate 2) in night rain: the same too, validation layer silent.
+- Checked on the merged code (4643b610): full build without warnings, ctest 301 of 301 (without world_query_candidate).
+- NOT checked: an RTX 50 card (none here): an owner has to confirm (asked on the issue). What the new reads cost in speed. Glass and other cube maps by day. That the reads are the cause is inferred from v.0.5.1, not shown.
 
 GHOST SECONDS IN THE CHALLENGE MAKER (2027-01-01, branch `ghost-seconds` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
   "CE New Mods"; user: "make it so in the challenge builder you can decide to add ghost seconds in or not on like session and manual revert"; GitHub issue 40)
