@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1'S BOARDS ARE THE RIGHT WAY UP (2027-01-01, branch `claude/s1-boards-way-round-8ca046`, a side session of "Core: S3CE"; user: "the skate 1 boards are
+  upside down"). research/CREATE_A_SKATER.md "Skate 1's boards were upside down".
+- Skate 1's decks have their graphic half a turn round on the map; the game laid it on Skate 3's deck as it was, so every Skate 1 graphic was end for end
+  (Edit Skater, on the street, online, replays). `turn_skate1_deck` turns it. Skate 2's own decks were right.
+- The pros' boards in Edit Skater had a rule that turned all of Skate 1's and 30 of Skate 2's and Skate 3's the wrong way (`marquee_deck_texture`): gone.
+- 63 of those pros' boards stood on their head in the menu's pictures: turned, and the picture tool takes decks nose first as the game's own are.
+- Saved skaters are built again by themselves (`foreign_cosmetics_build_version` 13: a branch that raises it too needs the higher one plus one). HD packs still fit.
+- Checked from the game files alone: every deck and pros' board mesh of the three games, 145 pros' boards drawn from their own meshes, 53 Skate 1 decks with the turn (each where its
+  own game has it; with the old code none was).
+- NOT checked yet, queued in the shared queue: that it compiles, the tests (new: `puppet_board`'s graphics, `foreign_cosmetics`, `hd_textures`), pictures in the running game, online, an
+  HD pack's deck in the game.
+- State: on main by the user's word (2027-01-01, "just push it"), before it was built.
 RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
   tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
 - High / Medium / Low at 2560 x 1440, everything on, dusk, still camera: University 106 / 144 / 162 fps (before 93 / 93), San Vanelona 91 / 143 / 171 (76 / 79), Industrial 117 / 174 / 193 (98 / 101).

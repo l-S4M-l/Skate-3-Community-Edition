@@ -778,9 +778,9 @@ the Props row (create_skater.cpp option 123). Test: `skate3_foreign_cosmetics_te
   `assets::marquee_deck_texture` lays the atlas out as Skate 3's deck map: each texel of Skate 3's deck "skateboard" takes the atlas at
   the same spot of the marquee deck (its points on SKATEBOARD_ROOT; s along, t across, each deck's own bounds), the grip from the top
   lying face there, the underside from the next one down (the decks are not wound one way, and a marquee deck carries its baseplates
-  under it), the edge from the nearest standing face; a deck whose underside's u runs the other way along the deck than Skate 3's is
-  read turned 180 degrees (ai_skater_02's ZERO came out upside down). The normal map is Skate 3's deck's. The trucks and wheels stay the
-  ones picked. SKATE3_DECK_DEBUG=1 prints the runs; the data test's INFO MARQUEE BOARD, SKATE3_MARQUEE_BOARD_DUMP=<folder> writes atlases
+  under it), the edge from the nearest standing face, always at the same end ("Skate 1's boards were upside down" below: until 2027-01-01
+  a deck whose underside's u runs the other way than Skate 3's was read turned 180 degrees, which was wrong). The normal map is Skate 3's
+  deck's. The trucks and wheels stay the ones picked. The data test's INFO MARQUEE BOARD, SKATE3_MARQUEE_BOARD_DUMP=<folder> writes atlases
   and laid maps as PPM.
 - H (pictures): Skate 3 has none for them. 128 px PNGs in `assets/art/marquee_cas_icons` (resources `MQ_<name>`, tools/deck_viewer/CMakeLists.txt),
   rendered by the game's own picture tool: `tools/render_skate1_icons.py --set marquee` with the names the data test writes
@@ -1794,3 +1794,25 @@ nothing waits for it any more. The swap itself
 - H: the tops and pants grids open on the item worn also when it is worn in another style (they opened on Remove, whose preview took it off).
 - Checked: ctest `picked_first` (tests/rendering/picked_first_tests.cpp): props, rings, a top and a hat in another style, a brand graphic, a
   custom logo and a tattoo, pressed through on the real movie.
+
+## Skate 1's boards were upside down (2027-01-01)
+
+User: "the skate 1 boards are upside down".
+
+- R / MEASURED (the three discs' deck parts): all three games have the same deck on the same rig, nose (`Truck_Front`) at +z. Skate 1's
+  `skateboard_trim_LOD` has the 472 points of Skate 3's `skateboard` at the same places; 376 have the same UV too (grip, ply), the 96 of the
+  underside do not: u = 0.8943 - Skate 3's, v = 1.502 - Skate 3's. So the graphic lies half a turn round on Skate 1's map: an upright picture's
+  top is at the map's right, on Skate 3's at its left, and at the nose on both decks. Tangent and binormal there are the opposite too. All 158
+  Skate 1 decks (worn and clean) use that one mesh; Skate 2's decks are laid out as Skate 3's (the same UVs).
+- Cause: every skater rides Skate 3's deck mesh with the picked deck's maps, and nothing turned Skate 1's: its graphics were end for end in Edit
+  Skater, on the street, online and in replays. `turn_skate1_deck` turns the graphic's part of each of its four maps to the texel (a bump's two
+  directions with it), in `CasLiveSkater::material`, which all of those build from.
+- The same mistake in `marquee_deck_texture`: it turned a pro's board when its atlas ran the other way than Skate 3's map, so as to match by the map
+  and not by the board. Drawn from their own meshes, nose up, the upright pictures of all 145 pros' boards stand upright; the rule turned all 42 of Skate 1's
+  and the 30 of Skate 2's and Skate 3's that are laid out as Skate 1's. Every spot is now read at the same spot of the board's own mesh.
+- The picture tool (`cosmetic_thumbnail_image`) took decks tail top left; the game's own pictures have the nose there. Skate 1's menu pictures were right
+  by two wrongs, 63 of Skate 2's and Skate 3's pros' boards stood on their head in the grid: the tool is turned, and those 63 PNGs by half a turn.
+- Built skaters are made again (`foreign_cosmetics_build_version` 13). An HD pack finds a deck by the picture as Skate 1 has it
+  (`hd_skate1_deck`: looked up turned back, and turned as the map is), so packs made before stay good.
+- Tests: `puppet_board` compares each deck's built map with its own file at 138 spots of the underside, each on its own mesh; `foreign_cosmetics` and
+  `hd_textures` without game data.

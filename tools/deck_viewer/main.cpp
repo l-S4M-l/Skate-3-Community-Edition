@@ -1049,7 +1049,7 @@ static std::vector<std::uint8_t> cosmetic_thumbnail_image(const render::Capture&
     if(slot=="Hat"){side=float(bx1-bx0+1)*1.75f*scale;cy=float(y0)+side*.42f;} // the whole cap from just above its crown, the face below
     if(slot=="Pants")side=float(by1-by0+1)*scale;
     if(slot=="Feet"||slot=="Sock"){side=std::max(height*.14f,float(bx1-bx0+1)*1.05f)*scale;cy=float(by1)-side*.45f;} // the pair, the turn-ups above
-    if(board){ // the board's own axis (alpha moments: it is held at a slant) turned to run top left to bottom right, as the retail decks
+    if(board){ // the board's own axis (alpha moments: it is held at a slant) turned to run top left to bottom right, a deck's nose top left, as the retail decks
         double m=0,sx=0,sy=0;
         for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const double a=alpha(x,y);m+=a;sx+=a*x;sy+=a*y;}
         cx=float(sx/m)+.5f;cy=float(sy/m)+.5f;
@@ -1058,7 +1058,7 @@ static std::vector<std::uint8_t> cosmetic_thumbnail_image(const render::Capture&
         xx/=m;yy/=m;xy/=m;
         const double axis=.5*std::atan2(2*xy,xx-yy),spread=std::sqrt((xx-yy)*(xx-yy)+4*xy*xy);
         const double width=std::sqrt(std::max(0.,12.*((xx+yy)-spread)/2.)); // the short side of a uniform rectangle: var = w^2 / 12
-        turn=float(axis-3.14159265/4.);side=float(width)*1.5f*scale;     // the board across the diagonal, nose and tail past the corners
+        turn=float(axis-3.14159265/4.)+(slot=="SkateBoard"?3.14159265f:0.f);side=float(width)*1.5f*scale; // the board across the diagonal, nose and tail past the corners
     }
     if(cosmetic_user_camera(slot)){cx=w*.5f;cy=h*.5f;side=float(std::min(w,h));turn=0.f;} // the Blender camera's square
     cosmetic_preview().crop={cx,cy,side,turn};
