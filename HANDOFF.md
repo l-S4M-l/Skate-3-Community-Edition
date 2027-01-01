@@ -30,7 +30,7 @@ GHOST SECONDS IN THE CHALLENGE MAKER (2027-01-01, branch `ghost-seconds` on CE m
   do not meet. docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md.
 - Checks: `party_play_host_ready` plays 5 s pack challenges of the three types on the real graph: every run, the last too, is 5.0 s without and 7.0 s with. The button seen in a hidden
   editor run (Session Spot, Revert Map; none for a 1 Up) and in the saved file; 300 of 300 tests on main 0e962538. Not played in an online round.
-- State: NOT merged.
+- State: merged into CE main 2027-01-01 (user: "Merge it"), not pushed.
 
 WATCHING SOMEONE IN AN ONLINE HALL OF MEAT, THE OTHERS IN A REPLAY (2027-01-01, branch `meat-spectate` on CE main c1ab4d11, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; merged into CE main 2027-01-01, not pushed; user: "hall of meat spectate breaks and we can't see their points", "shadows are a
