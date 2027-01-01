@@ -2064,7 +2064,17 @@ struct DebugViewer::Impl {
         }
         return Vec3{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]};
     }
-    void place_tags(Vec3 eye) {
+    // Over the head, and never out of the picture while any of the skater is in it: moved in from the edge (pixels of a 720-line picture, as
+    // font_label.vert lays them).
+    void place_tags(const FreeFlyCamera& from, float aspect) {
+        const Vec3 eye = from.position;
+        const Mat4 view = from.view_projection(aspect);
+        const auto on_screen = [&](Vec3 p) -> std::optional<std::array<float, 2>> { // x right, y down, from the middle
+            const float w = view[3] * p.x + view[7] * p.y + view[11] * p.z + view[15];
+            if (w < .05f) return {};
+            return std::array<float, 2>{(view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12]) / w * 360.f * aspect,
+                                        (view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13]) / w * 360.f};
+        };
         shown_labels = park_labels;
         player_labels.clear();
         for (const auto& [whom, line] : skater_tags) {
@@ -2074,10 +2084,26 @@ struct DebugViewer::Impl {
             const auto hips = player ? hips_of(*character, character_poses) : hips_of(*extra_actors[whom].model, extra_actors[whom].poses);
             if (words == tag_lines.end() || !hips) continue;
             const float away = std::hypot(hips->x - eye.x, hips->y - eye.y, hips->z - eye.z), size = std::clamp(5.f / std::max(away, .1f), .3f, 1.f);
+            Vec3 at{hips->x, hips->y + 1.3f, hips->z};
+            if (!on_screen(at)) at = *hips;
+            float left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f, dx = 0.f, dy = -26.f; // (a line higher than an online name)
+            for (const LabelVertex& v : words->second)
+                left = std::min(left, v.offset[0] * size), right = std::max(right, v.offset[0] * size), top = std::min(top, v.offset[1] * size), bottom = std::max(bottom, v.offset[1] * size);
+            constexpr std::array<float, 3> body{-.9f, 0.f, .7f}; // feet, hips, head
+            const bool seen = std::any_of(body.begin(), body.end(), [&](float up) {
+                const auto p = on_screen({hips->x, hips->y + up, hips->z});
+                return p && std::abs((*p)[0]) < 360.f * aspect && std::abs((*p)[1]) < 360.f;
+            });
+            if (const auto p = on_screen(at); p && seen) {
+                const float x = (*p)[0], y = (*p)[1] - .123f * 360.f + dy, half = 360.f * aspect - 24.f;
+                dx = std::max(-half - x - left, std::min(0.f, half - x - right));
+                dy += std::max(-336.f - y - top, std::min(0.f, 336.f - y - bottom));
+            }
+            const float nearer = 1.f - std::min(.6f, .5f * away) / std::max(std::hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z), .1f); // (in front of his own head)
             for (LabelVertex v : words->second) {
-                v.anchor[0] = hips->x, v.anchor[1] = hips->y + 1.3f, v.anchor[2] = hips->z;
-                v.offset[0] *= size;
-                v.offset[1] = v.offset[1] * size - 26.f; // (a line higher than an online name)
+                v.anchor[0] = eye.x + (at.x - eye.x) * nearer, v.anchor[1] = eye.y + (at.y - eye.y) * nearer, v.anchor[2] = eye.z + (at.z - eye.z) * nearer;
+                v.offset[0] = v.offset[0] * size + dx;
+                v.offset[1] = v.offset[1] * size + dy;
                 (player ? player_labels : shown_labels).push_back(v);
             }
         }
@@ -5078,7 +5104,7 @@ struct DebugViewer::Impl {
         params.bone_texture = hom_skeleton_texture;
         params.ribbon_splines = ribbon_splines;
         params.neon_paths = neon_paths;
-        place_tags(camera.position);
+        place_tags(camera, static_cast<float>(internal.width) / static_cast<float>(internal.height));
         params.park_labels = shown_labels;
         params.skater_labels = player_labels;
         params.mirrored = options.mirror_world; // ==== mirrored world ====
