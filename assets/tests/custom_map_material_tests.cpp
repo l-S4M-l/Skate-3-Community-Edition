@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 int failures = 0;
@@ -83,6 +84,60 @@ int main() {
         check(tint.width == 1 && tint.height == 1 && tint.rgba.size() == 4 && tint.rgba[3] == 128, "a plain colour carries its Alpha in its 1 x 1 texture");
         check(map.materials[5].alpha_mode == 2 && map.materials[5].textures[0] == 1, "Alpha 1 with a blended image keeps the image (its own alpha blends)");
 
+        { // ==== the sea ==== a map's plain open water takes over the harbour's sea; a pool with a picture, a waterfall and a floor do not
+            SkateMap harbour;
+            for (const char* name : {"other", "normal", "cube"}) {
+                SkateTexture picture;
+                picture.name = name, picture.width = picture.height = 1, picture.rgba = {1, 2, 3, 255};
+                harbour.textures.push_back(picture);
+            }
+            harbour.materials.resize(2);
+            for (auto& m : harbour.materials) m.retail.emplace();
+            harbour.materials[0].retail->shader = "environment.default";
+            harbour.materials[1].retail->shader = "ocean.default";
+            harbour.materials[1].retail->bindings = {{"normal", 2, 0, false, false}, {"environment", 3, 0, false, false}, {"lightmap", 0, 1, true, true}};
+            const auto corner = [&](std::uint32_t m, float x, float z, float u, float v) {
+                SkateVertex c{};
+                c.position[0] = x, c.position[2] = z, c.normal[1] = 1.f, c.uv[0] = u, c.uv[1] = v, c.lightmap_uv[0] = 0.7f, c.lightmap_uv[1] = 0.8f, c.material = m;
+                harbour.geometry.indices.push_back(static_cast<std::uint32_t>(harbour.geometry.vertices.size()));
+                harbour.geometry.vertices.push_back(c);
+            };
+            corner(1, 0, 0, 0, 0), corner(1, 9000, 0, 1, 0), corner(1, 0, 9000, 0, 1);      // the largest triangle is not the sea's
+            corner(2, 0, 0, 5, 5), corner(2, 10, 0, 9, 9), corner(2, 0, 10, 1, 1);          // a small one of the sea's, bent
+            corner(2, 100, 50, 3, 7), corner(2, 500, 50, 4, 7), corner(2, 100, 450, 3, 6);  // its largest: 400 m a picture, v against z
+            custom_map::File bay;
+            bay.textures.push_back(image);
+            bay.materials = {material("sea", -1, 1.f, 0), material("pool", 0, 1.f, 0), material("fall", -1, 1.f, 0), material("floor", -1, 1.f, 0), material("clear", -1, 0.5f, 2)};
+            for (auto& m : bay.materials) m.surface = m.name == "floor" ? "concrete" : "water";
+            for (std::uint32_t m = 0; m < 5; ++m)
+                for (int k = 0; k < 3; ++k) {
+                    custom_map::Vertex v{};
+                    v.position[0] = k == 1 ? 800.f : 0.f, v.position[2] = k == 2 ? 200.f : 0.f, v.normal[m == 2 ? 0 : 1] = 1.f, v.material = m;
+                    bay.indices.push_back(static_cast<std::uint32_t>(bay.vertices.size()));
+                    bay.vertices.push_back(v);
+                }
+            check(custom_map::sea_materials(bay) == std::vector<bool>{true, false, false, false, false}, "only flat, plain, opaque water is open sea");
+            SkateMap drawn = custom_map::visual_map(bay, "bay");
+            const SkateMap before = drawn;
+            check(custom_map::borrow_sea(drawn, bay, harbour) == 1, "one material takes over the harbour's sea");
+            const auto& sea = drawn.materials[0];
+            check(sea.retail && sea.retail->shader == "ocean.default" && sea.name == "sea" && sea.physics == before.materials[0].physics && !sea.host_sun_lit,
+                  "it has the sea's program and keeps its own name and ground");
+            check(drawn.textures.size() == before.textures.size() + 2 && drawn.textures.at(sea.retail->bindings[0].texture - 1).name == "normal" &&
+                      drawn.textures.at(sea.retail->bindings[1].texture - 1).name == "cube" && sea.retail->bindings[2].texture == 0,
+                  "only the pictures it uses come along, and its bindings point at them");
+            const auto& v = drawn.geometry.vertices;
+            check(std::abs(v[1].uv[0] - 2.f) < 1e-5f && std::abs(v[1].uv[1]) < 1e-5f && std::abs(v[2].uv[0]) < 1e-5f && std::abs(v[2].uv[1] + 0.5f) < 1e-5f && v[2].lightmap_uv[1] == 0.8f,
+                  "its pictures lie as large and as turned as on the harbour's largest sea triangle");
+            bool same = true;
+            for (std::size_t m = 1; m < 5; ++m) same = same && drawn.materials[m].retail.has_value() == before.materials[m].retail.has_value() &&
+                                                       (!before.materials[m].retail || drawn.materials[m].retail->shader == before.materials[m].retail->shader) && v[m * 3 + 1].uv[0] == before.geometry.vertices[m * 3 + 1].uv[0];
+            check(same, "nothing else of the map changes");
+            harbour.materials[1].retail->shader = "water.default";
+            drawn = before;
+            check(custom_map::borrow_sea(drawn, bay, harbour) == 0 && drawn.textures.size() == before.textures.size() && drawn.materials[0].retail->shader == before.materials[0].retail->shader,
+                  "a world without a sea changes nothing");
+        }
         { // ==== the far level ==== three cells of a map pack 32 m apart, and one 500 m away
             custom_map::File big;
             for (int i = 0; i < 5; ++i) big.materials.push_back(material("m" + std::to_string(i), -1, i == 4 ? 0.5f : 1.f, i == 3 ? 1u : i == 4 ? 2u : 0u)); // 3 cut-out, 4 glass

@@ -262,10 +262,12 @@ void main() {
     // Out.Pos.z -= 0.0001 * Out.Pos.z in D3D's [0, 1] depth with the camera near n = 0.11 m (Skate 1's skater.vlt camera NearClipMin =
     // NearClipMax) moves a point at distance d to d' with n / d' = n / d + 0.0001 (1 - n / d). In this infinite reverse-Z depth
     // (clip z = the port's near, w = d) that is clip z x d / d' = 1 + 0.0001 (d - n) / n: ~0.8 m nearer at 30 m, as retail.
-    if((materials[3u*in_material+1u].w&536870912u)!=0u)gl_Position.z*=1.0+0.0001*max(gl_Position.w-0.11,0.0)/0.11;
+    // Bit 29 is the sea's too (water_ocean, only with water_surface, bit 27): pulled like a decal it covered its own shore, 4 m at 70 m.
+    bool skate1_decal=(materials[3u*in_material+1u].w&0x28000000u)==0x20000000u;
+    if(skate1_decal)gl_Position.z*=1.0+0.0001*max(gl_Position.w-0.11,0.0)/0.11;
     else if((materials[3u*in_material+1u].w&32768u)!=0u)gl_Position.z*=1.0002;
     // ==== map bend ==== a decal's triangles and its ground's are cut in different places, so they stand up to a few cm apart on the curve
-    if(s3_frame.host_bend[0].w!=0.0&&(materials[3u*in_material+1u].w&(536870912u|32768u))!=0u)gl_Position.z*=1.0+0.04/max(gl_Position.w,0.5);
+    if(s3_frame.host_bend[0].w!=0.0&&(skate1_decal||(materials[3u*in_material+1u].w&32768u)!=0u))gl_Position.z*=1.0+0.04/max(gl_Position.w,0.5);
 #ifdef SKATE3_NATIVE_CHARACTER
     uint profile=materials[3u*in_material+2u].w;
     if(profile!=0u&&(materials[3u*in_material+1u].w&8u)!=0u){vec4 ramp=native_strip4(profile,1056),colour=native_strip4(profile,1060);

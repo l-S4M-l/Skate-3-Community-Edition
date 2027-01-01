@@ -898,6 +898,15 @@ std::array<std::optional<ground_query::LineHit>, 7> WorldScene::query_lines(cons
                 } else {
                     const auto& mesh = metadata.meshes[candidate];
                     if (!eligible(mesh, pool)) continue;
+                    // HOST (frame rate): a custom map's collision is one query mesh (bake_world_collision), a city's 1.3 million
+                    // triangles: testing them all made frames of 0.8 s on foot. The triangle index stands in for the walk there;
+                    // retail clusters and split_query_runs' runs are far smaller and keep it.
+                    if (mesh.triangle_range.end - mesh.triangle_range.start > 4096) {
+                        const auto close = world_->line_candidates(line.start, line.end, line.radius);
+                        for (auto i = std::lower_bound(close.begin(), close.end(), mesh.triangle_range.start); i != close.end() && *i < mesh.triangle_range.end; ++i)
+                            consider(*i);
+                        continue;
+                    }
                     for (std::size_t i = mesh.triangle_range.start; i < mesh.triangle_range.end; ++i)
                         if (!world_->switched_off(i)) consider(i);
                 }

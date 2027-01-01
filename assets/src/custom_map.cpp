@@ -472,6 +472,69 @@ const Surface& surface(std::string_view name) {
     return surfaces().front();
 }
 
+std::vector<bool> sea_materials(const File& file) {
+    std::vector<bool> out(file.materials.size());
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const auto& m = file.materials[i];
+        out[i] = m.albedo < 0 && m.alpha_mode == 0 && !m.emissive() && surface(m.surface).name == "water";
+    }
+    for (const auto& v : file.vertices)
+        if (v.material < out.size() && std::abs(v.normal[1]) < 0.99f) out[v.material] = false;
+    return out;
+}
+std::size_t borrow_sea(SkateMap& map, const File& file, const SkateMap& sea) {
+    const auto wanted = sea_materials(file);
+    const auto count = static_cast<std::size_t>(std::count(wanted.begin(), wanted.end(), true));
+    if (count == 0 || map.materials.size() < wanted.size()) return 0;
+    // the harbour's largest sea triangle gives the directions and size its pictures lie in, and its light
+    const SkateVertex* corners[3]{};
+    float largest = 0.f;
+    const auto& from = sea.geometry;
+    for (std::size_t t = 0; t + 2 < from.indices.size(); t += 3) {
+        const SkateVertex* v[3];
+        for (std::size_t k = 0; k < 3; ++k) v[k] = &from.vertices.at(from.indices[t + k]);
+        const auto index = v[0]->material - 1;
+        if (index >= sea.materials.size() || !sea.materials[index].retail || sea.materials[index].retail->shader != "ocean.default") continue;
+        const float area = std::abs((v[1]->position[0] - v[0]->position[0]) * (v[2]->position[2] - v[0]->position[2]) -
+                                    (v[2]->position[0] - v[0]->position[0]) * (v[1]->position[2] - v[0]->position[2]));
+        if (area > largest) largest = area, std::copy(v, v + 3, corners);
+    }
+    if (!corners[0]) return 0;
+    const auto& a = *corners[0];
+    const float x1 = corners[1]->position[0] - a.position[0], z1 = corners[1]->position[2] - a.position[2];
+    const float x2 = corners[2]->position[0] - a.position[0], z2 = corners[2]->position[2] - a.position[2], det = x1 * z2 - x2 * z1;
+    float along_x[2], along_z[2];
+    for (std::size_t k = 0; k < 2; ++k) {
+        const float d1 = corners[1]->uv[k] - a.uv[k], d2 = corners[2]->uv[k] - a.uv[k];
+        along_x[k] = (d1 * z2 - d2 * z1) / det, along_z[k] = (d2 * x1 - d1 * x2) / det;
+    }
+    SkateMaterial water = sea.materials[a.material - 1];
+    std::map<std::uint32_t, std::uint32_t> moved; // the sea's textures the map has now (one-based)
+    const auto take = [&](std::uint32_t& texture) {
+        if (texture == 0) return;
+        const auto [slot, added] = moved.try_emplace(texture, 0u);
+        if (added) {
+            map.textures.push_back(sea.textures.at(texture - 1));
+            slot->second = static_cast<std::uint32_t>(map.textures.size());
+        }
+        texture = slot->second;
+    };
+    for (auto& texture : water.textures) take(texture);
+    for (auto& binding : water.retail->bindings) take(binding.texture);
+    for (std::size_t i = 0; i < wanted.size(); ++i) {
+        if (!wanted[i]) continue;
+        auto& m = map.materials[i];
+        water.name = m.name, water.audio = m.audio, water.physics = m.physics;
+        m = water;
+    }
+    for (auto& v : map.geometry.vertices) {
+        if (v.material == 0 || v.material > wanted.size() || !wanted[v.material - 1]) continue;
+        for (std::size_t k = 0; k < 2; ++k) v.uv[k] = v.position[0] * along_x[k] + v.position[2] * along_z[k], v.lightmap_uv[k] = a.lightmap_uv[k];
+        std::copy(std::begin(a.tangent_frame), std::end(a.tangent_frame), v.tangent_frame);
+    }
+    return count;
+}
+
 void merge_far_cells(File& file, float size, float from) {
     if (file.lods.empty()) return;
     struct Box {

@@ -3490,6 +3490,13 @@ struct DebugViewer::Impl {
                 if (options.custom_map) { // ==== custom maps ==== the drawn part of the .blend's export, its rails and its spawn
                     const auto& custom = *options.custom_map;
                     auto map = assets::custom_map::visual_map(custom.file, custom.name);
+                    if (const auto sea = assets::custom_map::sea_materials(custom.file); options.game_big_dir && std::find(sea.begin(), sea.end(), true) != sea.end()) {
+                        try { // the game's own sea on the map's open water: Industrial's, the one world with one
+                            const auto db = assets::shared_attrib_database(*options.game_big_dir / "db.big");
+                            const auto water = assets::load_world_water(*db, *options.game_big_dir, "DIST_Industrial");
+                            std::cout << "CUSTOM_MAP sea: " << (water ? assets::custom_map::borrow_sea(map, custom.file, water->map) : 0) << " materials\n";
+                        } catch (const std::exception& e) { std::cout << "CUSTOM_MAP sea not read: " << e.what() << '\n'; }
+                    }
                     for (const auto& rail : custom.file.rails)
                         if (rail.points.size() >= 2) map.rails.push_back(assets::SkateRail{rail.name, rail.closed, rail.points, {}});
                     if (const auto* spawn = custom.file.default_spawn()) {
