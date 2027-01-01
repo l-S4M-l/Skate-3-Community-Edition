@@ -134,6 +134,7 @@ int main(int argc, char** argv) {
         many.type = "manual_spot";
         many.spot = std::array<float, 4>{5.f, 2.f, 3.f, 0.f};
         many.area_half = {16.f, 8.f, 16.f};
+        many.ghost_seconds = true;
         const auto id2 = mk::save(dir, many, why);
         auto revert = one;
         revert.title = "Gap";
@@ -143,8 +144,9 @@ int main(int argc, char** argv) {
         auto all = mk::list(dir);
         check(id1 == "my_rail_spot" && id2 == "my_rail_spot_2" && all.size() == 3 && all[0].type == "1up" && all[0].start && near((*all[0].start)[3], 45.f) &&
                   all[0].time_limit == 30.0 && all[1].type == "manual_spot" && all[1].spot && near((*all[1].spot)[0], 5.f) &&
-                  all[1].area_half == std::array<float, 3>{16.f, 8.f, 16.f} && all[2].type == "spot_battle" && all[2].anywhere,
-              "saved challenges read back: ids from their names (unique), type, start, spot, size, turn time");
+                  all[1].area_half == std::array<float, 3>{16.f, 8.f, 16.f} && all[2].type == "spot_battle" && all[2].anywhere &&
+                  !all[0].ghost_seconds && all[1].ghost_seconds && !all[2].ghost_seconds,
+              "saved challenges read back: ids from their names (unique), type, start, spot, size, turn time, ghost seconds");
         const auto packs = cp::load({root}, false);
         check(packs.size() == 1 && packs[0].name == "My Challenges" && packs[0].challenges.size() == 3 && packs[0].challenges[1].type == 53 &&
                   packs[0].challenges[1].manual && !packs[0].challenges[1].session && packs[0].challenges[0].type == 32 && cp::type_of("manual_spot") == 53,

@@ -145,7 +145,31 @@ static Heard read_sound(const std::filesystem::path& file) {
     return heard;
 }
 
+// This program as the ffmpeg.exe of the check at the end: "first" starts the "second" and waits for it, as Chocolatey's and Scoop's
+// ffmpeg.exe do with the real one; the second has the video open until its input ends, and a second longer.
+int act_as_ffmpeg(const std::wstring& part, const char* video) {
+    if (part == L"first") {
+        SetEnvironmentVariableW(L"SKATE3_TEST_FFMPEG", L"second");
+        std::array<wchar_t, 1024> self{};
+        GetModuleFileNameW(nullptr, self.data(), static_cast<DWORD>(self.size()));
+        std::wstring line = GetCommandLineW();
+        STARTUPINFOW si{};
+        si.cb = sizeof si;
+        PROCESS_INFORMATION pi{};
+        if (!CreateProcessW(self.data(), line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &pi)) return 1;
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        return 0;
+    }
+    std::ofstream file(video, std::ios::binary);
+    std::array<char, 4096> block{};
+    DWORD got = 0;
+    while (ReadFile(GetStdHandle(STD_INPUT_HANDLE), block.data(), static_cast<DWORD>(block.size()), &got, nullptr) && got) {}
+    Sleep(1000);
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (std::array<wchar_t, 16> part{}; GetEnvironmentVariableW(L"SKATE3_TEST_FFMPEG", part.data(), static_cast<DWORD>(part.size()))) return act_as_ffmpeg(part.data(), argv[argc - 1]);
     if (argc >= 5) { // by hand: a size and rate
         video::Settings s;
         const std::string size = argv[1];
@@ -282,6 +306,28 @@ int main(int argc, char** argv) {
         for (const auto& entry : std::filesystem::directory_iterator(folder, ec))
             if (entry.path().filename().string().rfind(std::string("test_") + encoder + "_dropped", 0) == 0) ++dropped_left;
         expect(dropped_left == 0, std::string(encoder) + ": an unfinished video leaves no file (" + std::to_string(dropped_left) + " left)");
+    }
+
+    { // cancelled with an ffmpeg.exe that only starts the real one: the real one is stopped too, and nothing stays behind
+        std::array<wchar_t, 1024> self{};
+        GetModuleFileNameW(nullptr, self.data(), static_cast<DWORD>(self.size()));
+        SetEnvironmentVariableW(L"SKATE3_FFMPEG", self.data());
+        SetEnvironmentVariableW(L"SKATE3_TEST_FFMPEG", L"first");
+        video::Settings s;
+        s.file = folder / "test_started_by_another.mp4"; s.width = 320; s.height = 180; s.fps = 60; s.encoder = "ffmpeg";
+        bool open = false;
+        try {
+            video::Writer cancelled(s);
+            const std::vector<std::uint8_t> rgba(std::size_t{320} * 180 * 4);
+            cancelled.frame(rgba.data(), 320, 180);
+            for (int i = 0; i < 1000 && !open; ++i) { Sleep(10); open = std::filesystem::exists(s.file, ec); }
+            cancelled.abandon();
+        } catch (const std::exception& e) { expect(false, std::string("a started ffmpeg: ") + e.what()); }
+        SetEnvironmentVariableW(L"SKATE3_FFMPEG", nullptr);
+        SetEnvironmentVariableW(L"SKATE3_TEST_FFMPEG", nullptr);
+        std::size_t left = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, ec)) left += entry.path().filename().string().rfind("test_started_by_another", 0) == 0;
+        expect(open && left == 0, "a cancelled video leaves no file when ffmpeg.exe starts another (" + std::to_string(left) + " left)");
     }
     std::cout << (failures ? "video writer tests FAILED\n" : "video writer tests passed\n");
     return failures ? 1 : 0;

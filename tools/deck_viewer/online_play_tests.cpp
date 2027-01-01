@@ -214,11 +214,12 @@ void steady_tests() {
     check(back_at > 220 && back_at < 250, "two seconds after it stops it is shown again (frame " + std::to_string(back_at) + ")");
 
     // a skater and its camera in play: the skater rides, and one thing at a time goes to and fro twenty times a second
-    int held = 0;
-    const auto watch = [&held](const auto& change) { // the frames of the last second of three with the skater, and with its camera
+    int held = 0, kept = 0; // the frames that are held, and those with their last steady picture, which does not move
+    const auto watch = [&held, &kept](const auto& change) { // the frames of the last second of three with the skater, and with its camera
         op::Remote remote;
         std::pair<int, int> seen;
-        held = 0;
+        held = kept = 0;
+        op::Mat4 last{};
         for (int frame = 0; frame < 180; ++frame) {
             op::RemoteView view;
             const float along = frame * .2f;
@@ -229,25 +230,46 @@ void steady_tests() {
             view.camera_fov = 60.f;
             change(view, frame / 3 % 2 == 1);
             op::keep_steady(remote, view, frame / 60.);
-            if (frame >= 120) { seen.first += !view.pose.empty(); seen.second += !view.pose.empty() && view.camera; held += view.held; }
+            const bool live = view.camera && (*view.camera)[12] > along - 4.f; // (the ride goes on: a picture kept is left behind)
+            if (frame >= 120) { seen.first += !view.pose.empty(); seen.second += live; held += view.held; kept += view.camera && !live && *view.camera == last; }
+            last = view.camera.value_or(op::identity());
         }
         return seen;
     };
     using Seen = std::pair<int, int>;
     check(watch([](op::RemoteView&, bool) {}) == Seen{60, 60} && !held, "a rider and their camera are shown");
-    check(watch([](op::RemoteView& v, bool) { v.pose.clear(); }) == Seen{0, 0} && !held, "one who is gone is not held");
-    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][9] = odd ? 2.f : 0.f; }) == Seen{0, 0} && held == 60, "a skater going up and down is not shown, but held");
-    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][10] = odd ? 1.f : 0.f; }) == Seen{0, 0}, "nor one going from side to side");
-    check(watch([](op::RemoteView& v, bool odd) { v.pose[25][9] = odd ? 2.f : 0.f; }) == Seen{0, 0}, "nor one whose board does");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose[2][8] = .5f; }) == Seen{0, 0}, "nor one whose upper body does");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) { v.pose[1][6] = 1.f; v.pose[1][7] = 0.f; } }) == Seen{0, 0}, "nor one turned over and back");
+    check(watch([](op::RemoteView& v, bool) { v.pose.clear(); }) == Seen{0, 0} && !held && !kept, "one who is gone is not held");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][9] = odd ? 2.f : 0.f; }) == Seen{0, 60} && held == 60, "a skater going up and down is not shown, but held: who watches stays with them");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][10] = odd ? 1.f : 0.f; }) == Seen{0, 60}, "nor one going from side to side");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[25][9] = odd ? 2.f : 0.f; }) == Seen{0, 60}, "nor one whose board does");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose[2][8] = .5f; }) == Seen{0, 60}, "nor one whose upper body does");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) { v.pose[1][6] = 1.f; v.pose[1][7] = 0.f; } }) == Seen{0, 60}, "nor one turned over and back");
     const auto no_board = [](op::RemoteView& v) { v.pose[25][0] = v.pose[25][1] = v.pose[25][2] = 0.f; };
-    check(watch([&](op::RemoteView& v, bool odd) { if (odd) no_board(v); }) == Seen{0, 0}, "nor one whose board blinks");
+    check(watch([&](op::RemoteView& v, bool odd) { if (odd) no_board(v); }) == Seen{0, 60}, "nor one whose board blinks");
     check(watch([&](op::RemoteView& v, bool) { no_board(v); }) == Seen{60, 60}, "one who has none is shown");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose.clear(); }) == Seen{0, 0} && watch([](op::RemoteView& v, bool odd) { v.turn_wait = odd; }) == Seen{0, 0}, "nor one who comes and goes");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) (*v.camera)[13] = 4.f; }) == Seen{60, 0} && held == 60, "a camera going up and down is not used, its skater is shown");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) *v.camera = op::rigid({0.f, 1.f, 0.f, 0.f}, (*v.camera)[12], 1.5f, 0.f); }) == Seen{60, 0}, "nor one looking to and fro");
-    check(watch([](op::RemoteView& v, bool) { v.pose.resize(1); }) == Seen{0, 0}, "and none of a skater without a skater's bones");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose.clear(); }) == Seen{0, 0} && kept == 60, "nor one who comes and goes, and the view on them does not go to and fro with it");
+    check(watch([](op::RemoteView& v, bool odd) { v.turn_wait = odd; }) == Seen{0, 60}, "nor one skating through another's turn and not");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) (*v.camera)[13] = 4.f; }) == Seen{60, 0} && held == 60 && kept == 60, "a camera going up and down is not used, its skater is shown from where it last was steady");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) *v.camera = op::rigid({0.f, 1.f, 0.f, 0.f}, (*v.camera)[12], 1.5f, 0.f); }) == Seen{60, 0} && kept == 60, "nor one looking to and fro");
+    check(watch([](op::RemoteView& v, bool) { v.pose.resize(1); }) == Seen{0, 0} && !kept, "and none of a skater without a skater's bones");
+    // a Hall of Meat bail (user 2027-01-01: "hall of meat spectate breaks")
+    const auto bail = [](double thrown, double rolls) { // frames of three seconds without the skater, and without a camera: off at `thrown` m/s after one second, over and over `rolls` times a second
+        op::Remote remote;
+        std::pair<int, int> gone;
+        for (int frame = 0; frame < 180; ++frame) {
+            op::RemoteView view;
+            const double t = std::max(0., frame / 60. - 1.), a = 6.283185 * rolls * t;
+            const float x = static_cast<float>(t * thrown), y = static_cast<float>(20. + .3 * std::cos(a)), z = static_cast<float>(.3 * std::sin(a));
+            view.root = op::rigid({}, x, y, z);
+            view.pose.assign(op::wire_bones, online::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});
+            view.camera = op::rigid({}, x - 3.f, 21.5f, 0.f);
+            op::keep_steady(remote, view, frame / 60.);
+            gone.first += view.pose.empty(), gone.second += !view.camera;
+        }
+        return gone;
+    };
+    check(bail(20., 4.) == Seen{0, 0}, "a skater tumbling four times a second is shown, through their camera");
+    check(bail(600., 1.) == Seen{0, 0}, "one thrown off at 600 m/s too, and the view on them does not fall back to who watches");
     op::Remote remote;
     op::RemoteView view;
     view.pose.assign(op::wire_bones, online::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});

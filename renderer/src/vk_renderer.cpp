@@ -39,6 +39,7 @@
 #include <mutex>
 #include <span>
 #include <thread>
+#include <execution>
 #include <iostream>
 #include <sstream>
 #include <filesystem>
@@ -229,6 +230,9 @@ const std::uint32_t park_char_mark_frag_spv[] =
 const std::uint32_t ambient_occlusion_frag_spv[] = // HOST: the Skater XL maps' screen-space ambient occlusion
 #include "ambient_occlusion.frag.spv.inc"
     ;
+const std::uint32_t plant_hidden_frag_spv[] = // ==== grown plants ====
+#include "plant_hidden.frag.spv.inc"
+    ;
 const std::uint32_t depth_of_field_frag_spv[] = // HOST: the Graphics Overhaul's depth of field
 #include "depth_of_field.frag.spv.inc"
     ;
@@ -274,6 +278,9 @@ const std::uint32_t lamp_volume_vert_spv[] = // (its layers in one draw)
 const std::uint32_t shadow_caster_vert_spv[] =
 #include "shadow_caster.vert.spv.inc"
     ;
+const std::uint32_t plant_caster_vert_spv[] = // ==== grown plants ====
+#include "plant_caster.vert.spv.inc"
+;
 const std::uint32_t shadow_caster_alpha_vert_spv[] = // the alpha-tested casters' `shadow` technique (research/SHADOWS.md 10)
 #include "shadow_caster_alpha.vert.spv.inc"
     ;
@@ -332,7 +339,8 @@ constexpr VkVertexInputAttributeDescription map_vertex_attributes[] = {
     {12,0,VK_FORMAT_R32_SFLOAT,offsetof(assets::SkateVertex,tangent_frame)},
     // decal_uv's raw bits (an environment.decal2 vertex's packed halves, visual_material_flags::decal2_uv): read as integers so no float
     // path can flush or canonicalize them (a half pair whose v is 0 is a denormal float)
-    {13,0,VK_FORMAT_R32G32_UINT,offsetof(assets::SkateVertex,decal_uv)}};
+    {13,0,VK_FORMAT_R32G32_UINT,offsetof(assets::SkateVertex,decal_uv)},
+    {14,0,VK_FORMAT_R32G32B32_UINT,offsetof(assets::SkateVertex,normal)}}; // ==== grown plants ==== a plant's packed words, as integers for the same reason
 
 constexpr std::uint32_t frames_in_flight = 2;
 constexpr VkFormat depth_format = VK_FORMAT_D32_SFLOAT;
@@ -509,6 +517,9 @@ struct ShadowUniform {
     std::uint32_t host_lamp_far[4];       // xy: the volume's lamps a dynamic pixel takes from it, z 1 = this frame, w its share (float bits)
     float host_bend[3][4];                // ==== map bend ==== (map_bend.glsl) the centre, 1 / radius (0 off); across x / z, start, turn; one side, closed, how far the textures have slid
     std::uint32_t host_rays[4];           // ==== ray tracing ==== x what the rays give this frame (map.frag s3_read_rays), y one of how many pixels a side has paths (RayQuality::part)
+    float plant_shade_row[3][4], plant_shade[4], plant_shade_row_was[3][4], plant_shade_was[4]; // ==== grown plants ==== (map.frag host_plant_shade)
+    float plant_reach[4], plant_most[4]; // ==== grown plants ==== (host_plant.glsl, map.frag)
+    float cloud_shade[4], cloud_slope[4]; // ==== clouds ==== (map.frag host_cloud_light)
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
 static_assert(sizeof(ShadowUniform) == frame_block_bytes); // (card_limits.hpp: checked against real cards)
@@ -524,6 +535,8 @@ static_assert(offsetof(ShadowUniform, host_bend) == 36400); // ==== map bend ===
 static_assert(offsetof(ShadowUniform, host_exposure) == 6896); // [3] ==== Classic Look ==== map.frag's switch for Skate 1's bloom weight
 static_assert(offsetof(ShadowUniform, host_sky) == 6912 && offsetof(ShadowUniform, host_weather) == 30400 &&
               offsetof(ShadowUniform, host_weather_sky) == 30432); // ==== skate 1 sun ==== so does map.vert
+static_assert(offsetof(ShadowUniform, host_sun) == 7088); // ==== grown plants ==== (map.vert too)
+static_assert(offsetof(ShadowUniform, plant_reach) == 36592); // ==== grown plants ==== (map.vert, plant_caster.vert)
 static_assert(offsetof(ShadowUniform, host_ocean) == 30352); // map.vert reads it at this offset (18064 + 12288: the 32 x 32 lamp grid)
 
 // ==== Edit Skater light ==== (render/host_sky.hpp host_studio_light): the lamps in use and one spotlight over the skater (user,
@@ -982,7 +995,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // On frames where draw waited for the GPU (GPU-bound), the frame interval is the GPU's whole time per frame: budget_ratio
     // (interval / raw span, smoothed, 1..2) carries that to the frames the limit keeps the GPU idle on. Measured 2026-11-30 at
     // 2560x1421: 4.33 ms interval for a 3.60 ms span (1.2), the starting value.
-    double budget_raw_ms = 0.0, budget_ratio = 1.2;
+    std::atomic<double> budget_raw_ms{0.0}; // (the viewer thread reads it: last_frame_gpu_measured_ms)
+    double budget_ratio = 1.2;
     std::chrono::steady_clock::time_point budget_last_draw{};
     // ==== gpu load ==== HOST: the visible world opaque ranges reordered nearest model first each frame (CPU work that lets the GPU
     // reject hidden pixels early; each model keeps its own index order). SKATE3_WORLD_SORT=0 draws them in index order (A / B).
@@ -1189,7 +1203,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         return std::make_shared<const SweepWords>(SweepWords{read("world.spv"), read("character.spv")});
     }
     std::shared_ptr<const SweepWords> perf_shaders = [] { const auto folder = perf_env("SKATE3_PERF_SHADERS"); return folder.empty() ? nullptr : read_sweep_words(folder); }();
-    static constexpr std::size_t set_pipelines = 24; // (mp_count)
+    static constexpr std::size_t set_pipelines = 26; // (mp_count)
     struct SweepTry {
         std::string name;
         std::uint64_t off = 0, on = 0; // PerfBit
@@ -1820,6 +1834,316 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (!to.empty() && to.back().first + to.back().count == first && to.back().cull_back == cull_back) to.back().count += count;
         else to.push_back({first, count, cull_back});
     }
+    Buffer plant_vertices, plant_indices; // ==== grown plants ==== the plants (upload_plants)
+    // ==== grown plants ==== the plants (upload_plants), and this frame's draws of them
+    bool plants_stand = false;
+    struct PlantDraw { std::uint32_t first, count, first_record, records; };
+    std::vector<PlantPart> plant_parts; // (standing for good)
+    std::vector<std::shared_ptr<const std::vector<PlantPart>>> plant_ground_cells; // (of the ground round the camera: set_ground_plants)
+    std::vector<const PlantPart*> plant_ground_parts; // ... all of theirs
+    std::vector<std::pair<VkDeviceSize, std::vector<std::uint32_t>>> plant_record_updates; // (byte in map_world_bank, words)
+    std::vector<PlantSteps> plant_steps;
+    std::uint32_t plant_record_base = 0;
+    PlantReach plant_reach; float plant_shade_times = 1.f; // (set_plant_reach)
+    std::vector<PlantDraw> plant_leaf_draws, plant_grass_draws, plant_fine_draws, plant_water_draws; // (fine: flowers and long grass; water: the trees and bushes its mirrors show)
+    std::array<std::vector<PlantDraw>, 4> plant_tile_draws; // (the cascades, and the wide map past them)
+    // Their shade past the cascades (which end 29 m from the skater): one depth map over plant_standing.shade_half m round the camera, kept until the camera
+    // has gone a tenth of that, the sun has moved, or some seconds after more plants of the ground have come (its texels lie elsewhere each time: not often).
+    static constexpr std::uint32_t plant_shade_size = 2048;
+    VkImage plant_shade_image = VK_NULL_HANDLE;
+    VkDeviceMemory plant_shade_memory = VK_NULL_HANDLE;
+    VkImage cloud_shade_image = VK_NULL_HANDLE; // ==== clouds ==== how much sun the clouds let through (clouds_shadow.frag), 256 x 256; map.frag host_cloud_light
+    VkDeviceMemory cloud_shade_memory = VK_NULL_HANDLE;
+    VkImageView cloud_shade_view = VK_NULL_HANDLE;
+    VkImageView plant_shade_ds_view = VK_NULL_HANDLE, plant_shade_depth_view = VK_NULL_HANDLE;
+    bool plant_shade_there = false; // (its picture, 33 MB; without the Plants pack a texel, for the binding)
+    struct PlantShade {
+        bool valid = false, due = false, stale = false; // drawn; drawn anew this frame; plants came or went since
+        Vec3 centre{}, sun{};
+        std::array<std::array<float, 4>, 3> rows{};
+        Mat4 caster{};
+        float a_metre = 0.f; // of its depth
+        std::uint32_t age = 0;
+        // two halves of one picture take turns: the shade goes over from the last map to this one, no tree changes its light at a stroke
+        std::uint32_t side = 0;
+        std::array<std::array<float, 4>, 3> rows_was{};
+        float a_metre_was = 0.f;
+        std::chrono::steady_clock::time_point since{};
+        bool fades = false;
+        float half = 0.f, finer = 0.f, finer_was = 0.f; // m it covers to each side; frame_block.glsl plant_reach
+        float gone_over() const { return fades ? std::min(1.f, std::chrono::duration<float>(std::chrono::steady_clock::now() - since).count() / .7f) : 1.f; }
+    } plant_shade;
+    void plan_plant_shade(const FrameParams& p) { // (before choose_plants)
+        auto& m = plant_shade; const auto& s = plant_standing; const Vec3 eye = p.camera_position, sun = p.world_shadow.sun;
+        m.due = false; ++m.age;
+        if (s.plants.empty() || s.shade_half <= 0.f || sun.y <= 0.f || !p.shadows.enabled || !plant_shade_there) { m.valid = false; return; }
+        const auto apart = [](const Vec3& a, const Vec3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); };
+        const float gone = apart(eye, m.centre), half = s.shade_half * plant_shade_times;
+        if (m.valid && m.half == half && ((gone < .1f * s.shade_half && apart(sun, m.sun) < .004f && !(m.stale && m.age > 300)) || (gone < .4f * s.shade_half && m.gone_over() < 1.f))) return;
+        const WorldShadowBlock all{.minimum = {eye.x - 1.f, s.height[0] - 5.f, eye.z - 1.f}, .maximum = {eye.x + 1.f, s.height[1] + 5.f, eye.z + 1.f}};
+        auto fit = fit_world_shadow(WorldShadowSettings{half, {}}, sun, {}, eye, std::span(&all, 1));
+        for (const int k : {0, 1}) { // (whole texels: what stays in view does not swim)
+            float& at = fit.rows[static_cast<std::size_t>(k)][3]; const float to = std::round(at * plant_shade_size * .5f) / (plant_shade_size * .5f);
+            fit.caster_view_projection[static_cast<std::size_t>(12 + k)] += k ? at - to : to - at; at = to;
+        }
+        const PlantShade was = m;
+        m = {true, true, false, eye, sun, fit.rows, fit.caster_view_projection, 1.f / std::max(fit.depth_far - fit.depth_near, 1.f), 0, was.side ^ 1u, was.rows, was.a_metre, std::chrono::steady_clock::now(), was.valid && gone < .4f * s.shade_half, half, std::max(2.f * plant_shade_times - 1.f, 0.f), was.finer};
+    }
+    void record_plant_shade(VkCommandBuffer cb) {
+        auto& m = plant_shade;
+        const VkPipeline casts = m.due ? shadow_alpha_caster_pipeline(true) : VK_NULL_HANDLE;
+        if (!casts || !plant_vertices.count || !plant_indices.count) { if (m.due) m.valid = false; return; } // (nothing drawn: planned anew in the next frame)
+        constexpr VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        const VkPipelineStageFlags2 stages = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        const VkAccessFlags2 access = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        image_barrier(cb, plant_shade_image, aspect, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, stages, access, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        VkRenderingAttachmentInfo ds{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        ds.imageView = plant_shade_ds_view; ds.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        ds.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ds.storeOp = VK_ATTACHMENT_STORE_OP_STORE; ds.clearValue.depthStencil = {1.f, 0};
+        VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        const std::int32_t left = static_cast<std::int32_t>(m.side * plant_shade_size);
+        rendering.renderArea = {{left, 0}, {plant_shade_size, plant_shade_size}}; rendering.layerCount = 1; rendering.pDepthAttachment = rendering.pStencilAttachment = &ds;
+        vkCmdBeginRendering(cb, &rendering);
+        const VkViewport viewport{float(left), 0.f, float(plant_shade_size), float(plant_shade_size), 0.f, 1.f}; const VkRect2D scissor{{left, 0}, {plant_shade_size, plant_shade_size}};
+        vkCmdSetViewport(cb, 0, 1, &viewport); vkCmdSetScissor(cb, 0, 1, &scissor);
+        const VkDeviceSize start = 0; const std::uint32_t frame_offset = static_cast<std::uint32_t>(frame * shadow_uniform_stride);
+        PushConstants push{};
+        std::memcpy(push.view_projection, m.caster.data(), sizeof push.view_projection);
+        const float eye[4]{m.centre.x, m.centre.y, m.centre.z, plant_standing.tile_share[3]};
+        vkCmdBindVertexBuffers(cb, 0, 1, &plant_vertices.buffer, &start);
+        vkCmdBindIndexBuffer(cb, plant_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, casts);
+        vkCmdSetStencilReference(cb, VK_STENCIL_FACE_FRONT_AND_BACK, 0xff); // (not read here: the depth alone, map.frag host_plant_shade_of)
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
+        vkCmdPushConstants(cb, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
+        vkCmdPushConstants(cb, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, offsetof(PushConstants, camera_position), sizeof eye, eye);
+        draw_plants(cb, plant_tile_draws[3]);
+        vkCmdEndRendering(cb);
+        image_barrier(cb, plant_shade_image, aspect, stages, access, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                      VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+    }
+    PlantStanding plant_standing;
+    struct PlantCell { std::uint32_t first = 0, count = 0; std::array<float, 3> lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY}; float range = 0.f; bool caster = false; float beyond = 0.f, alone = 0.f; }; // (of plant_standing.plants, which lie in the order of their 32 m cells; range 0: seen however far; beyond: from there on only far stand-ins)
+    std::vector<PlantCell> plant_cells;
+    // What the last finished picture's depth hides (visibility.hpp SeenDepth): copied to this frame slot's buffer, read when the slot comes round again.
+    SeenDepth plant_seen;
+    VkImage plant_seen_image = VK_NULL_HANDLE;
+    VkDeviceMemory plant_seen_memory = VK_NULL_HANDLE;
+    VkImageView plant_seen_view = VK_NULL_HANDLE;
+    VkPipeline plant_seen_pipeline = VK_NULL_HANDLE;
+    struct PlantSeenSlot { Buffer buffer; const float* depth = nullptr; bool written = false; Mat4 matrix{}; Vec3 eye{}; };
+    std::array<PlantSeenSlot, frames_in_flight> plant_seen_slots{};
+    void read_plant_seen(const FrameParams& p) {
+        auto& s = plant_seen_slots[frame];
+        if (s.written && frame_cull) plant_seen.take({s.depth, static_cast<std::size_t>(SeenDepth::wide) * SeenDepth::high}, s.matrix, s.eye, p.camera_position); else plant_seen.none();
+        s.written = false;
+    }
+    void record_plant_seen(VkCommandBuffer cb, const FrameParams& p, VkExtent2D internal) { // (after the scene pass, its depth kept; left in the layout it was in)
+        constexpr auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        constexpr auto tests = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        constexpr auto writes = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        if (!plant_seen_image) {
+            make_image({SeenDepth::wide, SeenDepth::high}, VK_FORMAT_R32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, aspect, plant_seen_image, plant_seen_memory, plant_seen_view);
+            for (auto& s : plant_seen_slots) {
+                s.buffer = make_buffer(VkDeviceSize{SeenDepth::wide} * SeenDepth::high * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+                void* mapped = nullptr;
+                check(vkMapMemory(device, s.buffer.memory, 0, VK_WHOLE_SIZE, 0, &mapped), "vkMapMemory(hidden plants)");
+                s.depth = static_cast<const float*>(mapped);
+            }
+        }
+        const VkImage depth = msaa_image ? park_depth_image : depth_image;
+        image_barrier(cb, depth, VK_IMAGE_ASPECT_DEPTH_BIT, tests, writes, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+        image_barrier(cb, plant_seen_image, aspect, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRenderingAttachmentInfo attachment{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = plant_seen_view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        info.renderArea = {{0, 0}, {SeenDepth::wide, SeenDepth::high}};
+        info.layerCount = info.colorAttachmentCount = 1;
+        info.pColorAttachments = &attachment;
+        vkCmdBeginRendering(cb, &info);
+        const VkViewport viewport{0.f, 0.f, static_cast<float>(SeenDepth::wide), static_cast<float>(SeenDepth::high), 0.f, 1.f};
+        vkCmdSetViewport(cb, 0, 1, &viewport);
+        vkCmdSetScissor(cb, 0, 1, &info.renderArea);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, plant_seen_pipeline);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, ao_layout, 0, 1, &ao_sets[0], 0, nullptr);
+        const std::array<std::int32_t, 4> sizes{static_cast<std::int32_t>(internal.width), static_cast<std::int32_t>(internal.height), SeenDepth::wide, SeenDepth::high};
+        vkCmdPushConstants(cb, ao_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof sizes, sizes.data());
+        vkCmdDraw(cb, 3, 1, 0, 0);
+        vkCmdEndRendering(cb);
+        image_barrier(cb, plant_seen_image, aspect, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        image_barrier(cb, depth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, tests, writes, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+        auto& slot = plant_seen_slots[frame];
+        VkBufferImageCopy copy{};
+        copy.imageSubresource = {aspect, 0, 0, 1};
+        copy.imageExtent = {SeenDepth::wide, SeenDepth::high, 1};
+        vkCmdCopyImageToBuffer(cb, plant_seen_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, slot.buffer.buffer, 1, &copy);
+        VkMemoryBarrier2 host{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT};
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &host;
+        vkCmdPipelineBarrier2(cb, &dependency);
+        std::copy(p.view_projection.begin(), p.view_projection.end(), slot.matrix.begin());
+        slot.eye = p.camera_position;
+        slot.written = true;
+    }
+    struct NearPart { const PlantPart* part; bool view; std::array<bool, 4> tile; };
+    std::vector<NearPart> plant_near_parts; // (this frame's parts of the cover whose plants choose_standing takes one by one)
+    // Both choices run on several threads, in pieces that are joined in their order (one thread took 4.7 to 6.5 ms a frame for the 60000 parts and plants round the camera).
+    static constexpr std::size_t plant_pieces = 16;
+    struct PlantPick { std::uint32_t list, record; }; // (list: where x models x levels)
+    std::array<std::vector<PlantPick>, 2 * plant_pieces> plant_picks;
+    std::vector<std::uint32_t> plant_list_sizes;
+    struct PartsSeen { std::array<std::vector<std::pair<float, PlantDraw>>, 3> near_first; std::array<std::vector<PlantDraw>, 4> tiles; std::vector<NearPart> near_parts; };
+    std::array<PartsSeen, plant_pieces> plant_parts_seen;
+    static void in_pieces(std::size_t pieces, const auto& work) {
+        static constexpr auto all = [] { std::array<std::size_t, 2 * plant_pieces> k{}; for (std::size_t i = 0; i < k.size(); ++i) k[i] = i; return k; }();
+        std::for_each(std::execution::par, all.begin(), all.begin() + static_cast<std::ptrdiff_t>(pieces), work);
+    }
+    bool plant_lists_full = false;
+    void draw_plants(VkCommandBuffer cb, const std::vector<PlantDraw>& draws) const {
+        for (const auto& d : draws) vkCmdDrawIndexed(cb, d.count, d.records, d.first, 0, plant_record_base + d.first_record);
+    }
+    // The plants that stand for good, one by one (host_plant.glsl works out the same shares): lists of records per model and step, near ones first.
+    void choose_standing(const Vec3& eye, const auto& seen, const auto& mirrored, const auto& in_tile) { // (after choose_plants)
+        constexpr std::array<std::uint32_t, 9> levels{4, 6, 8, 12, 16, 24, 32, 48, 64}; // 64ths of a model; one more level: its far stand-in
+        constexpr std::size_t level_count = levels.size() + 1, wheres = 7;              // near (depth pass first), farther, the three shadow tiles, the wide shade map, the water's mirrors
+        const float first_to = 90.f * std::max(1.f, plant_reach.detail(true)); // (metres; the depth pass first up to there. Measured at four places: 0 m 3.7-4.5 ms, 30 m 2.4-3.2, 90 m 2.3-3.2, 400 m 2.2-3.2)
+        static const auto level_from = [&] { std::array<float, 9> from{}; for (std::size_t l = 0; l < from.size(); ++l) from[l] = std::pow(static_cast<float>(levels[l]) / 102.4f, .625f); return from; }();
+        const auto& s = plant_standing;
+        if (s.plants.empty() || !map_world_bank.buffer) return;
+        const auto list_of = [&](std::size_t where, std::size_t model) { return static_cast<std::uint32_t>((where * s.models.size() + model) * level_count); };
+        const auto away_box = [&](const std::array<float, 3>& lo, const std::array<float, 3>& hi) {
+            const float dx = std::max({lo[0] - eye.x, 0.f, eye.x - hi[0]}), dy = std::max({lo[1] - eye.y, 0.f, eye.y - hi[1]}), dz = std::max({lo[2] - eye.z, 0.f, eye.z - hi[2]});
+            return std::sqrt(dx * dx + dy * dy + dz * dz);
+        };
+        // one plant: into the lists of where it is drawn. part, rank: of the growing cover, and which of its plants (null: it stands for good; of flowers every other one casts past the nearest map, as in choose_plants)
+        const auto choose = [&](std::vector<PlantPick>& picks, const PlantStand& p, bool view, const std::array<bool, 4>& tile, const PlantPart* part, std::size_t rank) {
+            const auto& m = s.models[p.model];
+            const float dx = p.root[0] - eye.x, dy = p.root[1] - eye.y, dz = p.root[2] - eye.z, away = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (p.range > 0.f && (part ? 2.f * (1.f - p.range / part->range) >= plant_reach.left(away / part->range) : away >= p.range * plant_reach.times)) return; // (part: its order against the share still seen from here)
+            const float slope = part ? p.side * 1.3f : 0.f; // (the cover's plants lean with the ground)
+            const std::array<float, 3> lo{p.root[0] - p.side, p.root[1] - .8f - p.side * .3f - slope, p.root[2] - p.side}, hi{p.root[0] + p.side, p.root[1] + p.up + slope, p.root[2] + p.side};
+            const auto put = [&](std::size_t where, float share, bool own_leaves = false, float later = 1.f) { // (own_leaves: plant_caster.vert; later: host_plant.glsl)
+                const float whole = p.whole_to * share;
+                if (m.far_count && !own_leaves && away > m.far_from * later * whole) picks.push_back({list_of(where ? where : 1, p.model) + static_cast<std::uint32_t>(levels.size()), plant_record_base + p.record}); // (never with the depth pass: it leaves pixels out as it fades)
+                if (m.far_count && !own_leaves && away >= (m.far_from * later + .6f) * whole) return;
+                std::size_t l = 0; // (the first level with 102.4 x (whole / away) ^ 1.6 or 102.4 x least 64ths, at most all)
+                while (l + 1 < levels.size() && (whole > level_from[l] * std::max(away, .1f) || m.least * 102.4f > static_cast<float>(levels[l]))) ++l;
+                picks.push_back({list_of(where, p.model) + static_cast<std::uint32_t>(l), plant_record_base + p.record});
+            };
+            const float later = m.far_from > 3.f ? std::max(1.f, std::sqrt(plant_reach.detail(true))) : 1.f; // (a tree)
+            if (view && seen(lo, hi)) put(away < first_to && !(part && part->fine) ? 0 : 1, plant_reach.detail(m.caster) / later, false, later);
+            if (!part && m.caster && mirrored(lo, hi)) put(6, plant_reach.detail(true) / later, false, later);
+            if (part ? part->caster : m.caster) for (std::size_t k = 0; k < 4; ++k) if (tile[k] && (k == 0 || !part || part->wide || rank < (part->each->size() + 1) / 2) && in_tile(k, lo, hi)) put(2 + k, s.tile_share[k], k < 3);
+        };
+        const auto choose_cell = [&](std::vector<PlantPick>& picks, const PlantCell& c) {
+            const float near_ = away_box(c.lo, c.hi);
+            if (c.range > 0.f && near_ >= c.range * plant_reach.times) return;
+            const bool view = seen(c.lo, c.hi), water = c.caster && mirrored(c.lo, c.hi);
+            std::array<bool, 4> tile{};
+            if (c.caster && near_ < 90.f) for (std::size_t k = 0; k < 3; ++k) tile[k] = s.tile_share[k] > 0.f && in_tile(k, c.lo, c.hi);
+            tile[3] = c.caster && plant_shade.due && in_tile(3, c.lo, c.hi);
+            const bool casts = std::any_of(tile.begin(), tile.end(), std::identity{});
+            if (!view && !casts && !water) return;
+            if (!casts && near_ >= std::max(c.beyond * plant_reach.detail(true), c.alone * plant_reach.times)) { // nothing but far stand-ins: no more to work out (of a cell across the picture's edge some too many)
+                for (std::uint32_t i = c.first; i < c.first + c.count; ++i) {
+                    const auto& p = s.plants[i]; const float dx = p.root[0] - eye.x, dy = p.root[1] - eye.y, dz = p.root[2] - eye.z, to = p.range * plant_reach.times;
+                    if (!s.models[p.model].far_count || (to > 0.f && dx * dx + dy * dy + dz * dz >= to * to)) continue;
+                    if (view) picks.push_back({list_of(1, p.model) + static_cast<std::uint32_t>(levels.size()), plant_record_base + p.record});
+                    if (water && s.models[p.model].caster) picks.push_back({list_of(6, p.model) + static_cast<std::uint32_t>(levels.size()), plant_record_base + p.record});
+                }
+                return;
+            }
+            for (std::uint32_t i = c.first; i < c.first + c.count; ++i) choose(picks, s.plants[i], view, tile, nullptr, 0);
+        };
+        in_pieces(2 * plant_pieces, [&](std::size_t piece) {
+            auto& picks = plant_picks[piece]; picks.clear();
+            const std::size_t k = piece % plant_pieces, n = piece < plant_pieces ? plant_cells.size() : plant_near_parts.size();
+            for (std::size_t i = n * k / plant_pieces; i < n * (k + 1) / plant_pieces; ++i) {
+                if (piece < plant_pieces) { choose_cell(picks, plant_cells[i]); continue; }
+                const auto& q = plant_near_parts[i];
+                for (std::size_t r = 0; r < q.part->each->size(); ++r) choose(picks, (*q.part->each)[r], q.view, q.tile, q.part, r);
+            }
+        });
+        plant_list_sizes.assign(wheres * s.models.size() * level_count, 0u);
+        for (const auto& picks : plant_picks) for (const auto& q : picks) ++plant_list_sizes[q.list];
+        const std::uint32_t half = plant_list_records * 8u, base = (plant_record_base + s.list_record) * 16u + static_cast<std::uint32_t>(frame % 2) * half; // (words; one half a frame in flight)
+        std::uint32_t used = 0;
+        for (std::size_t where = 0; where < wheres; ++where) {
+            auto& draws = where == 0 ? plant_leaf_draws : where == 1 ? plant_fine_draws : where == 6 ? plant_water_draws : plant_tile_draws[where - 2];
+            std::vector<PlantDraw> mine;
+            for (std::size_t l = level_count; l-- > 0;) for (std::size_t k = 0; k < s.models.size(); ++k) {
+                const std::size_t level = l == level_count - 1 ? 0 : l + 1; // (whole ones first, the far stand-ins last)
+                auto& size = plant_list_sizes[list_of(where, k) + (level == 0 ? levels.size() : level - 1)]; const std::uint32_t count = size; const auto& m = s.models[k];
+                if (!count) continue;
+                size = ~0u; // (from here on: where its next record goes)
+                if (used + count > half) { if (!plant_lists_full) std::cout << "PLANTS more plants in view than the lists hold: some are left out\n"; plant_lists_full = true; continue; }
+                const std::uint32_t listed = 0x40000000u | (base + used);
+                mine.push_back({level == 0 ? m.far_first : m.first, level == 0 ? m.far_count : plant_steps[m.steps][levels[level - 1]], listed - plant_record_base, count});
+                size = used; used += count;
+            }
+            draws.insert(draws.begin(), mine.begin(), mine.end());
+        }
+        if (!used) return;
+        std::vector<std::uint32_t> words(used);
+        for (const auto& picks : plant_picks) for (const auto& q : picks) if (auto& to = plant_list_sizes[q.list]; to != ~0u) words[to++] = q.record;
+        plant_record_updates.emplace_back(VkDeviceSize{base} * 4, std::move(words));
+    }
+    // what is seen of each part from here (host_plant.glsl works out the same shares per vertex; here the part's nearest root and a little more)
+    void choose_plants(const Vec3& eye, const auto& seen, const auto& in_tile) {
+        plant_leaf_draws.clear(); plant_grass_draws.clear(); plant_fine_draws.clear(); plant_water_draws.clear(); plant_near_parts.clear();
+        for (auto& t : plant_tile_draws) t.clear();
+        in_pieces(plant_pieces, [&](std::size_t piece) {
+            auto& out = plant_parts_seen[piece]; out.near_parts.clear();
+            for (auto& list : out.near_first) list.clear();
+            for (auto& t : out.tiles) t.clear();
+            const std::size_t standing = plant_parts.size(), n = standing + plant_ground_parts.size();
+            for (std::size_t i = n * piece / plant_pieces; i < n * (piece + 1) / plant_pieces; ++i) {
+                const auto& p = i < standing ? plant_parts[i] : *plant_ground_parts[i - standing];
+                const auto beside = [](float x, float lo, float hi) { return std::max({lo - x, 0.f, x - hi}); };
+                const float dx = beside(eye.x, p.root_minimum[0], p.root_maximum[0]), dy = beside(eye.y, p.root_minimum[1], p.root_maximum[1]), dz = beside(eye.z, p.root_minimum[2], p.root_maximum[2]);
+                const float away = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (p.range > 0.f && away >= p.range * plant_reach.times) continue;
+                const bool view = seen(p);
+                std::array<bool, 4> tile{};
+                if (p.caster) for (std::size_t k = 0; k < std::min<std::size_t>(p.tiles + (p.wide && plant_shade_times > 1.f ? 1u : 0u), 3); ++k) tile[k] = plant_standing.tile_share[k] > 0.f && in_tile(k, p);
+                tile[3] = p.caster && p.wide && plant_shade.due && in_tile(3, p);
+                if (!view && std::none_of(tile.begin(), tile.end(), std::identity{})) continue;
+                if (p.each && away < 3.6f * p.whole_to && !plant_standing.plants.empty() && map_world_bank.buffer) { out.near_parts.push_back({&p, view, tile}); continue; } // (choose_standing)
+                const float detail = plant_reach.detail(p.wide);
+                const auto indices = [&](float whole) { const float stay = std::clamp(std::pow(whole / std::max(away, .1f), 1.6f), p.least, 1.f); return plant_steps[p.steps][static_cast<std::size_t>(std::ceil(std::min(1.f, 1.6f * stay) * 64.f))]; };
+                PlantDraw d{p.first, indices(p.whole_to * detail), p.first_record, p.records};
+                if (p.range > 0.f) d.records = std::min(p.records, static_cast<std::uint32_t>(std::ceil(static_cast<float>(std::max(p.of, p.records)) * std::min(1.f, p.of ? plant_reach.left(away / p.range) : 2.f * (1.f - away / (p.range * plant_reach.times))))) + 1u);
+                if (!d.records) continue;
+                const auto past = [](float x, float lo, float hi) { return std::max(std::abs(lo - x), std::abs(x - hi)); };
+                const float furthest = std::hypot(past(eye.x, p.root_minimum[0], p.root_maximum[0]), past(eye.y, p.root_minimum[1], p.root_maximum[1]), past(eye.z, p.root_minimum[2], p.root_maximum[2]));
+                const PlantDraw far_draw{p.far_first, away > (p.wide ? 300.f : 180.f) ? std::min(p.far_count, std::max(12u, p.far_count / 12u * 6u)) : p.far_count, p.first_record, d.records}; // (a bush past 300 m, a flower past 180 m, 5 pixels high: half its cards)
+                const auto near_of = [&](std::uint32_t count, float share) { return count && (!p.far_count || away < 3.6f * share * p.whole_to); };
+                const auto far_of = [&](float share) { return p.far_count && furthest > 3.f * share * p.whole_from; };
+                if (view && near_of(d.count, detail)) out.near_first[p.grass ? 1 : p.fine ? 2 : 0].push_back({away, d});
+                if (view && far_of(detail)) out.near_first[2].push_back({std::max(away, 3.f * detail * p.whole_from), far_draw}); // (after the depth pass: they are many and small, a second run of them costs more than it saves)
+                d.count = indices(p.whole_to); // (shadows keep their detail)
+                for (std::size_t k = 0; k < 4; ++k) if (tile[k]) {
+                    const float share = plant_standing.tile_share[k];
+                    if (k < 3 ? d.count > 0 : near_of(d.count, share)) { out.tiles[k].push_back(d); if (k && !p.wide) out.tiles[k].back().records = (d.records + 1) / 2; } // (of the flowers past the nearest map every other one: it looks the same)
+                    if (k == 3 && far_of(share)) out.tiles[k].push_back(far_draw);
+                }
+            }
+        });
+        std::array<std::vector<std::pair<float, PlantDraw>>, 3> near_first;
+        for (const auto& out : plant_parts_seen) {
+            plant_near_parts.insert(plant_near_parts.end(), out.near_parts.begin(), out.near_parts.end());
+            for (std::size_t k = 0; k < 3; ++k) near_first[k].insert(near_first[k].end(), out.near_first[k].begin(), out.near_first[k].end());
+            for (std::size_t k = 0; k < 4; ++k) plant_tile_draws[k].insert(plant_tile_draws[k].end(), out.tiles[k].begin(), out.tiles[k].end());
+        }
+        for (auto& list : near_first) std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.first < b.first; }); // (the depth test drops what is hidden)
+        for (const auto& [a, d] : near_first[0]) plant_leaf_draws.push_back(d);
+        for (const auto& [a, d] : near_first[1]) plant_grass_draws.push_back(d);
+        for (const auto& [a, d] : near_first[2]) plant_fine_draws.push_back(d);
+    }
     std::uint32_t prop_caster_indices = 0; // the leading prop indices that cast (skate.Park pieces after them do not)
     DynamicPropRanges prop_ranges;         // skate.Park item-state techniques (clamped to the index count at upload)
     std::uint32_t map_opaque_indices = 0, map_blend_indices = 0;
@@ -2063,10 +2387,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     enum MapPipeline : std::size_t {mp_char_opaque,mp_char_blend,mp_hair_back,mp_hair_front,mp_world_opaque,mp_world_blend,mp_foreground,
                                     mp_ghost_depth,mp_ghost_blend,mp_park_mask,mp_park_char_mark,mp_char_blend_depth,
                                     mp_reflect,mp_depth_prepass,mp_world_blend_add,mp_world_lean,
-                                    mp_world_slim,mp_char_depth,mp_slim_a,mp_slim_b,mp_slim_c,mp_slim_d,mp_sky,mp_char_slim,mp_count}; // ==== squeeze ==== the last eight; // HOST mod Live Reflections: mp_reflect; ==== optimize ==== / Performance Mode: mp_depth_prepass; ==== glow cards ==== mp_world_blend_add
+                                    mp_world_slim,mp_char_depth,mp_slim_a,mp_slim_b,mp_slim_c,mp_slim_d,mp_sky,mp_char_slim,mp_plants,mp_grass,mp_count}; // ==== squeeze ==== the last eight; // HOST mod Live Reflections: mp_reflect; ==== optimize ==== / Performance Mode: mp_depth_prepass; ==== glow cards ==== mp_world_blend_add
     static constexpr const char* kMapPipelineNames[mp_count] = {"char_opaque", "char_blend", "hair_back", "hair_front", "world_opaque", "world_blend",
         "foreground", "ghost_depth", "ghost_blend", "park_mask", "park_char_mark", "char_blend_depth", "reflect", "depth_prepass", "world_blend_add", "world_lean",
-        "world_slim", "char_depth", "slim_a", "slim_b", "slim_c", "slim_d", "sky", "char_slim"};
+        "world_slim", "char_depth", "slim_a", "slim_b", "slim_c", "slim_d", "sky", "char_slim", "plants", "grass"};
     static_assert(mp_count == set_pipelines);
     // ==== shader log ==== (user 2026-12-20: "im getting reports from people of there shader compile just getting stuck ... add in
     // there shader compilation messages so i know what causes it") SHADER_COMPILE lines: one whole line from any thread with the
@@ -2136,13 +2460,17 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // A mask's bit 30 says which (map_frame_off).
     static constexpr std::uint32_t off_park_frame = 1u << 30, off_plain_frame = 1u << 31; // map.frag S3_NO_PLAIN_CHARACTERS / S3_NO_PARK_CHARACTERS
     std::array<ProgramBits, 2> map_programs{all_programs, all_programs};
-    const ProgramBits& programs_for(std::uint32_t off) const { return map_programs[(off & off_park_frame) ? 1 : 0]; }
+    // ==== plants ==== ==== clouds ==== Both of them set (no frame is neither): a plain frame without any of the plants' or clouds' shade, both mods off or not there. Its set is
+    // compiled without that shade (map.frag s3_shade_packs), and switching a mod on or off is a new mask like any other: the present set draws until the new one is ready.
+    static constexpr std::uint32_t off_host_shade = off_park_frame | off_plain_frame;
+    static bool park_set(std::uint32_t off) { return (off & off_host_shade) == off_park_frame; }
+    const ProgramBits& programs_for(std::uint32_t off) const { return map_programs[park_set(off) ? 1 : 0]; }
     // ==== quick set ==== (research/SHADER_LEAN.md 32) the few programs that shade most of the static world's triangles (eight at
     // most, nine tenths of the triangles): behind the stand-in they are compiled as a set of their own beside the frame's whole
     // one, ready in a fraction of its time, and drawn as the nearest kept set until it is (select_map_variant). The materials of
     // the other programs stay on the plain path meanwhile. The same bits as the census: no quick set for this map.
     std::array<ProgramBits, 2> map_quick_programs{all_programs, all_programs};
-    const ProgramBits& quick_programs_for(std::uint32_t off) const { return map_quick_programs[(off & off_park_frame) ? 1 : 0]; }
+    const ProgramBits& quick_programs_for(std::uint32_t off) const { return map_quick_programs[park_set(off) ? 1 : 0]; }
     // ==== fast compile ==== off: it is ready no sooner than the whole set now.
     bool quick_set_on = !(compile_cuts & cut_quick);
     bool program_census_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_PROGRAM_CENSUS") == 0 && v && *v == '0'; std::free(v); return !off; }();
@@ -2225,7 +2553,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     std::uint64_t map_variant_clock = 0;  // select_map_variant calls: MapVariant::used
     // ==== lost card ==== (map_set_guard.hpp) when the compiled set in use began to draw (map_variant_in_use), and whether the sets may
     // be used at all: not where the card was lost right after a switch to one, with this card, driver and build of the map shaders
-    std::chrono::steady_clock::time_point map_set_switched{};
+    std::chrono::steady_clock::time_point map_set_switched{}, map_last_submit{}; // (and when the last frame was handed to the card)
     std::optional<bool> map_sets_usable; // (read once, at the first frame: map_sets_allowed)
     std::filesystem::path map_set_loss_path() const { return map_cache_path().parent_path() / "map-set-lost.txt"; }
     bool map_sets_allowed() {
@@ -2242,13 +2570,15 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // A call (check_card) found the card lost: the GPU markers (report_checkpoints), then the set that had just come into use, if one had.
     void device_lost(const char* where) {
         report_checkpoints(where);
-        const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - map_set_switched).count();
+        const double since = std::chrono::duration<double>(map_last_submit - map_set_switched).count();
         if (!skate3::render::map_set_loss(map_variant_in_use, since)) return;
         try { skate3::render::write_map_set_loss(map_set_loss_path(), map_cache_path().stem().string(), map_variant_in_use); } catch (...) {}
         std::cout << "MAP_VARIANT the graphics card was lost at " << where << ' ' << since << " s after the switch to set off=0x" << std::hex << map_variant_in_use << std::dec
                   << ": the next start stays on the base set" << std::endl;
     }
     bool map_lit_live = false;    // the map itself has FLAG_HOST_SUN_LIT materials (a custom map)
+    bool map_host_plants = false; // ==== plants ==== the map has materials of the Plants pack (visual_material_flags::host_plant)
+    static bool grown(std::uint32_t flags) { return (flags & visual_material_flags::host_plant_mask) && !(flags & (visual_material_flags::dynamic_lit | visual_material_flags::colorize)); } // (an actor's look slot lies in the same bits)
     bool map_sun_lit = false;     // the map has FLAG_HOST_SUN_LIT materials: host_dynamic is not the frame's alone
     // ==== performance ==== (2026-12-11, research/PERFORMANCE.md section 16) the map's material census: a map.frag block that needs a
     // material flag no material of the map (and of a live model) has cannot run on any pixel, so map_frame_off leaves it out of the
@@ -2256,6 +2586,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // shader at 168 registers instead of 128 and the character shader at 247 instead of 168. SKATE3_MAP_CENSUS=0: the old masks.
     bool map_host_detail = false; // the map has visual_material_flags::host_detail materials (map.frag OFF_DETAIL can run)
     bool map_skate1_programs = false, map_skate2_programs = false; // ==== per-game programs ==== VisualMapData's (map_frame_off)
+    float map_sky_level = 1.f; std::array<float, 2> map_sky_hue{1.f, 1.f}; bool map_hall = false; // ==== clouds ==== VisualMapData's
     // The base set too is compiled without the programs of a game the map in hand does not need (the same bits of s3_frame_off):
     // map_base_off = the bits the present base set was compiled with (0: all games, or the stand-in set), map_base_want_off = the
     // bits a new one takes: the present map's (0x6000000 = Skate 3's programs alone; a set with more games than the map needs
@@ -2443,6 +2774,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // ==== squeeze ==== (research/PERFORMANCE.md section 24) map_slim_pipeline (mp_world_slim: the lean pipeline with map.frag's s3_slim) draws the ranges
     // of plain materials (Range::plain, map_plain_split) in the frames where what it takes for granted holds (map_slim_frame);
     // char_depth_pipeline: the characters' depth pre-pass, no fragment shader
+    VkPipeline map_grass_pipeline = VK_NULL_HANDLE; // ==== grown plants ==== the slim world pipeline for the blades (mp_grass)
+    VkPipeline map_plants_pipeline = VK_NULL_HANDLE; // ==== grown plants ==== leaves and bark: live sun light, none of the games' own programs (mp_plants)
     VkPipeline map_slim_pipeline = VK_NULL_HANDLE, char_depth_pipeline = VK_NULL_HANDLE;
     bool map_plain_split = false, map_slim_frame = false;
     // char_slim_pipeline (mp_char_slim): the same for the characters' plain materials (CullRun::plain, map_char_slim_frame)
@@ -3253,10 +3586,20 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // ==== chowder ==== (render/host_sky.hpp) the map shaders this renderer compiles are the Chowder mod's: a load that finds the mod switched turns it
     // over and has every set again (upload_visual_map, ensure_base_games). map_base_chowder: what the base set was compiled as.
     bool map_chowder = host_chowder_storage(), map_base_chowder = map_chowder;
+    // ==== early mips ==== (GitHub issue 44; map_set_guard.hpp) SKATE3_EARLY_MIPS=1 / 0: on / off on any card (A / B, tests)
+    bool early_mips() const {
+        char* v = nullptr; std::size_t n = 0;
+        const std::string asked = _dupenv_s(&v, &n, "SKATE3_EARLY_MIPS") == 0 && v ? v : ""; std::free(v);
+        VkPhysicalDeviceProperties props{}; vkGetPhysicalDeviceProperties(physical, &props);
+        const bool on = asked.empty() ? skate3::render::needs_early_mips(props.vendorID, props.deviceID) : asked != "0";
+        if (on) std::cout << "EARLY_MIPS the world programs' texture steps are worked out before the program switch\n";
+        return on;
+    }
     // The mod's shaders are the same ones with map.frag's s3_chowder (constant_id 12) on, for every set at once.
     std::span<const std::uint32_t> map_world_frag(bool ray_traced = false) const {
         static const bool vote = fragment_subgroup_vote();
-        const auto code = vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv);
+        static const std::vector<std::uint32_t> early = early_mips() ? spirv_with_constant_on(vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv), 14) : std::vector<std::uint32_t>{};
+        const auto code = !early.empty() ? std::span<const std::uint32_t>(early) : vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv);
         if (ray_traced) { // ==== ray tracing ==== s3_rays (constant_id 13)
             if (!map_chowder) { static const std::vector<std::uint32_t> words = spirv_with_constant_on(code, 13); return words; }
             static const std::vector<std::uint32_t> words = spirv_with_constant_on(spirv_with_constant_on(code, 12), 13);
@@ -4315,6 +4658,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         return module(trim_spirv(code, constants));
     }
 
+    // ==== grown plants ==== map.vert's s3_plants: its code for them is left out while no Plants pack is installed (another vertex shader ignores it)
+    static const VkSpecializationInfo* plants_constant() {
+        static constexpr VkBool32 none = VK_FALSE;
+        static constexpr VkSpecializationMapEntry entry{14, 0, sizeof none};
+        static constexpr VkSpecializationInfo without{1, &entry, sizeof none, &none};
+        return host_plants().installed ? nullptr : &without;
+    }
     VkPipeline make_pipeline(std::span<const std::uint32_t> vs, std::span<const std::uint32_t> fs,
                              const VkVertexInputBindingDescription& binding,
                              std::span<const VkVertexInputAttributeDescription> attributes,
@@ -4340,7 +4690,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 }
         VkShaderModule v = module(vs), f = fragment_library || fs.empty() ? VK_NULL_HANDLE : fragment_module(fs); // (no fs: depth alone)
         VkPipelineShaderStageCreateInfo stages[2]{};
-        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", nullptr};
+        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", plants_constant()};
         // map.frag's s3_frame_off while compile_map_pipelines builds a variant on this thread (nullptr otherwise; a shader without
         // the constant ignores it)
         stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, f, "main", map_fragment_specialization};
@@ -4953,6 +5303,301 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         });
         weather_prev_size = size;
     }
+    // ==== clouds ==== (HOST; the Clouds pack's clouds_march.frag / clouds_draw.frag) A slab of the world filled with cloud:
+    // before the scene pass a small target walks through it (averaged with the last frame's, moved with the camera and the wind), then the
+    // scene pass draws it at the clouds' own distance under the depth test. Nothing is made until a pack is on.
+    struct CloudUniform { float to_world[16], to_clip[16], last_clip[16], camera[4], last_camera[4], sun[4], look[4], layer[4], size[4], storm[4], flash[4], ground[4], map[4]; };
+    struct Clouds {
+        std::shared_ptr<const HostCloudPack> pack; // what the pipelines and the noise were made from
+        VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        std::array<VkDescriptorSet, 2> sets{};     // [i] reads the images [i]
+        VkPipelineLayout layout = VK_NULL_HANDLE;
+        VkPipeline march = VK_NULL_HANDLE, draw = VK_NULL_HANDLE, shadow = VK_NULL_HANDLE;
+        bool ground = false; // this frame has shadows on the ground
+        std::array<float, 4> shade_at{}, shade_slope{}; // ... for map.frag host_cloud_light (frame_block.glsl)
+        VkSampler noise_sampler = VK_NULL_HANDLE;
+        VkImage noise_image = VK_NULL_HANDLE;
+        VkDeviceMemory noise_memory = VK_NULL_HANDLE;
+        VkImageView noise_view = VK_NULL_HANDLE;
+        std::array<std::array<VkImage, 2>, 2> images{}; // [i]: colour, place
+        std::array<std::array<VkDeviceMemory, 2>, 2> memory{};
+        std::array<std::array<VkImageView, 2>, 2> views{};
+        Buffer uniform;
+        void* mapped = nullptr;
+        Extent size{};
+        std::uint32_t at = 0, frames = 0;
+        bool failed = false, last_valid = false, shown = false, from_above = false; // from_above: the camera is over the clouds' bottom
+        std::array<float, 16> last_clip{};
+        std::array<float, 3> last_camera{};
+        float last_time = 0.f, last_cover = 0.f;
+        std::uint32_t last_wind = 0;
+    } clouds;
+    static constexpr VkDeviceSize cloud_ubo_stride = 512;
+    static_assert(sizeof(CloudUniform) <= cloud_ubo_stride);
+    static constexpr VkFormat cloud_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    void destroy_cloud_targets() {
+        for (std::size_t i = 0; i < 2; ++i) for (std::size_t k = 0; k < 2; ++k) destroy_image(clouds.images[i][k], clouds.memory[i][k], clouds.views[i][k]);
+        clouds.size = {};
+        clouds.last_valid = false;
+    }
+    void destroy_clouds() { // (the device idle)
+        destroy_cloud_targets();
+        for (VkPipeline pipeline : {clouds.march, clouds.draw, clouds.shadow}) if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
+        if (clouds.layout) vkDestroyPipelineLayout(device, clouds.layout, nullptr);
+        if (clouds.pool) vkDestroyDescriptorPool(device, clouds.pool, nullptr);
+        if (clouds.set_layout) vkDestroyDescriptorSetLayout(device, clouds.set_layout, nullptr);
+        if (clouds.noise_sampler) vkDestroySampler(device, clouds.noise_sampler, nullptr);
+        destroy_image(clouds.noise_image, clouds.noise_memory, clouds.noise_view);
+        if (clouds.mapped) vkUnmapMemory(device, clouds.uniform.memory);
+        destroy(clouds.uniform);
+        clouds = {};
+    }
+    void create_clouds(const std::shared_ptr<const HostCloudPack>& pack) {
+        clouds.pack = pack;
+        const VkShaderStageFlags fs = VK_SHADER_STAGE_FRAGMENT_BIT;
+        const VkDescriptorSetLayoutBinding bindings[] = {{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fs, nullptr}, {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fs, nullptr},
+                                                         {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fs, nullptr}, {3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, fs, nullptr}};
+        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        sl.bindingCount = 4;
+        sl.pBindings = bindings;
+        check(vkCreateDescriptorSetLayout(device, &sl, nullptr, &clouds.set_layout), "vkCreateDescriptorSetLayout(clouds)");
+        VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        pl.setLayoutCount = 1;
+        pl.pSetLayouts = &clouds.set_layout;
+        check(vkCreatePipelineLayout(device, &pl, nullptr, &clouds.layout), "vkCreatePipelineLayout(clouds)");
+        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 2}};
+        VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pi.maxSets = 2;
+        pi.poolSizeCount = 2;
+        pi.pPoolSizes = sizes;
+        check(vkCreateDescriptorPool(device, &pi, nullptr, &clouds.pool), "vkCreateDescriptorPool(clouds)");
+        const VkDescriptorSetLayout layouts[] = {clouds.set_layout, clouds.set_layout};
+        VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ai.descriptorPool = clouds.pool;
+        ai.descriptorSetCount = 2;
+        ai.pSetLayouts = layouts;
+        check(vkAllocateDescriptorSets(device, &ai, clouds.sets.data()), "vkAllocateDescriptorSets(clouds)");
+        clouds.uniform = make_buffer(cloud_ubo_stride * frames_in_flight, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        check(vkMapMemory(device, clouds.uniform.memory, 0, VK_WHOLE_SIZE, 0, &clouds.mapped), "vkMapMemory(clouds)");
+        VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
+        sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        check(vkCreateSampler(device, &sampler, nullptr, &clouds.noise_sampler), "vkCreateSampler(clouds)");
+        // the noise volume
+        VkImageCreateInfo d{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        d.imageType = VK_IMAGE_TYPE_3D;
+        d.format = VK_FORMAT_R8G8B8A8_UNORM;
+        d.extent = {64, 64, 64};
+        d.mipLevels = d.arrayLayers = 1;
+        d.samples = VK_SAMPLE_COUNT_1_BIT;
+        d.tiling = VK_IMAGE_TILING_OPTIMAL;
+        d.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        check(vkCreateImage(device, &d, nullptr, &clouds.noise_image), "vkCreateImage(clouds)");
+        VkMemoryRequirements req;
+        vkGetImageMemoryRequirements(device, clouds.noise_image, &req);
+        clouds.noise_memory = allocate_on_card(req, "vkAllocateMemory(clouds)");
+        check(vkBindImageMemory(device, clouds.noise_image, clouds.noise_memory, 0), "vkBindImageMemory(clouds)");
+        VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        v.image = clouds.noise_image;
+        v.viewType = VK_IMAGE_VIEW_TYPE_3D;
+        v.format = d.format;
+        v.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        check(vkCreateImageView(device, &v, nullptr, &clouds.noise_view), "vkCreateImageView(clouds)");
+        Buffer staging = make_buffer(pack->noise.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        void* to = nullptr;
+        check(vkMapMemory(device, staging.memory, 0, VK_WHOLE_SIZE, 0, &to), "vkMapMemory(cloud noise)");
+        std::memcpy(to, pack->noise.data(), pack->noise.size());
+        vkUnmapMemory(device, staging.memory);
+        one_time_submit([&](VkCommandBuffer cb) {
+            image_barrier(cb, clouds.noise_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            VkBufferImageCopy copy{};
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.imageExtent = d.extent;
+            vkCmdCopyBufferToImage(cb, staging.buffer, clouds.noise_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+            image_barrier(cb, clouds.noise_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
+        destroy(staging);
+        clouds.shadow = make_shadow_fullscreen(pack->shadow_frag, clouds.layout, VK_FORMAT_R8_UNORM);
+        clouds.march = make_shadow_fullscreen(pack->march_frag, clouds.layout, cloud_format, false, false, false, false, shadow_quad_vert_spv, 2);
+        const VkVertexInputBindingDescription none{0, 16, VK_VERTEX_INPUT_RATE_VERTEX};
+        clouds.draw = make_pipeline(shadow_quad_vert_spv, pack->draw_frag, none, {}, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, false, clouds.layout, true, true);
+    }
+    void create_cloud_targets(Extent size) { // (the device idle)
+        destroy_cloud_targets();
+        clouds.size = size;
+        for (std::size_t i = 0; i < 2; ++i) {
+            for (std::size_t k = 0; k < 2; ++k)
+                make_image(size, cloud_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, clouds.images[i][k], clouds.memory[i][k], clouds.views[i][k]);
+            const VkDescriptorImageInfo pictures[] = {{blur_sampler, clouds.views[i][0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {blur_sampler, clouds.views[i][1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                    {clouds.noise_sampler, clouds.noise_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+            const VkDescriptorBufferInfo block{clouds.uniform.buffer, 0, sizeof(CloudUniform)};
+            VkWriteDescriptorSet writes[4]{};
+            for (std::uint32_t b = 0; b < 4; ++b)
+                writes[b] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, clouds.sets[i], b, 0, 1, b < 3 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+                             b < 3 ? &pictures[b] : nullptr, b < 3 ? nullptr : &block, nullptr};
+            vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
+        }
+        one_time_submit([&](VkCommandBuffer cb) {
+            for (const auto& pair : clouds.images) for (const VkImage image : pair)
+                image_barrier(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                              VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
+    }
+    // Before the frame's commands: makes, drops or resizes what the clouds need. shown: this frame has them.
+    void prepare_clouds(const FrameParams& p, bool other_view) {
+        clouds.shown = clouds.ground = false;
+        if (p.capture_only) return; // ==== render layers ==== (the skater alone: no clouds, but the shade they were presented in)
+        clouds.shade_at = {};
+        if (other_view) return; // (a photo, an icon: the player's own view keeps its history)
+        const HostClouds want = host_clouds();
+        if (!want.pack) {
+            if (clouds.pack) { vkDeviceWaitIdle(device); destroy_clouds(); }
+            return;
+        }
+        if (clouds.pack != want.pack) {
+            vkDeviceWaitIdle(device);
+            destroy_clouds();
+            try { create_clouds(want.pack); std::cout << "CLOUDS on\n"; }
+            catch (const std::exception& e) { std::cout << "CLOUDS off: " << e.what() << '\n'; clouds.failed = true; }
+        }
+        if (clouds.failed || !map_set || !p.show_map || p.map_view != MapView::lit || host_performance_mode()) { clouds.last_valid = false; return; }
+        const std::uint32_t quality = map_hall ? 0u : std::min(want.quality, 2u); // (a skylight's worth of sky: the smallest picture does)
+        const std::uint32_t part = std::array{6u, 4u, 3u}[quality];
+        const Extent size{std::max(16u, render_size.width / part), std::max(16u, render_size.height / part)};
+        if (size.width != clouds.size.width || size.height != clouds.size.height) { vkDeviceWaitIdle(device); create_cloud_targets(size); }
+        const HostWeatherFrame weather = host_weather_frame();
+        double m[16], inverse[16];
+        const auto& vp = p.view_projection;
+        const double at[3] = {p.camera_position.x, p.camera_position.y, p.camera_position.z};
+        for (int i = 0; i < 16; ++i) m[i] = vp[static_cast<std::size_t>(i)];
+        for (int row = 0; row < 4; ++row) m[12 + row] = m[row] * at[0] + m[4 + row] * at[1] + m[8 + row] * at[2] + m[12 + row];
+        if (!invert4(m, inverse)) return;
+        CloudUniform u{};
+        for (int i = 0; i < 16; ++i) { u.to_world[i] = static_cast<float>(inverse[i]); u.to_clip[i] = static_cast<float>(m[i]); u.last_clip[i] = clouds.last_clip[static_cast<std::size_t>(i)]; }
+        for (int i = 0; i < 3; ++i) { u.camera[i] = static_cast<float>(at[i]); u.last_camera[i] = clouds.last_camera[static_cast<std::size_t>(i)]; }
+        u.camera[3] = weather.time;
+        float passed = weather.time - clouds.last_time;
+        if (passed < -600.f) passed += 1200.f; // the clock's turn
+        u.last_camera[3] = passed;
+        // the last frame's picture holds unless the view was cut (a teleport), the clock jumped (a replay's playhead) or the sky was set anew
+        const float moved = std::hypot(u.camera[0] - u.last_camera[0], u.camera[1] - u.last_camera[1], u.camera[2] - u.last_camera[2]);
+        const bool keeps = clouds.last_valid && moved < 60.f && std::abs(passed) < 2.f && clouds.last_cover == want.cover && clouds.last_wind == want.wind;
+        const HostLighting l = host_lighting();
+        Vec3 sun = p.world_shadow.sun;
+        float level = map_sky_level; // the map's own sky, or a custom one (as sun_rays_for)
+        if (l.sky) { sun = {l.sky_sun_seen[0], l.sky_sun_seen[1], l.sky_sun_seen[2]}; level = std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.06f, 1.f); }
+        else if (sun.y < 0.f) sun = {-sun.x, -sun.y, -sun.z};
+        float length = std::hypot(sun.x, sun.y, sun.z);
+        if (!(length > 0.f)) { sun = {0.3f, 0.8f, 0.5f}; length = std::hypot(sun.x, sun.y, sun.z); }
+        u.sun[0] = sun.x / length; u.sun[1] = std::max(sun.y / length, 0.05f); u.sun[2] = sun.z / length; u.sun[3] = level;
+        // ==== weather ==== the Weather mod's sky (HostWeatherFrame, all of it ramped): the clouds close up to its cover, take its colour, and the more
+        // sun it takes away (rain, a storm) the lower and taller they stand. Its painted deck stays behind them, in the gaps and past their reach.
+        const float overcast = std::clamp(weather.overcast, 0.f, 1.f), heavy = overcast * std::clamp(weather.sun_loss, 0.f, 1.f);
+        u.look[0] = std::lerp(want.cover * (1.f - 0.3f * std::clamp(weather.sunshine, 0.f, 1.f)), std::lerp(0.96f, 0.55f, std::clamp(weather.broken, 0.f, 1.f)), overcast);
+        for (int i = 0; i < 3; ++i) { u.storm[i] = weather.cloud[static_cast<std::size_t>(i)] / 1.41f; u.flash[i] = weather.flash_dir[static_cast<std::size_t>(i)]; } // (the post pass's gain, as the deck's)
+        u.storm[3] = overcast;
+        u.flash[3] = weather.flash;
+        // a custom sky is seen through map.frag tone_out: the clouds before it as light as that makes them, or they stand dark before a light sky
+        const float dim = 1.f - std::min(l.sky_median * l.sky_scale, 1.f), seen = l.sky ? std::clamp(std::sqrt(1.f - dim * dim) / 0.76f, 0.06f, 1.f) : level;
+        u.sun[3] = std::lerp(seen, std::sqrt(level), overcast); // (the deck's rule under it)
+        u.look[1] = static_cast<float>(std::array{28, 40, 56}[quality]);
+        u.look[2] = static_cast<float>(clouds.frames++ % 1024u);
+        u.look[3] = keeps ? 1.f : 0.f;
+        u.layer[0] = 900.f - 150.f * heavy; u.layer[1] = 1900.f + 500.f * heavy; // metres over the map's zero (over the lid University has at about 800)
+        u.layer[2] = 12.f * static_cast<float>(want.wind); u.layer[3] = 0.f; // 14400 m in 1200 s: one tile of the widest noise, so the clock's turn is not seen
+        u.size[0] = static_cast<float>(size.width); u.size[1] = static_cast<float>(size.height);
+        u.size[2] = static_cast<float>(render_size.width); u.size[3] = static_cast<float>(render_size.height);
+        // the shadows: the map lies round where the camera's own sun ray meets height 0; weaker as the weather takes the sun away by itself, none under a hall's
+        // roof or on a night map (its baked light is lamps and moon in one: a cloud took the lamps' away too)
+        const float slope = 1.f / std::max(u.sun[1], 0.3f);
+        u.ground[0] = u.camera[0] - u.sun[0] * slope * u.camera[1];
+        u.ground[1] = u.camera[2] - u.sun[2] * slope * u.camera[1];
+        u.ground[2] = 2000.f;
+        const float day = l.sky ? 1.f : std::clamp((level - 0.25f) / 0.25f, 0.f, 1.f);
+        u.ground[3] = map_hall ? 0.f : (1.f - overcast) * level * day;
+        // Skate 1's own sky has lighter undersides, and Skate 2's dark colour cubes and near haze make the same shadow far heavier (set by eye)
+        u.map[0] = map_skate1_programs || map_skate2_programs ? 1.15f : 1.f;
+        u.map[1] = map_skate2_programs ? 700.f : map_skate1_programs ? 1500.f : 2600.f;
+        if (!l.sky) { u.map[2] = map_sky_hue[0]; u.map[3] = map_sky_hue[1]; } // (clouds_march.frag: read under a dark sky; a custom sky keeps the look it had)
+        if (map_skate2_programs) u.ground[3] *= 0.55f; else if (map_skate1_programs) u.ground[3] *= 0.8f;
+        std::memcpy(static_cast<char*>(clouds.mapped) + frame * cloud_ubo_stride, &u, sizeof u);
+        std::copy(std::begin(u.to_clip), std::end(u.to_clip), clouds.last_clip.begin());
+        std::copy(u.camera, u.camera + 3, clouds.last_camera.begin());
+        clouds.last_time = weather.time; clouds.last_cover = want.cover; clouds.last_wind = want.wind;
+        clouds.last_valid = clouds.shown = u.look[0] > 0.01f;
+        clouds.from_above = u.camera[1] > u.layer[0];
+        clouds.ground = clouds.shown && u.ground[3] > 0.01f && !p.park_items.editing;
+        if (clouds.ground) { clouds.shade_at = {u.ground[0], u.ground[1], 1.f / u.ground[2], u.ground[3]}; clouds.shade_slope = {u.sun[0] * slope, u.sun[2] * slope, 1.f / u.map[1], 0.f}; }
+    }
+    void record_cloud_march(VkCommandBuffer cb) {
+        if (!clouds.shown) return;
+        clouds.at ^= 1u;
+        const auto& pictures = clouds.images[clouds.at];
+        VkRenderingAttachmentInfo attachments[2]{};
+        for (std::size_t k = 0; k < 2; ++k) {
+            image_barrier(cb, pictures[k], VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            attachments[k].sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+            attachments[k].imageView = clouds.views[clouds.at][k];
+            attachments[k].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            attachments[k].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            attachments[k].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        }
+        VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        info.renderArea = {{0, 0}, {clouds.size.width, clouds.size.height}};
+        info.layerCount = 1;
+        info.colorAttachmentCount = 2;
+        info.pColorAttachments = attachments;
+        vkCmdBeginRendering(cb, &info);
+        const VkViewport viewport{0.f, 0.f, static_cast<float>(clouds.size.width), static_cast<float>(clouds.size.height), 0.f, 1.f};
+        vkCmdSetViewport(cb, 0, 1, &viewport);
+        vkCmdSetScissor(cb, 0, 1, &info.renderArea);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.march);
+        const auto offset = static_cast<std::uint32_t>(frame * cloud_ubo_stride);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.layout, 0, 1, &clouds.sets[clouds.at ^ 1u], 1, &offset);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+        vkCmdEndRendering(cb);
+        for (const VkImage image : pictures)
+            image_barrier(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        if (!clouds.ground) return;
+        image_barrier(cb, cloud_shade_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        cloud_pass(cb, cloud_shade_view, Extent{256, 256}, clouds.shadow, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+        image_barrier(cb, cloud_shade_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    }
+    void cloud_pass(VkCommandBuffer cb, VkImageView target, Extent size, VkPipeline pipeline, VkAttachmentLoadOp load) {
+        VkRenderingAttachmentInfo attachment{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = target;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachment.loadOp = load;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        info.renderArea = {{0, 0}, {size.width, size.height}};
+        info.layerCount = 1;
+        info.colorAttachmentCount = 1;
+        info.pColorAttachments = &attachment;
+        vkCmdBeginRendering(cb, &info);
+        const VkViewport viewport{0.f, 0.f, static_cast<float>(size.width), static_cast<float>(size.height), 0.f, 1.f};
+        vkCmdSetViewport(cb, 0, 1, &viewport);
+        vkCmdSetScissor(cb, 0, 1, &info.renderArea);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        const auto offset = static_cast<std::uint32_t>(frame * cloud_ubo_stride);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.layout, 0, 1, &clouds.sets[clouds.at], 1, &offset);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+        vkCmdEndRendering(cb);
+    }
+    void record_cloud_draw(VkCommandBuffer cb) { // in the scene pass, after what writes depth and before the map's see-through parts
+        if (!clouds.shown) return;
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.draw);
+        const auto offset = static_cast<std::uint32_t>(frame * cloud_ubo_stride);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.layout, 0, 1, &clouds.sets[clouds.at], 1, &offset);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+    }
     void destroy_weather_resources() {
         for (VkPipeline* pipeline : {&weather_fall_pipeline, &weather_bolt_pipeline, &weather_splash_pipeline})
             if (*pipeline) { vkDestroyPipeline(device, *pipeline, nullptr); *pipeline = VK_NULL_HANDLE; }
@@ -5435,6 +6080,18 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         make_image(tile, shadow_ds_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                    VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, world_shadow_ds, world_shadow_ds_memory, world_shadow_ds_view);
         world_shadow_depth_view = make_view(world_shadow_ds, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
+        plant_shade_there = host_plants().installed;
+        make_image(plant_shade_there ? Extent{2 * plant_shade_size, plant_shade_size} : Extent{1, 1}, shadow_ds_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, // ==== grown plants ====
+                   VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, plant_shade_image, plant_shade_memory, plant_shade_ds_view);
+        plant_shade_depth_view = make_view(plant_shade_image, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
+        plant_shade = {};
+        make_image(Extent{256, 256}, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, cloud_shade_image, cloud_shade_memory, cloud_shade_view); // ==== clouds ====
+        one_time_submit([&](VkCommandBuffer cb) {
+            image_barrier(cb, cloud_shade_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            image_barrier(cb, plant_shade_image, VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+        });
         make_image(Extent{host_lamp_shadow_tiles * shadow_tile, shadow_tile}, shadow_ds_format,
                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                    VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, lamp_shadow_ds, lamp_shadow_memory, lamp_shadow_ds_view);
@@ -6101,11 +6758,17 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkDestroyPipeline(device, c.second, nullptr);
             return true;
         });
+        std::erase_if(plant_casters, [&](const std::pair<VkPipelineLayout, VkPipeline>& c) { // ==== grown plants ====
+            if (c.first != gone) return false;
+            vkDestroyPipeline(device, c.second, nullptr);
+            return true;
+        });
     }
-    VkPipeline shadow_alpha_caster_pipeline() {
+    std::vector<std::pair<VkPipelineLayout, VkPipeline>> plant_casters; // ==== grown plants ==== the same pass for the plants (plant_caster.vert)
+    VkPipeline shadow_alpha_caster_pipeline(bool plants = false) {
         if (!map_layout) return VK_NULL_HANDLE;
-        for (const auto& [l, p] : shadow_alpha_casters) if (l == map_layout) return p;
-        const VkShaderModule v = module(shadow_caster_alpha_vert_spv), f = module(shadow_caster_alpha_frag_spv);
+        for (const auto& [l, p] : plants ? plant_casters : shadow_alpha_casters) if (l == map_layout) return p;
+        const VkShaderModule v = plants ? module(plant_caster_vert_spv) : module(shadow_caster_alpha_vert_spv), f = module(shadow_caster_alpha_frag_spv);
         const VkPipelineShaderStageCreateInfo stages[] = {
             {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", nullptr},
             {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, f, "main", nullptr}};
@@ -6113,11 +6776,16 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const VkVertexInputAttributeDescription attributes[] = {
             {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(assets::SkateVertex, position)},
             {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(assets::SkateVertex, uv)},
-            {3, 0, VK_FORMAT_R32_UINT, offsetof(assets::SkateVertex, material)}};
+            {3, 0, VK_FORMAT_R32_UINT, offsetof(assets::SkateVertex, material)},
+            // ==== grown plants ==== the plants' wind: four, always the last
+            {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(assets::SkateVertex, lightmap_uv)},
+            {4, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(assets::SkateVertex, decal_uv)},
+            {5, 0, VK_FORMAT_R32G32B32_UINT, offsetof(assets::SkateVertex, normal)},
+            {6, 0, VK_FORMAT_R8G8B8A8_SNORM, offsetof(assets::SkateVertex, tangent_frame)}};
         VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         input.vertexBindingDescriptionCount = 1;
         input.pVertexBindingDescriptions = &binding;
-        input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(std::size(attributes));
+        input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(std::size(attributes)) - (plants ? 0u : 4u); // (without the wind's four)
         input.pVertexAttributeDescriptions = attributes;
         VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
         assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -6138,9 +6806,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         depth.front = {VK_STENCIL_OP_KEEP, VK_STENCIL_OP_REPLACE, VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS, 0xff, 0xff, 0xff};
         depth.back = depth.front;
         VkPipelineColorBlendStateCreateInfo colour{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-        const VkDynamicState dynamic[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        const VkDynamicState dynamic[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_STENCIL_REFERENCE}; // (the last for plants: how much light their shade lets through)
         VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-        dyn.dynamicStateCount = 2;
+        dyn.dynamicStateCount = plants ? 3 : 2;
         dyn.pDynamicStates = dynamic;
         VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
         rendering.depthAttachmentFormat = shadow_ds_format;
@@ -6163,7 +6831,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         vkDestroyShaderModule(device, v, nullptr);
         vkDestroyShaderModule(device, f, nullptr);
         check(r, "vkCreateGraphicsPipelines(shadow alpha caster)");
-        shadow_alpha_casters.emplace_back(map_layout, pipeline);
+        (plants ? plant_casters : shadow_alpha_casters).emplace_back(map_layout, pipeline);
         return pipeline;
     }
 
@@ -6189,6 +6857,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     void destroy_shadows() {
         for (auto& [l, p] : shadow_alpha_casters) vkDestroyPipeline(device, p, nullptr);
         shadow_alpha_casters.clear();
+        for (auto& [l, p] : plant_casters) vkDestroyPipeline(device, p, nullptr); // ==== grown plants ====
+        plant_casters.clear();
         for (VkPipeline* pipeline : {&shadow_caster_pipeline, &world_shadow_caster_pipeline, &shadow_caster_two_sided_pipeline,
                                      &shadow_alias_pipeline, &shadow_post_pipeline})
             if (*pipeline) { vkDestroyPipeline(device, *pipeline, nullptr); *pipeline = VK_NULL_HANDLE; }
@@ -6207,11 +6877,15 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         }
         for (auto& b : meter_buffers) destroy(b); // ==== skate 2 exposure ====
         if (meter_image) destroy_image(meter_image, meter_memory, meter_view);
+        if (plant_seen_image) destroy_image(plant_seen_image, plant_seen_memory, plant_seen_view); // ==== grown plants ====
+        for (auto& b : plant_seen_slots) destroy(b.buffer);
         meter_written = {};
-        for (VkImageView* view : {&shadow_depth_view, &shadow_stencil_view, &world_shadow_depth_view, &lamp_shadow_depth_view})
+        for (VkImageView* view : {&shadow_depth_view, &shadow_stencil_view, &world_shadow_depth_view, &lamp_shadow_depth_view, &plant_shade_depth_view})
             if (*view) { vkDestroyImageView(device, *view, nullptr); *view = VK_NULL_HANDLE; }
         destroy_image(shadow_ds, shadow_ds_memory, shadow_ds_view);
         destroy_image(world_shadow_ds, world_shadow_ds_memory, world_shadow_ds_view);
+        destroy_image(plant_shade_image, plant_shade_memory, plant_shade_ds_view);
+        destroy_image(cloud_shade_image, cloud_shade_memory, cloud_shade_view); // ==== clouds ====
         destroy_image(lamp_shadow_ds, lamp_shadow_memory, lamp_shadow_ds_view);
         lamp_shadow_ready = false;
         for (VkImageView& view : lamp_volume_part_views) // ==== lamp volume ====
@@ -6559,6 +7233,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const VkDescriptorImageInfo ray_glow_info{VK_NULL_HANDLE, ray_views[ray_light_from[1]] ? ray_views[ray_light_from[1]] : host_sky_texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo ray_soft_info{VK_NULL_HANDLE, ray_views[16] ? ray_views[16] : host_sky_texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         ray_view_changed = false;
+        const VkDescriptorImageInfo plant_shade_info{VK_NULL_HANDLE, plant_shade_depth_view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL}; // ==== grown plants ====
+        const VkDescriptorImageInfo cloud_shade_info{VK_NULL_HANDLE, cloud_shade_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}; // ==== clouds ====
         ensure_map_frame_set(); // ==== texture limits ==== the frame block is map_layout's set 1
         const VkWriteDescriptorSet frame_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, map_frame_set, 0, 0, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
                                                nullptr, &frame_block, nullptr};
@@ -6586,7 +7262,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             image(24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_print_info), image(26, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &probe_info),
             image(27, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &lamp_volume_info), image(29, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_info),
             image(30, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_bounce_info), image(31, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_mirror_info),
-            image(32, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_glow_info), image(33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_soft_info)};
+            image(32, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_glow_info), image(33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_soft_info),
+            image(35, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &plant_shade_info),
+            image(34, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &cloud_shade_info)};
         vkUpdateDescriptorSets(device, static_cast<std::uint32_t>(std::size(writes)), writes, 0, nullptr);
         }
     }
@@ -6997,6 +7675,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         std::memcpy(u.park_highlight, p.park_items.highlight.data(), sizeof u.park_highlight);
         u.park_flags[0] = p.park_items.skatepark ? 1u : 0u;
         if (world_shadow.pass) std::memcpy(u.world_row, world_shadow.rows.data(), sizeof u.world_row);
+        u.plant_shade[0] = std::clamp(.5f + .5f * plant_standing.light[2], 0.f, .99f); u.plant_shade[2] = plant_standing.light[0]; u.plant_shade[3] = plant_standing.light[1]; u.plant_shade_was[3] = std::max(plant_standing.light[3], .06f); // ==== grown plants ====
+        if (plant_shade.valid && plants_stand) { std::memcpy(u.plant_shade_row, plant_shade.rows.data(), sizeof u.plant_shade_row); u.plant_shade[0] += 1.f; u.plant_shade[1] = plant_shade.a_metre; std::memcpy(u.plant_shade_row_was, plant_shade.rows_was.data(), sizeof u.plant_shade_row_was); u.plant_shade_was[0] = plant_shade.gone_over(); u.plant_shade_was[1] = plant_shade.a_metre_was; u.plant_shade_was[2] = float(plant_shade.side); } // ==== grown plants ====
+        u.plant_reach[0] = plant_reach.times; u.plant_reach[1] = plant_reach.tail; u.plant_reach[2] = plant_shade.finer; u.plant_reach[3] = plant_shade.finer_was; u.plant_most[0] = std::max(plant_reach.most, 1.f); // ==== grown plants ====
+        std::copy(clouds.shade_at.begin(), clouds.shade_at.end(), u.cloud_shade); std::copy(clouds.shade_slope.begin(), clouds.shade_slope.end(), u.cloud_slope); // ==== clouds ====
         // Park-world set (research/SHADOWS.md 9): the rows of the far set while it is drawn (zero otherwise: the atlas is cleared);
         // g_CSMExpBias / the three shadow colours are S-block values: the park world's (csm_park_edit, the world collection) or
         // TU3's S+0 != 1 values (0; (0.2, 0.2, 0.2, 1)).
@@ -7404,6 +8086,14 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             const float words[3][4]{{b.centre.x, b.centre.y, b.centre.z, b.curve}, {b.across[0], b.across[1], b.start, b.turn}, {b.one_side ? 1.f : 0.f, b.closed ? 1.f : 0.f, b.scroll, 0.f}};
             std::memcpy(u.host_bend, words, sizeof words);
         }
+        { // ==== grown plants ==== the wind on the plants (host_plant.glsl): 1 on a calm day, the Weather mod's own strengths (d.wind) as it sets in
+            const float amount = std::clamp(u.host_weather[1], 0.f, 1.f), kind = u.host_weather[0];
+            const float full = kind == 1.f ? 0.75f : kind == 3.f ? 2.3f : kind == 2.f ? 1.35f : 1.f;
+            static float blows = 1.f, last = 0.f; // (from one weather to the next in some seconds: the kind changes at once)
+            const float target = 1.f + (full - 1.f) * amount, passed = std::clamp(u.water_time[0] - last, 0.f, .1f);
+            last = u.water_time[0]; blows += std::clamp(target - blows, -.5f * passed, .5f * passed);
+            u.water_time[3] = std::min(blows * host_plants().wind, 2.3f); // (the player's setting at once: in the pause menu this clock stands still. Past 2.3 flowers would lie in the ground)
+        }
         frame_off = map_frame_off(u, p.glass_response); // ==== frame feature variants ====
         // ==== ray tracing ==== the lamps' rays only where one is lit, the glowing things' where there are any; a frame with any has sets of its own
         u.host_rays[0] = rays_wanted & ~(u.host_lamp_params[0] > 0.f ? 0u : 2u) & ~(!ray_emitters.empty() || u.host_neon_params[0] > 0.f ? 0u : 32u);
@@ -7636,6 +8326,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             else
                 for (std::size_t k = r; k < end; ++k) vkCmdDrawIndexedIndirect(cb, reflect_indirect[frame].buffer, (first + k) * stride, 1, static_cast<std::uint32_t>(stride));
             r = end;
+        }
+        if (planar && plant_vertices.count && plant_indices.count && !plant_water_draws.empty()) { // ==== grown plants ==== the trees and bushes stand in the water too, as the game's own do
+            const VkDeviceSize zero = 0;
+            vkCmdBindVertexBuffers(cb, 0, 1, &plant_vertices.buffer, &zero);
+            vkCmdBindIndexBuffer(cb, plant_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+            vkCmdSetCullMode(cb, VK_CULL_MODE_NONE);
+            draw_plants(cb, plant_water_draws);
         }
         vkCmdEndRendering(cb);
         if (!planar) {
@@ -8929,10 +9626,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         check(vkCreatePipelineLayout(device, &layout_info, nullptr, &ao_layout), "vkCreatePipelineLayout(ambient occlusion)");
         ao_pipeline = make_shadow_fullscreen(ambient_occlusion_frag_spv, ao_layout, VK_FORMAT_R16G16_SFLOAT);
         ao_multiply_pipeline = make_shadow_fullscreen(ambient_occlusion_frag_spv, ao_layout, render_format, false, true);
+        plant_seen_pipeline = make_shadow_fullscreen(plant_hidden_frag_spv, ao_layout, VK_FORMAT_R32_SFLOAT); // ==== grown plants ====
     }
     void destroy_ambient_occlusion() {
         if (ao_pipeline) vkDestroyPipeline(device, ao_pipeline, nullptr);
         if (ao_multiply_pipeline) vkDestroyPipeline(device, ao_multiply_pipeline, nullptr);
+        if (plant_seen_pipeline) vkDestroyPipeline(device, plant_seen_pipeline, nullptr); // ==== grown plants ====
         if (ao_layout) vkDestroyPipelineLayout(device, ao_layout, nullptr);
         if (ao_pool) vkDestroyDescriptorPool(device, ao_pool, nullptr);
         if (ao_set_layout) vkDestroyDescriptorSetLayout(device, ao_set_layout, nullptr);
@@ -11307,7 +12006,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                                             std::span<const VkVertexInputAttributeDescription> attributes, VkPipelineLayout pipeline_layout) {
         VkShaderModule v = module(map_vert_spv), f = module(park_char_mark_frag_spv);
         VkPipelineShaderStageCreateInfo stages[2]{};
-        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", nullptr};
+        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", plants_constant()};
         stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, f, "main", nullptr};
         VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         input.vertexBindingDescriptionCount = 1;
@@ -11967,6 +12666,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         }else destroy_map_image(t);
     }
     void destroy_visual_map(const std::function<void()>& progress={},bool keep_pipelines=false,bool cache_textures=false) {
+        // ==== grown plants ==== forgotten first: progress() draws the loading screen, and its frames are not to use what is destroyed below
+        plants_stand = false; plant_shade.valid = plant_shade.due = false; plant_parts.clear(); plant_ground_parts.clear(); plant_ground_cells.clear(); plant_record_updates.clear(); plant_standing = {}; plant_cells.clear(); plant_leaf_draws.clear(); plant_grass_draws.clear(); plant_fine_draws.clear(); plant_water_draws.clear(); for (auto& t : plant_tile_draws) t.clear();
         drop_bend_job(); // ==== map bend ==== (its worker reads the map)
         release_ray_world(); // ==== ray tracing ==== (its room is the next map's)
         if (ray_failed) ray_failed = false, set_host_ray_tracing_missing(""); // (a smaller one may have it)
@@ -12056,6 +12757,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         destroy(prop_vertices); destroy(prop_indices);
         for (StaticProps& s : static_props) { destroy(s.vertices); destroy(s.indices); const auto serial = s.serial; s = {}; s.serial = serial + 1; } // ==== christmas ==== ==== city layer ====
         ray_point_emitters.clear(); ray_decor_emitters.clear(); // ==== ray tracing ==== (their fairy lights: the next map's come with its own)
+        destroy(plant_vertices); destroy(plant_indices); // ==== grown plants ====
         release_pending_uploads();
         for (auto& b : board_vertices) destroy(b);
         board_stale.fill(true);
@@ -13040,10 +13742,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                      <<(data.opaque_indices.size()+data.blend_indices.size()+data.hair_indices.size()-data.map_opaque_count-data.map_blend_count)/3
                      <<", needing the other variant "<<other<<'\n';
         }
-        map_lit_live = map_sun_lit = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_sun_lit) != 0; });
+        map_host_plants = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return grown(m.flags); });
+        map_lit_live = map_sun_lit = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_sun_lit) != 0 && !(m.flags & visual_material_flags::host_plant_mask); });
         map_host_detail = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_detail) != 0; });
         map_failures.clear(); ray_set_waited = 0; // ==== gpu compatibility ==== (another map, another set)
         map_skate1_programs = data.skate1_programs; map_skate2_programs = data.skate2_programs; // ==== per-game programs ====
+        map_sky_level = data.sky_level; map_sky_hue = data.sky_hue; map_hall = data.hall; // ==== clouds ====
         map_base_want_off = (map_skate1_programs ? 0u : 1u << 25) | (map_skate2_programs ? 0u : 1u << 26); // (this map's games)
         ensure_base_games(progress); // (at once: a loading-screen frame presented below already has this map's mask)
         { // ==== performance ==== SKATE3_ALPHA_CENSUS=1 (diagnostic): the map's triangles by alpha mode and retail family
@@ -13115,7 +13819,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if (ray_ready) for (std::size_t r = 0; r < bank.size() / row && r + 1 < data.materials.size(); ++r)
                 if (const float bright = std::bit_cast<float>(bank[r * row + 1]); (data.materials[r + 1].flags & visual_material_flags::host_emissive) && bright > 0.f && bright < 64.f && bank[r * row + 32])
                     ray_sign_glow[static_cast<std::uint32_t>(r + 1)] = {bright, bank[r * row + 32]};
-            upload(map_world_bank, bank.data(), bank.size() * sizeof(std::uint32_t), static_cast<std::uint32_t>(bank.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, progress);
+            { // ==== grown plants ==== the plants' records behind the rows (a row is 6 records long)
+                std::vector<std::uint32_t> all;
+                const auto* words = &bank;
+                plant_record_base = static_cast<std::uint32_t>(bank.size() / 16);
+                if (!data.host_plant_records.empty()) { all = bank; all.insert(all.end(), data.host_plant_records.begin(), data.host_plant_records.end()); words = &all; }
+                upload(map_world_bank, words->data(), words->size() * sizeof(std::uint32_t), static_cast<std::uint32_t>(words->size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, progress, VkDeviceSize{data.host_plant_room} * 64);
+            }
             // ==== program census ==== ==== park census ==== the program each row runs, as map.frag picks it: outside a skate park
             // word 24 (`default`); in one a DMO (word 26 = 1) its word 27 (`skatepark`), a static material (word 26 = 2) word 27
             // where its effect has one, word 24 otherwise. Row r is material r + 1.
@@ -13427,7 +14137,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         for (std::size_t m = 0; m < u.materials.size(); ++m)
             material_culls_back[u.material_first + m] = (u.materials[m].flags & visual_material_flags::culls_back) ? 1 : 0;
         for (const VisualMaterial& m : u.materials) { // ==== performance ==== the census only ever widens (map_frame_off)
-            if (m.flags & visual_material_flags::host_sun_lit) map_sun_lit = true;
+            if (grown(m.flags)) map_host_plants = true;
+            if ((m.flags & visual_material_flags::host_sun_lit) && !(m.flags & visual_material_flags::host_plant_mask)) map_sun_lit = true; // (==== grown plants ==== the plants: mp_plants)
             if (m.flags & visual_material_flags::host_detail) map_host_detail = true;
         }
         ++ray_model_serial; // ==== ray tracing ====
@@ -13880,7 +14591,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             {22, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the previous depth
             {23, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the wheels' tracks
             {24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the shoe print
-            {25, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== world bank ==== map_world_bank
+            {25, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT, nullptr},  // ==== world bank ==== map_world_bank (==== grown plants ==== the plants' records behind it)
             {26, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== baked reflections ==== the probes
             {27, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== lamp volume ====
             {28, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // ==== squeeze ==== map_character_bank
@@ -13888,7 +14599,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             {30, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {31, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {32, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {35, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // ==== grown plants ==== the plants' shade past the cascades
+            {34, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== clouds ==== how much sun they let through
         VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         sl.bindingCount = static_cast<std::uint32_t>(std::size(bindings));
         sl.pBindings = bindings;
@@ -13968,7 +14681,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         reflect_pipeline=ready[mp_reflect]; // HOST mod Live Reflections
         depth_prepass_pipeline=ready[mp_depth_prepass]; // ==== optimize ==== / ==== performance mode ====
         map_slim_pipeline=map_lean_on?ready[mp_world_slim]:VkPipeline{VK_NULL_HANDLE}; // ==== squeeze ====
-        char_slim_pipeline=ready[mp_char_slim];
+        char_slim_pipeline=ready[mp_char_slim];map_plants_pipeline=ready[mp_plants];map_grass_pipeline=ready[mp_grass]; // ==== grown plants ====
         for(std::size_t k=0;k<map_slim_own.size();++k){ // (the set's own programs may be another map's)
             const auto at=std::find(slim_programs.begin(),slim_programs.end(),map_slim_programs[k]);
             map_slim_own[k]=map_slim_programs[k]&&at!=slim_programs.end()?ready[mp_slim_a+static_cast<std::size_t>(at-slim_programs.begin())]:VkPipeline{VK_NULL_HANDLE};
@@ -14025,7 +14738,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // ==== character variants ==== ==== park census ==== (research/SHADER_LEAN.md 32) a park world's frames run the characters'
         // and the world's `skatepark` programs, every other frame their `default` ones (park_flags.x): the frame's set holds the
         // half that runs (map.frag S3_NO_PLAIN_CHARACTERS / S3_NO_PARK_CHARACTERS; programs_for).
-        off |= u.park_flags[0] != 0u ? off_park_frame : off_plain_frame;
+        off |= u.park_flags[0] != 0u ? off_park_frame : u.plant_shade[0] >= 1.f || u.cloud_shade[3] > 0.f || map_host_plants || !(host_shade_packs() || host_plants().installed) ? off_plain_frame : off_host_shade;
         return off;
     }
     // A set's compile, started: select_map_variant's (`ahead`: from the cache alone, `with`: the programs in it), start_likely_set's.
@@ -14355,7 +15068,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (!found && frame_off != 0) {
             MapVariant* best = nullptr;
             for (auto& v : map_variants)
-                if ((v.off & ~frame_off) == 0 && programs_cover(v.programs, programs_for(frame_off)) && (!best || std::popcount(v.off) > std::popcount(best->off))) best = &v;
+                if ((v.off & ~frame_off) == 0 && park_set(v.off) == park_set(frame_off) && programs_cover(v.programs, programs_for(frame_off)) && (!best || std::popcount(v.off) > std::popcount(best->off))) best = &v;
             if (best) best->used = map_variant_clock, covering = &best->pipelines, using_off = best->off;
         }
         // ==== first boot ==== nothing covers the mask and the base is still the stand-in: plain shading (flat hair and skin, plain
@@ -14412,7 +15125,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // ==== squeeze ==== what the slim pipelines take for granted this frame: a set with every program of the map, no Performance Mode; the
         // world's also no skate park, and the light of the set's own block (map.frag host_dynamic: with the block in, every pixel is lit live)
         map_char_slim_frame = (perf & perf_char_slim) && char_slim_pipeline && (found || covering) && (frame_off & 262144u) == 0u;
-        map_slim_frame = (perf & perf_slim) && map_slim_pipeline && (found || covering) && (frame_off & (off_park_frame | 262144u)) == 0u &&
+        map_slim_frame = (perf & perf_slim) && map_slim_pipeline && (found || covering) && (frame_off & 262144u) == 0u && !park_set(frame_off) &&
                          ((map_drawn_off & 256u) || frame_live_light);
         if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact || (nearest != nullptr) != map_variant_in_use_nearest) {
             map_variant_in_use = using_off;
@@ -14676,6 +15389,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                                                          bool quick = false, const SweepWords* words = nullptr, // ==== squeeze ==== the quick set has no slim pipeline; a sweep try's own shaders
                                                          const std::array<std::uint32_t,5>& slim_programs = {}) { // and the programs with a slim pipeline of their own (the last: the sky's)
         if (!words) words = perf_shaders.get();
+        const bool shadeless = !base_set && (spec_off & off_host_shade) == off_host_shade;
+        if (shadeless) spec_off &= ~off_park_frame; // (what the shaders are told of it: s3_slim_word's bit 4, below)
         // (`base_set`: the base set, whose mask holds only the game bits it leaves out, map_base_want_off. `variant_off` below is 0
         // for it, as before the base set had a mask: what a variant alone has or lacks goes by it.)
         CompileSteps* const steps=std::exchange(map_compile_steps,nullptr); // ==== gpu compatibility ==== (this set's alone)
@@ -14729,10 +15444,17 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // it; not in Performance Mode, whose look it is.
         const std::uint32_t base_off = ((base_set || stand_in) && (compile_cuts & cut_probes) ? off_probes | off_probe_picture : 0u) |
                                        (stand_in && (compile_cuts & cut_stand_in) ? host_performance_mode() ? 0x3BFE00u : 0x3BFFFDu : 0u);
-        std::array<std::uint32_t, 10> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u), only_program};
-        std::array<VkSpecializationMapEntry, 10> spec_entries{off_entry};
+        // ==== plants ==== (installed, not standing: a remembered set compiles before the map and its plants are known)
+        static const bool has_plants = host_plants().installed;
+        static const bool no_packs = !has_plants && !host_shade_packs();
+        const std::uint32_t no_shade_packs = no_packs || shadeless ? 16u : 0u; // (map.frag s3_shade_packs)
+        const VkSpecializationMapEntry slim_entry{11, static_cast<std::uint32_t>(10 * sizeof(std::uint32_t)), sizeof(std::uint32_t)}; // constant_id 11: map.frag s3_slim_word
+        std::array<std::uint32_t, 11> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u), only_program};
+        spec_words[10] = no_shade_packs;
+        std::array<VkSpecializationMapEntry, 11> spec_entries{off_entry};
         std::uint32_t spec_count = 1;
         if (only_program) spec_entries[spec_count++] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)}; // constant_id 2: s3_only_program
+        if (no_shade_packs) spec_entries[spec_count++] = slim_entry;
         const std::uint32_t character_count = spec_count;
         if (programs)
             for (std::uint32_t k = 0; k < 8; ++k) {
@@ -14743,13 +15465,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // ==== first visit ==== nor a game's programs (map.frag S3_NO_SKATE1_PROGRAMS / S3_NO_SKATE2_PROGRAMS: the world shader
         // alone reads them): its mask always has both game bits, so the first map of another game links the character library the
         // cache already holds (their run: 14 s of a thread for Skate 1's first set, 13 s again for its next mask)
-        std::array<std::uint32_t, 10> character_words = spec_words;
+        std::array<std::uint32_t, 11> character_words = spec_words;
         // Nor painted glow (64) and Surface Detail (1), which follow the map too, so Edit Skater compiled both character libraries again: the
         // glow stays in, behind its own test of the frame, and the detail stays out, which only a custom map's own surfaces have.
         if (!stand_in) character_words[0] = (character_words[0] | map_game_bits | 1u) & ~64u;
         const VkSpecializationInfo character_spec{character_count, spec_entries.data(), sizeof character_words, character_words.data()};
-        const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program || programs ? &off_spec : nullptr;
-        const VkSpecializationInfo* const character_fragment_spec = character_words[0] || only_program ? &character_spec : nullptr;
+        const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program || programs || no_shade_packs ? &off_spec : nullptr;
+        const VkSpecializationInfo* const character_fragment_spec = character_words[0] || only_program || no_shade_packs ? &character_spec : nullptr;
         // ==== performance ==== (research/PERFORMANCE.md section 16) a variant's lean world opaque pipeline: map.frag with its mask and
         // S3_CLASS_NO_WATER | _NO_SKY | _NO_GLASS (the water, sky-pixel and glass code compiled out), for the clusters whose material
         // has none of those (DrawCluster::full_class). The base set (the start-up compile) has none: its first-boot compile is as before.
@@ -14760,45 +15482,52 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // A map with no plain material (another game's in a build without its programs, a custom one) draws nothing with the slim one but the sky: the
         // lean one, or the whole shader with its water, sky and glass would draw all of it.
         const bool none_plain = (perf_bits & perf_lean_rest) && !slim_programs[0];
-        const bool slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_slim) && !quick && (variant_off & (performance_variant | off_park_frame)) == 0u &&
+        const bool slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_slim) && !quick && (variant_off & performance_variant) == 0u && !park_set(variant_off) &&
                               (!none_plain || slim_programs[4]);
         const bool lean_set = variant_off != 0u && map_lean_on && !quick && (!slim_set || none_plain);
         const std::uint32_t lean_off = variant_off | 0x1C00000u; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
-        std::array<std::uint32_t, 10> lean_words = spec_words; // (its mask, the same programs)
+        std::array<std::uint32_t, 11> lean_words = spec_words; // (its mask, the same programs)
         lean_words[0] = lean_off;
-        std::array<VkSpecializationMapEntry, 9> lean_entries{off_entry};
-        std::uint32_t lean_count = 1;
+        std::array<VkSpecializationMapEntry, 10> lean_entries{off_entry, slim_entry};
+        std::uint32_t lean_count = 2;
         if (programs) for (std::uint32_t k = 0; k < 8; ++k) lean_entries[lean_count++] = {3 + k, static_cast<std::uint32_t>((2 + k) * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
         const VkSpecializationInfo lean_spec{lean_count, lean_entries.data(), sizeof lean_words, lean_words.data()};
-        std::array<std::uint32_t, 11> slim_words{};
-        std::copy(lean_words.begin(), lean_words.end(), slim_words.begin());
-        slim_words[10] = 1u;
-        std::array<VkSpecializationMapEntry, 10> slim_entries{};
-        std::copy(lean_entries.begin(), lean_entries.end(), slim_entries.begin());
-        slim_entries[lean_count] = {11, static_cast<std::uint32_t>(10 * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
-        const VkSpecializationInfo slim_spec{lean_count + 1, slim_entries.data(), sizeof slim_words, slim_words.data()};
+        std::array<std::uint32_t, 11> slim_words = lean_words;
+        slim_words[10] = 1u | no_shade_packs;
+        const VkSpecializationInfo slim_spec{lean_count, lean_entries.data(), sizeof slim_words, slim_words.data()};
         // and one for each of slim_programs: that program alone (s3_only_program, constant_id 2, and its census bit); the sky's with the sky's
         // code (S3_CLASS_NO_SKY clear) and s3_slim 2
         std::array<VkSpecializationMapEntry, 11> own_entries{};
-        std::copy(slim_entries.begin(), slim_entries.end(), own_entries.begin());
-        own_entries[lean_count + 1] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)};
+        std::copy(lean_entries.begin(), lean_entries.end(), own_entries.begin());
+        own_entries[lean_count] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)};
         std::array<std::array<std::uint32_t, 11>, 5> own_words{};
         std::array<VkSpecializationInfo, 5> own_spec{};
         for (std::size_t k = 0; k < own_words.size(); ++k) {
             const bool sky = k == 4;
             const std::uint32_t id = slim_set && programs && (perf_bits & (sky ? perf_sky : perf_program_slim)) ? slim_programs[k] : 0u;
             if (!id) continue;
-            own_words[k][0] = slim_words[0] & ~(sky ? 0x800000u : 0u), own_words[k][1] = id, own_words[k][10] = sky ? 2u : 1u;
+            own_words[k][0] = slim_words[0] & ~(sky ? 0x800000u : 0u), own_words[k][1] = id, own_words[k][10] = (sky ? 2u : 1u) | no_shade_packs;
             own_words[k][2 + ((id >> 5) & 7u)] = 1u << (id & 31u);
-            own_spec[k] = {lean_count + 2, own_entries.data(), sizeof own_words[k], own_words[k].data()};
+            own_spec[k] = {lean_count + 1, own_entries.data(), sizeof own_words[k], own_words[k].data()};
         }
         // and the characters' (visual_map.hpp plain_character_material)
         const bool char_slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_char_slim) && !quick && !performance_set;
-        std::array<std::uint32_t, 11> char_slim_words{};
-        std::copy(character_words.begin(), character_words.end(), char_slim_words.begin());
-        char_slim_words[10] = 1u;
-        const std::array<VkSpecializationMapEntry, 2> char_slim_entries{off_entry, slim_entries[lean_count]};
+        std::array<std::uint32_t, 11> char_slim_words = character_words;
+        char_slim_words[10] = 1u | no_shade_packs;
+        const std::array<VkSpecializationMapEntry, 2> char_slim_entries{off_entry, slim_entry};
         const VkSpecializationInfo char_slim_spec{2, char_slim_entries.data(), sizeof char_slim_words, char_slim_words.data()};
+        // ==== grown plants ==== the plants' own: the frame's blocks with the live sun light in, and not one world program (their census all 0)
+        std::array<std::uint32_t, 11> plant_words{};
+        plant_words[0] = lean_off & ~256u; // map.frag OFF_DYNAMIC
+        plant_words[10] = 3u; // map.frag s3_plants_only
+        std::array<VkSpecializationMapEntry, 10> plant_entries{off_entry};
+        plant_entries[9] = slim_entry;
+        for (std::uint32_t k = 0; k < 8; ++k) plant_entries[1 + k] = {3 + k, static_cast<std::uint32_t>((2 + k) * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
+        const VkSpecializationInfo plant_spec{10, plant_entries.data(), sizeof plant_words, plant_words.data()};
+        std::array<std::uint32_t, 11> grass_words = slim_words; // the slim one, told that it draws blades (map.frag s3_slim 4)
+        grass_words[10] = 4u;
+        const VkSpecializationInfo grass_spec{lean_count, lean_entries.data(), sizeof grass_words, grass_words.data()};
+        const bool plant_set = has_plants && !shadeless && variant_off != 0u && !quick && !performance_set;
         {
             load_map_pipeline_cache();
             // the world (or character) opaque pipeline with another specialisation than the set's (lean_spec, slim_spec), its depth states dynamic
@@ -14879,7 +15608,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 [&]{return own_words[2][1]?special(own_spec[2]):VkPipeline{VK_NULL_HANDLE};},
                 [&]{return own_words[3][1]?special(own_spec[3]):VkPipeline{VK_NULL_HANDLE};},
                 [&]{return own_words[4][1]?special(own_spec[4]):VkPipeline{VK_NULL_HANDLE};},
-                [&]{return char_slim_set?special(char_slim_spec,true):VkPipeline{VK_NULL_HANDLE};}};
+                [&]{return char_slim_set?special(char_slim_spec,true):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return plant_set?special(plant_spec):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return plant_set&&slim_set?special(grass_spec):VkPipeline{VK_NULL_HANDLE};}}; // ==== grown plants ====
             std::array<VkPipeline,mp_count> result{};
             std::array<double,mp_count> took{};
             std::exception_ptr failure;
@@ -14904,6 +15635,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 if(lean_set)share("lean world",wf,&lean_spec,&lean_spec); // ==== performance ====
                 if(slim_set)share("slim world",wf,&slim_spec,&slim_spec);
                 if(char_slim_set)share("slim character",cf,&char_slim_spec,&char_slim_spec);
+                if(plant_set&&slim_set)share("grass",wf,&grass_spec,&grass_spec);
+                if(plant_set)share("plants",wf,&plant_spec,&plant_spec); // ==== grown plants ====
                 static constexpr const char* own_names[5]={"slim a","slim b","slim c","slim d","sky"};
                 for(std::size_t k=0;k<own_words.size();++k)if(own_words[k][1])share(own_names[k],wf,&own_spec[k],&own_spec[k]);
             }
@@ -14998,7 +15731,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if(failure){for(auto pipeline:result)destroy_map_pipeline(pipeline);std::rethrow_exception(failure);}
             if(cache_only&&pipeline_cache_control){ // ==== memory ==== one missing (only a variant's glow cards are never made): none
                 const auto made_here=[&](std::size_t i){
-                    return i==mp_world_blend_add?!variant_off:i==mp_world_lean?lean_set:i==mp_world_slim?slim_set:i==mp_char_slim?char_slim_set:i<mp_slim_a||own_words[i-mp_slim_a][1]!=0u;};
+                    return i==mp_world_blend_add?!variant_off:i==mp_world_lean?lean_set:i==mp_world_slim?slim_set:i==mp_char_slim?char_slim_set:i==mp_grass?plant_set&&slim_set:i==mp_plants?plant_set:i<mp_slim_a||own_words[i-mp_slim_a][1]!=0u;};
                 bool missing=false;
                 for(std::size_t i=0;i<result.size();++i)if(!result[i]&&made_here(i))missing=true;
                 if(missing){for(auto& pipeline:result){destroy_map_pipeline(pipeline);pipeline=VK_NULL_HANDLE;}return result;}
@@ -16118,6 +16851,28 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             }
             if (!p.capture_only || wanted) ray_sky_whole = wanted;
         }
+        if (!plant_parts.empty() || !plant_ground_parts.empty() || !plant_cells.empty()) { // ==== grown plants ==== (after the water's mirrors: they show trees the camera itself does not see)
+            plan_plant_shade(p);
+            std::array<ViewFrustum, 4> tiles{};
+            for (std::size_t k = 0; k < 4; ++k) {
+                tiles[k] = view_frustum(k < 3 ? p.shadows.caster_view_projection[k] : plant_shade.caster, {});
+                tiles[k].planes[4] = tiles[k].planes[5] = {0.f, 0.f, 0.f, 1.f};
+            }
+            const auto box = [](const PlantPart& d) { return std::pair{Vec3{d.minimum[0], d.minimum[1], d.minimum[2]}, Vec3{d.maximum[0], d.maximum[1], d.maximum[2]}}; };
+            if (offscreen || p.map_bend.on()) plant_seen.none(); else read_plant_seen(p); // (==== map bend ==== overhead nothing hides them)
+            const auto drawn = [&](Vec3 lo, Vec3 hi) { // in view and not behind a building or a hill
+                if (!bent_box(p.map_bend, lo, hi, lo, hi)) return false; // ==== map bend ==== the box as drawn
+                return !frame_cull || (box_in_frustum(view, lo, hi, .5f) && std::none_of(anti_frustums.begin(), anti_frustums.end(), [&](const auto& a) { return box_behind_anti_frustum(a, lo, hi); }) && !plant_seen.hides(lo, hi));
+            };
+            choose_plants(p.camera_position, [&](const PlantPart& d) { const auto [lo, hi] = box(d); return drawn(lo, hi); },
+                          [&](std::size_t k, const PlantPart& d) { const auto [lo, hi] = box(d); return !frame_cull || box_in_frustum(tiles[k], lo, hi, .5f); });
+            const auto at = [](const std::array<float, 3>& q) { return Vec3{q[0], q[1], q[2]}; };
+            std::array<ViewFrustum, max_water_reflections> mirrors{};
+            for (std::size_t i = 0; i < water_reflection_count; ++i) mirrors[i] = view_frustum(water_reflections[i].matrix, water_reflections[i].eye);
+            choose_standing(p.camera_position, [&](const std::array<float, 3>& lo, const std::array<float, 3>& hi) { return drawn(at(lo), at(hi)); },
+                            [&](const std::array<float, 3>& lo, const std::array<float, 3>& hi) { return std::any_of(mirrors.begin(), mirrors.begin() + water_reflection_count, [&](const auto& m) { return box_in_frustum(m, at(lo), at(hi), .5f); }); },
+                            [&](std::size_t k, const std::array<float, 3>& lo, const std::array<float, 3>& hi) { return !frame_cull || box_in_frustum(tiles[k], at(lo), at(hi), .5f); });
+        }
         lap(4);
         if (!blend_triangles.empty() && p.show_map) {
             // This frame's fence has completed: its host-visible index buffer may be
@@ -16168,6 +16923,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const bool lamp_casters = casters && p.host_skater_bounds[3] > 0.f && !player_shadow_runs.empty();
         fit_weather_frame(p, offscreen != nullptr); // ==== weather ====
         if (!unseen) update_probes(p.camera_position); // ==== baked reflections ==== (a picture's own camera moves no probes)
+        prepare_clouds(p, offscreen != nullptr || offscreen_swapped); // ==== clouds ==== (the frame block below tells of their shade)
         const auto lamp_shadows = write_shadow_uniform(p, lamp_casters);
         if (!p.capture_only) select_map_variant(!p.show_map);
         if (capture && !capture->metering && !p.capture_only) wait_for_ray_set(!p.show_map); // ==== frame feature variants ==== this frame's map pipelines (==== render layers ==== the presented frame's)
@@ -16276,6 +17032,15 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (passes_pool) { read_passes(); vkCmdResetQueryPool(cb, passes_pool, frame * pass_marks, pass_marks); }
         ++performance_hair_frames; // ==== performance mode ==== hair by turns (hair_passes)
         checkpoint(0);
+        if (!plant_record_updates.empty()) { // ==== grown plants ==== write_plant_records: behind the earlier frames' reads of the same place, ahead of this frame's
+            const VkMemoryBarrier before{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT}, after{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT};
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &before, 0, nullptr, 0, nullptr);
+            for (const auto& [offset, words] : plant_record_updates)
+                for (std::size_t at = 0; at < words.size(); at += 16384) // (vkCmdUpdateBuffer: at most 65536 bytes)
+                    vkCmdUpdateBuffer(cb, map_world_bank.buffer, offset + at * 4, std::min<std::size_t>(16384, words.size() - at) * 4, words.data() + at);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &after, 0, nullptr, 0, nullptr);
+            plant_record_updates.clear();
+        }
         if (!pending_copies.empty() || (!prop_vertex_updates.empty() && prop_vertices.buffer)) { // upload_deferred, then
             // update_dynamic_prop_vertices: in place, ahead of every pass. The barriers' first scopes hold the earlier frames' commands
             // on this queue (frames in flight still reading the buffers) and this frame's copies: no host wait.
@@ -16286,7 +17051,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | rays_read, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &before, 0, nullptr, 0, nullptr);
             for (auto& c : pending_copies) { // a copy for a buffer replaced since (a later upload) is dropped
                 if (c.target == prop_vertices.buffer || c.target == prop_indices.buffer ||
-                    std::any_of(static_props.begin(), static_props.end(), [&](const StaticProps& s) { return c.target == s.vertices.buffer || c.target == s.indices.buffer; })) { // (and the christmas decorations', the city's pieces')
+                    std::any_of(static_props.begin(), static_props.end(), [&](const StaticProps& s) { return c.target == s.vertices.buffer || c.target == s.indices.buffer; }) || // (and the christmas decorations', the city's pieces')
+                    c.target == plant_vertices.buffer || c.target == plant_indices.buffer) { // ==== grown plants ====
                     const VkBufferCopy region{0, 0, c.size};
                     vkCmdCopyBuffer(cb, c.staging.buffer, c.target, 1, &region);
                 }
@@ -16337,7 +17103,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // (eEntTypDynObj 0x42) go to the far set instead.
         const bool park_near = park_shadow.park;
         record_shadow_passes(cb, shadow_frame, [&](VkCommandBuffer c, std::uint32_t tile) {
-            if (park_near && tile == 2) return;
+            const bool characters = !(park_near && tile == 2); // (==== grown plants ==== the plants alone cast in every tile there too: past 29 m they had their shade and lost it as one came near)
             const VkDeviceSize origin = 0;
             vkCmdBindVertexBuffers(c, 0, 1, &board_vertices[frame].buffer, &origin);
             vkCmdBindIndexBuffer(c, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
@@ -16345,9 +17111,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             const auto stream = [&](std::uint32_t count, std::uint32_t first) {
                 for_each_unexcluded(first, count, excluded, [&](std::uint32_t f, std::uint32_t n) { vkCmdDrawIndexed(c, n, 1, f, board_base, 0); });
             };
-            if (board_opaque_indices) stream(board_opaque_indices, board_opaque_first);
-            if (board_blend_indices) stream(board_blend_indices, board_blend_first);
-            if (p.board_stream_includes_actor) {
+            if (characters && board_opaque_indices) stream(board_opaque_indices, board_opaque_first);
+            if (characters && board_blend_indices) stream(board_blend_indices, board_blend_first);
+            if (characters && p.board_stream_includes_actor) {
                 if (actor_opaque_casters) stream(actor_opaque_casters, actor_opaque_first);
                 if (actor_blend_casters) stream(actor_blend_casters, actor_blend_first);
                 if (actor_hair_indices) stream(actor_hair_indices, actor_hair_first);
@@ -16379,6 +17145,19 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 for (const CullRun& run : runs) draw_caster_run(c, CullRun{run.first, run.count, run.cull_back || !alpha}, alpha, frame_offset);
                 vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_caster_pipeline);
             }
+            if (const VkPipeline casts = tile < 3 && !plant_tile_draws[tile].empty() && plant_vertices.count && plant_indices.count ? shadow_alpha_caster_pipeline(true) : VK_NULL_HANDLE) { // ==== grown plants ====
+                const VkDeviceSize start = 0;
+                const std::uint32_t frame_offset = static_cast<std::uint32_t>(frame * shadow_uniform_stride);
+                const float eye[4]{p.camera_position.x, p.camera_position.y, p.camera_position.z, -plant_standing.tile_share[tile]}; // (below zero: with their own leaves, plant_caster.vert)
+                vkCmdBindVertexBuffers(c, 0, 1, &plant_vertices.buffer, &start);
+                vkCmdBindIndexBuffer(c, plant_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, casts);
+                vkCmdSetStencilReference(c, VK_STENCIL_FACE_FRONT_AND_BACK, static_cast<std::uint32_t>(std::lround((1.f - plant_standing.light[3]) * 255.f))); // (a tree's shade is not the skater's near black blue)
+                vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
+                vkCmdPushConstants(c, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, offsetof(PushConstants, camera_position), sizeof eye, eye);
+                draw_plants(c, plant_tile_draws[tile]);
+                vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_caster_pipeline);
+            }
         }, [&](VkCommandBuffer c, std::uint32_t) {
             // The far set's casters (both tiles): the merged skate.Park objects' triangles, then the whole dynamic props buffer (the
             // dropper's DMOs and the live park's pieces / objects / held items), each run with its technique's cull mode.
@@ -16401,10 +17180,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         });
         checkpoint(2);
         record_world_shadow_pass(cb); // after the cascades and their blur, as in 827F82F8
+        record_plant_shade(cb); // ==== grown plants ==== (only when the camera has gone some way)
         record_lamp_shadow_pass(cb, lamp_shadows, board_base);
         record_lamp_volume(cb); // ==== lamp volume ==== the street lamps' light for this frame's world pixels
         record_weather_occlusion(cb); // ==== weather ==== (only when its square or casters changed)
         record_god_ray_shadow(cb); // ==== god rays ==== (likewise)
+        record_cloud_march(cb);    // ==== clouds ====
         record_weather_tracks(cb); // ==== weather ==== the wheels' tracks in snow (the rectangles that changed)
         record_probe_upload(cb);   // ==== baked reflections ==== this frame's probe
         checkpoint(3);
@@ -16692,7 +17473,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // after it (record_weather_history). Multisampled with nothing else wanting the resolved depth (the playtest's case): the
         // pass resolves its depth straight into the pair (no copy). ==== squeeze ==== Single-sampled then too: the pass draws into the pair's own depth.
         const bool weather_sized = weather_prev_size.width == internal.width && weather_prev_size.height == internal.height;
-        const bool weather_direct = (msaa_image || ((perf & perf_weather_depth) && !rays_drawn)) && !park_post && !ambient_occlusion && !depth_of_field && !sun_rays && !god_rays_now && !skate1_post && !motion_blur_wanted && weather_sized && weather_prev_depth[frame];
+        const bool plants_hidden = !unseen && p.show_map && plant_seen_pipeline && !(plant_parts.empty() && plant_ground_parts.empty() && plant_cells.empty()) && (!msaa_image || park_depth_image); // ==== grown plants ====
+        const bool weather_direct = (msaa_image || ((perf & perf_weather_depth) && !rays_drawn)) && !plants_hidden && !park_post && !ambient_occlusion && !depth_of_field && !sun_rays && !god_rays_now && !skate1_post && !motion_blur_wanted && weather_sized && weather_prev_depth[frame];
         const bool weather_ssr = !unseen && weather_now.watery() && weather_prev_colour[frame] && p.map_view == MapView::lit && !(weather_parts_off() & 8u) &&
                                  (!msaa_image || park_depth_image || weather_direct);
         weather_depth_direct = weather_ssr && weather_direct;
@@ -16705,7 +17487,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                       VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
         depth.imageView = depth_view;
         if (!park_post && !p.capture_only) park_prev_valid = false; // the blur matrices restart from a still camera when set 286 resumes
-        if (park_post || ambient_occlusion || depth_of_field || sun_rays || god_rays_now || weather_ssr || skate1_post || motion_blur_wanted) {
+        if (park_post || ambient_occlusion || depth_of_field || sun_rays || god_rays_now || weather_ssr || skate1_post || motion_blur_wanted || plants_hidden) {
             if (!msaa_image) depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             else if (weather_depth_direct) {
                 // (the pair's depth was last read by the previous frame's fragments; its old contents are not kept)
@@ -16889,6 +17671,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 // pass below shades each pixel once. Same vertex shader, ranges and cull modes as the world pass. Not in Performance
                 // Mode: its set's pre-pass (depth_only.frag, above) is in this slot and must not see the clusters that discard (nor
                 // while this frame's set is still that one: frame_off's OFF_PROGRAMS bit, 262144, picks it).
+                const bool plants_drawn = p.show_map && map_opaque_indices && plant_indices.count && plant_vertices.count && !(plant_leaf_draws.empty() && plant_grass_draws.empty() && plant_fine_draws.empty()), plants_first = alpha_equal && plants_drawn; // ==== grown plants ====
                 if (depth_prepass_drawn) {
                     vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
                     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_prepass_pipeline);
@@ -16904,6 +17687,16 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                         vkCmdBindIndexBuffer(cb, s.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                         vkCmdSetCullMode(cb, VK_CULL_MODE_NONE);
                         for (const CullRun& run : s.scene_runs) vkCmdDrawIndexed(cb, run.count, 1, run.first, 0, 0);
+                        vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
+                        vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+                    }
+                    if (plants_first) { // ==== grown plants ==== the plants' depth, leaves cut out: the world pass shades each pixel of them once
+                        vkCmdBindVertexBuffers(cb, 0, 1, &plant_vertices.buffer, &zero);
+                        vkCmdBindIndexBuffer(cb, plant_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+                        vkCmdSetCullMode(cb, VK_CULL_MODE_NONE);
+                        push_cut(true); // (lawn blades, flowers and long grass are not in it: a second run of their many small triangles costs more than it saves)
+                        draw_plants(cb, plant_leaf_draws);
+                        push_cut(false);
                         vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
                         vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                     }
@@ -17018,6 +17811,28 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                     vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
                     vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                 }
+                if (plants_drawn) { // ==== grown plants ==== the plants, on the depth the pre-pass wrote for them
+                    vkCmdBindVertexBuffers(cb, 0, 1, &plant_vertices.buffer, &zero);
+                    vkCmdBindIndexBuffer(cb, plant_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+                    vkCmdSetCullMode(cb, VK_CULL_MODE_NONE);
+                    const auto on_their_depth = [&] {
+                        if (!plants_first) return;
+                        vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_EQUAL);
+                        vkCmdSetDepthWriteEnable(cb, VK_FALSE);
+                    };
+                    bind_map_pipeline(cb, slim && plant_standing.plain_blades && map_grass_pipeline ? map_grass_pipeline : map_opaque_pipeline);
+                    draw_plants(cb, plant_grass_draws);
+                    bind_map_pipeline(cb, map_plants_pipeline ? map_plants_pipeline : map_opaque_pipeline); // (without the pre-pass too: a skate.Park world has none, and near leaves stood there in a plain daylight, deaf to the list's `light` and `tone`)
+                    if (plants_first) push_cut(true);
+                    on_their_depth();
+                    draw_plants(cb, plant_leaf_draws);
+                    if (plants_first) push_cut(false);
+                    bind_map_pipeline(cb, map_plants_pipeline ? map_plants_pipeline : map_opaque_pipeline); // (with its own depth states)
+                    draw_plants(cb, plant_fine_draws);
+                    bind_map_pipeline(cb, map_opaque_pipeline);
+                    vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
+                    vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+                }
             }
             // Indices [first, end) of the map's sorted blended triangles (sort_blend_triangles), unculled (map.frag drops the culled
             // materials' back faces).
@@ -17067,6 +17882,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             // characters write depth with and cover what is behind them. The characters' see-through parts write no depth: they go between
             // the blends behind the skater (hair edges in front of a shop window) and those in front.
             const BlendParts& blend = map_blend_parts;
+            // ==== clouds ==== before the see-through parts, which are nearer (glass, leaves' edges); from up among the clouds after them
+            if (clouds.shown && !clouds.from_above) { // (their set takes the map's place)
+                record_cloud_draw(cb);
+                vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
+                vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
+            }
             map_blend(0, blend.pulled, map_blend_pipeline); // Skate 1's decals first: pulled over anyone just in front of their wall otherwise
             checkpoint(10);
             characters(true);
@@ -17156,6 +17977,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 }
             }
         }
+        if (!skater_layer && clouds.shown && clouds.from_above) record_cloud_draw(cb); // ==== clouds ====
         if (!skater_layer) record_weather_draws(cb); // ==== weather ==== the bolt and the falling rain / snow, over the world and the characters
         checkpoint(12);
         if (p.show_collision && collision.count) {
@@ -17404,6 +18226,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (paint_bloom) record_paint_emission(cb,p,internal); // (before the pair's depth is handed back: swap_weather_depth)
         if (weather_ssr) record_weather_history(cb, internal, p); // ==== weather ====
         else if (!unseen) weather_history_valid[frame] = false; // (this slot's pair not written: the next frame reflects nothing)
+        if (plants_hidden) record_plant_seen(cb, p, internal); // ==== grown plants ====
         checkpoint(16);
         if (ambient_occlusion) record_ambient_occlusion(cb, p, internal);
         if (god_rays_now)
@@ -18069,6 +18892,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         submit.pSignalSemaphoreInfos = semaphores ? signals : nullptr;
         const auto recorded_at = timing_clock::now();
         last_record_ms = timing_ms(record_began, recorded_at);
+        map_last_submit = std::chrono::steady_clock::now(); // ==== lost card ====
         VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
         // Test aid (SKATE3_TEST_DEVICE_LOST=1): the first submit with a compiled map set in use is taken for a lost card (the card is fine)
         static const bool test_lost = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_TEST_DEVICE_LOST") == 0 && v && *v == '1'; std::free(v); return on; }();
@@ -18211,6 +19035,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             destroy(lines);
             destroy(prop_vertices); destroy(prop_indices);
             for (StaticProps& s : static_props) { destroy(s.vertices); destroy(s.indices); } // ==== christmas ==== ==== city layer ====
+            destroy(plant_vertices); destroy(plant_indices); // ==== grown plants ====
             release_pending_uploads();
             destroy(readback);
             if (collision_pipeline) vkDestroyPipeline(device, collision_pipeline, nullptr);
@@ -18233,6 +19058,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             destroy_rays(); // ==== ray tracing ====
             destroy_ambient_occlusion();
             destroy_depth_of_field();
+            destroy_clouds(); // ==== clouds ====
             if (fisheye_pipeline) vkDestroyPipeline(device, fisheye_pipeline, nullptr);
             if (replay_fx_pipeline) vkDestroyPipeline(device, replay_fx_pipeline, nullptr); // ==== replay studio ====
             if (replay_fx_layout) vkDestroyPipelineLayout(device, replay_fx_layout, nullptr);
@@ -18369,6 +19195,46 @@ void VulkanRenderer::upload_dynamic_props(std::span<const assets::SkateVertex> v
     impl_->upload_deferred(impl_->prop_indices, i.data(), i.size_bytes(), static_cast<std::uint32_t>(i.size()), VK_BUFFER_USAGE_INDEX_BUFFER_BIT | impl_->ray_input());
     ++impl_->ray_prop_serial; // ==== ray tracing ====
 }
+void VulkanRenderer::upload_plants(std::span<const assets::SkateVertex> v, std::span<const std::uint32_t> i, std::span<const PlantPart> parts,
+                                   std::span<const PlantSteps> steps, PlantStanding standing) { // ==== grown plants ====
+    auto& m = *impl_;
+    m.plant_parts.clear(); m.plant_cells.clear(); m.plant_standing = {}; m.plants_stand = false; m.plant_shade.valid = false;
+    if (v.empty() || i.empty()) return;
+    m.plants_stand = true;
+    m.plant_steps.assign(steps.begin(), steps.end());
+    if (std::all_of(standing.models.begin(), standing.models.end(), [&](const PlantModel& k) { return k.steps < steps.size() && std::size_t{k.first} + steps[k.steps][64] <= i.size() && std::size_t{k.far_first} + k.far_count <= i.size(); }) &&
+        std::all_of(standing.plants.begin(), standing.plants.end(), [&](const PlantStand& p) { return p.model < standing.models.size(); })) {
+        const auto cell = [](const PlantStand& p) { return std::pair{static_cast<int>(std::floor(p.root[0] / 32.f)), static_cast<int>(std::floor(p.root[2] / 32.f))}; };
+        std::stable_sort(standing.plants.begin(), standing.plants.end(), [&](const PlantStand& a, const PlantStand& b) { return cell(a) < cell(b); });
+        for (std::uint32_t k = 0; k < standing.plants.size(); ++k) {
+            const auto& p = standing.plants[k];
+            if (!k || cell(p) != cell(standing.plants[k - 1])) m.plant_cells.push_back({k, 0, {INFINITY, INFINITY, INFINITY}, {-INFINITY, -INFINITY, -INFINITY}, -1.f});
+            auto& c = m.plant_cells.back(); ++c.count;
+            c.range = p.range > 0.f && c.range != 0.f ? std::max(c.range, p.range) : 0.f; c.caster |= standing.models[p.model].caster;
+            if (const auto& kind = standing.models[p.model]; kind.far_count) c.beyond = std::max(c.beyond, (kind.far_from + .6f) * p.whole_to); else c.alone = std::max(c.alone, p.range > 0.f ? p.range : INFINITY); // (alone: a plant without a far stand-in)
+            for (std::size_t r = 0; r < 3; ++r) { c.lo[r] = std::min(c.lo[r], p.root[r] - (r == 1 ? .8f + p.side * .3f : p.side)); c.hi[r] = std::max(c.hi[r], p.root[r] + (r == 1 ? p.up : p.side)); }
+        }
+        m.plant_standing = std::move(standing);
+    }
+    for (const auto& p : parts)
+        if (p.steps < steps.size() && std::size_t{p.first} + steps[p.steps][64] <= i.size() && p.records) m.plant_parts.push_back(p);
+    m.upload_deferred(m.plant_vertices, v.data(), v.size_bytes(), static_cast<std::uint32_t>(v.size()), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    m.upload_deferred(m.plant_indices, i.data(), i.size_bytes(), static_cast<std::uint32_t>(i.size()), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+}
+void VulkanRenderer::write_plant_records(std::uint32_t first_record, std::vector<std::uint32_t> words) { // ==== grown plants ====
+    auto& m = *impl_;
+    const VkDeviceSize offset = (VkDeviceSize{m.plant_record_base} + first_record) * 64;
+    if (words.empty() || words.size() % 16 || offset + words.size() * 4 > m.map_world_bank.size) return;
+    m.plant_record_updates.emplace_back(offset, std::move(words));
+}
+void VulkanRenderer::set_ground_plants(std::vector<std::shared_ptr<const std::vector<PlantPart>>> cells) { // ==== grown plants ====
+    auto& m = *impl_;
+    m.plant_ground_parts.clear();
+    for (const auto& cell : cells) for (const auto& p : *cell) if (p.steps < m.plant_steps.size() && p.records) m.plant_ground_parts.push_back(&p);
+    m.plant_ground_cells = std::move(cells);
+    m.plant_shade.stale = true;
+}
+void VulkanRenderer::set_plant_reach(PlantReach reach, float shade_times) { impl_->plant_reach = reach; impl_->plant_shade_times = shade_times; } // ==== grown plants ====
 void VulkanRenderer::upload_decorations(std::span<const assets::SkateVertex> v, std::span<const std::uint32_t> i,
                                         std::span<const DecorationPart> parts) {
     impl_->upload_static(impl_->static_props[0], v, i, parts);
@@ -18547,6 +19413,7 @@ void VulkanRenderer::set_max_anisotropy(float most) { impl_->set_max_anisotropy(
 UpscaleFilter VulkanRenderer::upscale() const { return impl_->options.upscale; }
 const RenderResolution& VulkanRenderer::resolution() const { return impl_->options.resolution; }
 double VulkanRenderer::last_frame_gpu_ms() const { return impl_->budget_gpu_ms.load(std::memory_order_relaxed); } // ==== gpu load ====
+double VulkanRenderer::last_frame_gpu_measured_ms() const { return impl_->budget_raw_ms.load(std::memory_order_relaxed); }
 Extent VulkanRenderer::render_extent() const {
     if (impl_->render_size.width) return impl_->render_size;
     const Extent output = impl_->extent.width ? Extent{impl_->extent.width, impl_->extent.height}

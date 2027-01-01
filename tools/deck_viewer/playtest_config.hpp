@@ -182,7 +182,7 @@ struct Config {
     std::optional<float> hdr_white, hdr_peak, hdr_hud; // nits, nits (0 = automatic), percent
     std::optional<float> background_fps;       // ==== gpu load ==== unset = default_background_fps, 0 = off
     std::optional<float> gpu_limit;            // ==== gpu load ==== percent of the GPU's time the game may use; unset / 100 = no limit
-    std::optional<bool> fps_counter;
+    std::optional<bool> fps_counter, show_low_fps, show_gpu, show_cpu, show_ping, show_packet_loss; // (all unset = off)
     std::optional<bool> advanced_replay_editor; // ==== replay studio ==== replay_editor = normal | advanced
     std::optional<bool> colour_grade; // ==== colour grade toggle ==== the map's colour cube (Video Settings > Colour Grade)
     std::optional<bool> classic_effects;       // ==== Classic Look ==== unset = off (Video Settings > Classic Effects)
@@ -325,6 +325,11 @@ inline constexpr const char* gpu_limit_description =
 inline constexpr const char* gpu_limit_on_description =
     "GPU limit (on / off): on = the game uses at most gpu_limit percent of the graphics card; off = no limit, whatever gpu_limit says.";
 inline constexpr const char* fps_counter_description = "Show the FPS counter. Also available in Game Settings > Video Settings.";
+inline constexpr const char* show_low_fps_description = "1% low (on / off): the frame rate of the slowest frames of the last ten seconds (stutters), beside the FPS counter. Also in Game Settings > Video Settings.";
+inline constexpr const char* show_gpu_description = "GPU usage (on / off): how busy the game keeps the graphics card, beside the FPS counter. Also in Game Settings > Video Settings.";
+inline constexpr const char* show_cpu_description = "CPU usage (on / off): how busy the PC's processor is, beside the FPS counter. Also in Game Settings > Video Settings.";
+inline constexpr const char* show_ping_description = "Ping (on / off): how long the server takes to answer while you are online, beside the FPS counter. Also in Game Settings > Video Settings.";
+inline constexpr const char* show_packet_loss_description = "Packet loss (on / off): how much of the server's data gets lost on the way while you are online, beside the FPS counter. Also in Game Settings > Video Settings.";
 inline constexpr const char* colour_grade_description =
     "Colour grade (on / off): the map's colour correction (its colour cube). Also in Game Settings > Video Settings.";
 inline constexpr const char* classic_effects_description =
@@ -355,6 +360,16 @@ inline const char* default_text =
     "# Works with any frame cap, uncapped too: the game gets fewer frames instead of all of the card. 100 = no limit.\n"
     "gpu_limit = 100\n"
     "fps_counter = off\n"
+    "# 1% low (on / off): the frame rate of the slowest frames of the last ten seconds (stutters), beside the FPS counter. Also in Game Settings > Video Settings.\n"
+    "show_low_fps = off\n"
+    "# GPU usage (on / off): how busy the game keeps the graphics card, beside the FPS counter. Also in Game Settings > Video Settings.\n"
+    "show_gpu = off\n"
+    "# CPU usage (on / off): how busy the PC's processor is, beside the FPS counter. Also in Game Settings > Video Settings.\n"
+    "show_cpu = off\n"
+    "# Ping (on / off): how long the server takes to answer while you are online, beside the FPS counter. Also in Game Settings > Video Settings.\n"
+    "show_ping = off\n"
+    "# Packet loss (on / off): how much of the server's data gets lost on the way while you are online, beside the FPS counter. Also in Game Settings > Video Settings.\n"
+    "show_packet_loss = off\n"
     "# Colour grade (on / off): the map's colour correction (its colour cube). Also in Game Settings > Video Settings.\n"
     "colour_grade = on\n"
     "# Classic effects (on / off): Skate 1's and Skate 2's maps with their own game's screen effects (glow, blur, dirt, dark corners, lens).\n"
@@ -727,6 +742,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "fps_counter") {
             config.fps_counter = parse_bool(value);
             if (!config.fps_counter) std::cout << "CONFIG line " << number << ": fps_counter needs on or off, got \"" << value << "\"\n";
+        } else if (auto* const shown = key == "show_low_fps" ? &config.show_low_fps : key == "show_gpu" ? &config.show_gpu : key == "show_cpu" ? &config.show_cpu : key == "show_ping" ? &config.show_ping : key == "show_packet_loss" ? &config.show_packet_loss : nullptr) {
+            *shown = parse_bool(value);
+            if (!*shown) std::cout << "CONFIG line " << number << ": " << key << " needs on or off, got \"" << value << "\"\n";
         } else if (key == "performance_mode") {
             config.performance_mode = parse_bool(value);
             if (!config.performance_mode) std::cout << "CONFIG line " << number << ": performance_mode needs on or off, got \"" << value << "\"\n";

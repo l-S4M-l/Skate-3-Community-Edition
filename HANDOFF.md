@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 THE GAME'S OWN SEA ON CUSTOM MAPS (2027-01-01, branch `custom-map-sea` on `foot-probe-custom-maps`, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`,
-  custom map session; user: "please do a better water shader"; not merged, not pushed)
+  custom map session; user: "please do a better water shader"; merged into CE main 2027-01-01, not pushed)
 - A custom map's water was drawn as any plain colour: one flat sheet. Its open water (surface `water`, a plain colour, opaque, flat) now takes over
   Industrial's `ocean.default` material with its textures and their size per metre, read from the player's game at load (`custom_map::borrow_sea`,
   `load_world_water`). So it runs the game's own sea program, and the Graphics Overhaul's sea with Water Shader on.
@@ -31,9 +31,10 @@ THE GAME'S OWN SEA ON CUSTOM MAPS (2027-01-01, branch `custom-map-sea` on `foot-
 - The sea covered low ground by the water (every world with `ocean.default`): `water_ocean` and `skate1_decal` are both bit 29, so `map.vert` pulled it
   toward the camera as a Skate 1 decal. A decal is bit 29 without `water_surface` now. No unit test reaches a shader: checked in before / after stills.
 - Checked: `custom_map_material_tests` (seven new checks), and the real harbour's material read from the game's files.
+- Checked on the joined code (main 768889a6 + this): full build, 301 of 301 tests.
 
 WALKING DROPPED THE FRAME RATE ON BIG CUSTOM MAPS (2027-01-01, branch `foot-probe-custom-maps` on CE main 172c8a7c, worktree
-  `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "walking on certain spots just hard drops you fps"; not merged, not pushed)
+  `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "walking on certain spots just hard drops you fps"; merged into CE main 2027-01-01, not pushed)
 - A custom map's collision is one query mesh (`bake_world_collision` sets mesh 0), retail's are clusters of at most a few hundred triangles. The thick
   ground lines of the off-board geometry search test every triangle of each mesh they touch: 1.3 million in the user's city, frames of 0.6 to 0.8 s
   on foot in `last_run.log`, none while riding.
@@ -42,6 +43,95 @@ WALKING DROPPED THE FRAME RATE ON BIG CUSTOM MAPS (2027-01-01, branch `foot-prob
   7 lines (the old code did not finish 300 of them in 50 s).
 - Walked hidden in the real map, same spot and pad, both on build 955708's code: 1.3 fps and frames of 750 to 790 ms before, 873 fps after.
 - The user's own game (`build-dist\My version`) has had it since 2027-01-01 17:55: 955708's code + this fix only (branch `walk-fix-955708`), same number.
+- Checked on the joined code (main 768889a6 + this): full build, 301 of 301 tests.
+
+SEVEN PULL REQUESTS BY DAYTRYAN JOINED: 23, 24, 34, 35, 36, 45, 46 (2027-01-01, branch `prs-jan1` on CE main 762c7cbb, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "All seven", "merge em all the test instead of testing em all"; merged into CE main
+  2027-01-01; not pushed)
+- 34: a skater model is shown as soon as it has a pose (issue 32). 35: the back wheels spin the right way (issue 29). 36: a faster contact solver, the same to the
+  bit (part of issue 28). 46: a stopped video export leaves no ffmpeg and no half file behind.
+- 45: 1% low, GPU, CPU, ping and packet loss beside the FPS counter (Video Settings and the launcher; all off at first).
+- 23 Clouds and 24 Plants: support for two `.sce` packs. Without a pack the world shaders leave all of it out. The build makes `Clouds.sce` itself
+  (`build\<preset>\Clouds.sce`); `plants.bin` (some 200 MB) is not in the repository, so the Plants pack has to come from its author.
+- Changed while joining, as both sides had taken the same places: the plants' shade map is texture binding 35 (33 = soft ray shadows, 34 = clouds), 24 more
+  textures in map.frag; `soft_ground` is material bit 21 (18 to 20 = `host_plant`); a demo's "solid trunks" option is bit 32 (demo files store names, so
+  nothing changes in them).
+- Checked: full build, 301 of 301 tests; launcher tests (the 4 window-size ones fail without a screen, as before). Hidden stills at University's spawn against
+  4643b610: without a pack the same picture but for the back wheels (35). Clouds on: clouds and their shade are there, validation layer silent. GPU and CPU
+  show beside the FPS counter.
+- NOT checked: the Plants pack itself (not here), frame rates, an AMD or Intel card, 46 with a real export, 45's 1% low (the run was too short) and its
+  ping and packet loss online.
+- GitHub: all seven closed by hand, as 33 was. Reopen them right before main is pushed, so that GitHub marks them as merged.
+
+NO PLAYER BOX ON THE ONLINE CHALLENGE MAP (2027-01-01, branch `online-map-no-player-box` on CE main 4643b610, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; merged into CE main 2027-01-01, not pushed;
+  user: "why is the playerlist visable here it shouldnt be that was the bug")
+- The box with the session's players stayed up over the map since 2026-12-30 (`online-spectator`). The map hides it again, as every menu does.
+- Checked on CE main 80ae3b27: full build, 301 tests, 0 failed (4 skipped, they need the discs). One hidden game on the local server: the box is there in
+  play, gone on the map, back after it.
+- NOT checked: the build on 4643b610 (the newer main shares no file with this but HANDOFF.md).
+
+RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-world-reads` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`,
+  session performance bugs; user sent GitHub issue 44: "vk fences bug again"; merged into CE main 2027-01-01; not pushed)
+- RTX 5070 Ti, build 955708: `vkWaitForFences` -4 after four world frames; the driver's fault report names an invalid instruction pointer. v.0.5.1 took the
+  textures' own mips out of the skaters' program switch for these cards; the world's still had 222 reads and 2 derivatives in it.
+- Fix 1, certain: after such a loss the next start is meant to stay on the base map shaders. It never did when Windows was slow to say that the card was lost
+  (ten seconds, the limit is five). It counts to the last frame handed to the card now.
+- Fix 2, the likely cause: on RTX 50 cards only, every world texture's step is worked out before the switch (map.frag `s3_early_mips`, constant 14,
+  written by tools/generate_world_shader.py). `SKATE3_EARLY_MIPS=1` / `0` forces it on / off on any card. research/SHADER_LEAN.md end of section 37.
+- Checked: full build without warnings, ctest 299 of 299 (without world_query_candidate), `python tools/test_generate_world_shader.py`; on an RTX 4070 Ti
+  Super the new reads forced on, against the old ones: University at the player's own spot with
+  the report's settings (validation layer silent, the same shader set as in the report) and at the spawn in night rain: the same to the eye, at most 0.03 % of the
+  pixels differ by more than 8 of 255. DownTown, Skate 1 and San Vanelona (Skate 2) in night rain: the same too, validation layer silent.
+- Checked on the merged code (4643b610): full build without warnings, ctest 301 of 301 (without world_query_candidate).
+- NOT checked: an RTX 50 card (none here): an owner has to confirm (asked on the issue). What the new reads cost in speed. Glass and other cube maps by day. That the reads are the cause is inferred from v.0.5.1, not shown.
+
+GHOST SECONDS IN THE CHALLENGE MAKER (2027-01-01, branch `ghost-seconds` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
+  "CE New Mods"; user: "make it so in the challenge builder you can decide to add ghost seconds in or not on like session and manual revert"; GitHub issue 40)
+- Ghost seconds = the 2 s Skate 3 gives a Spot Battle's turn after its timer. Pack challenges always cut them (user, 2026-12-14). The editor's Details now
+  have Ghost Seconds On / Off for a Session Spot, manual map and revert map; Off at first, so nothing made before changes.
+- In the pack file: `"ghost_seconds": true`. Party Play and online both read it (`Host::cut_at_timer`); it is in the online key, so players with and without it
+  do not meet. docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md.
+- Checks: `party_play_host_ready` plays 5 s pack challenges of the three types on the real graph: every run, the last too, is 5.0 s without and 7.0 s with. The button seen in a hidden
+  editor run (Session Spot, Revert Map; none for a 1 Up) and in the saved file; 300 of 300 tests on main 0e962538. Not played in an online round.
+- State: merged into CE main 2027-01-01 (user: "Merge it"), not pushed.
+
+WATCHING SOMEONE IN AN ONLINE HALL OF MEAT, THE OTHERS IN A REPLAY (2027-01-01, branch `meat-spectate` on CE main c1ab4d11, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; merged into CE main 2027-01-01, not pushed; user: "hall of meat spectate breaks and we can't see their points", "shadows are a
+  bug when you have dynamic shadows on"; a player: "i can see players shadows skate by", "their outfits get updated in real time")
+- Their points: who watches a bail now has its score on the screen, the total alone (the rows are not sent). In a round from the facts
+  (online_challenge.hpp, `watched_bail`), for a spectator in a lobby or a free skate from the audio record, whose three Hall of Meat fields were sent empty.
+- The view: `keep_steady` took a skater flung off at hundreds of m/s for one that flashes, hid it and threw who watched back on their own skater for four
+  seconds. Going somewhere fast is no flash now; only to and fro is (ten times a second for the skater, its head and its board). A camera that does
+  flash stands still where it last was steady, and the view stays with the watched player while their skater is hidden.
+- The others in the Replay Editor: the soft shade under their boards stood at the live boards, and a look changed while it was open went on the recorded
+  skater. Both are the recording's now (research/REPLAY_EDITOR.md section 8).
+- The Game row's help text on the Online Challenge Map and in Party Play's Versus Options ran out of its box: the list of games is gone from it.
+- Checked: full build, 300 tests pass (4 skipped: discs). Two hidden games on a local server: six bails in a row, both see the other's score count up and
+  go once; the old build showed lone shades in the editor, this one none, and the looks go back with the timeline. 139 saved clips (272,000 frames)
+  through the real `keep_steady`: ordinary play never held, the clip "Crazy bail bug" keeps its skater and its view (before: both gone for 220 frames).
+- NOT checked: the join with `online-turn-skips` (clean, both touch online_challenge.hpp) is not built; a real Hall of Meat bail that broke the view (none
+  was sent; found from a saved online clip that did it); a video rendered across a change of outfit, where a few frames can be without that skater.
+
+NOBODY'S TURN IS SKIPPED WHEN SOMEBODY LEAVES OR COMES BACK (2027-01-01, branch `online-turn-skips` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
+  session Online; user: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running"; merged into CE main 2027-01-01; not pushed)
+- The fault is in Skate 3's own scripts: the online 1-Up, and the Spot Battle where it runs on Skate 3's script. Skate 2's scripts do not have it.
+- 1-Up: when the runner leaves, the script also takes the next player out of the round, and out of the whole 1-Up. Five such cases, all in
+  research/ONLINE.md "Turns kept when somebody leaves, joins or comes back".
+- Spot Battle: after somebody joined or came back, players who had gone went again, and the last run ended in the loading screen without its 2 s.
+- `kOneUpLeaverSource` and `kTu3SpotBattleEndSource` (missions/src/skate2_challenge.cpp); a leave is delivered before that tick's timers (online_challenge.hpp).
+- ONLY WHEN EVERY GAME IN THE ROUND HAS IT: each says so in its tick 0 notes; with a V.0.5.5 game or the Rust port in the round the old turns stay, the
+  same for all. The log says "turns after a leave or a join: kept" or "the game's own". No server change.
+- Checked: new ctest `online_turns` (about 1,460 games with a leave, a join or both at every part of a run: nobody skipped; with the old rule hundreds are),
+  `online_round_load_retail` (three games' 1-Up, the runner leaves), full build (one old warning, mixmap_runtime.hpp), ctest 300 of 300;
+  console players on a local server (1-Up and Spot Battle, the runner vanishes and signs in again, one with an older game): right order, same states.
+- NOT checked: the whole game with a window, over the internet, a 1-Up / Spot Battle with more than four players, team games (they keep the old rule).
+- Left: the Rust port runs the same Skate 3 1-Up script; the fix would have to go there too before its players have it.
+
+A PLUGIN MOD CAN HAVE A PAGE IN THE LAUNCHER (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/modding/PLUGINS.md "A page in the launcher".
+- A plugin pack with a signed `mod/launcher_page.py` has a button in the sidebar while it is installed (launcher/gui/mod_pages.py, main_window.py `_show_mod_pages`). Without such a pack nothing changes.
+- Checked: every launcher test (426 with the 6 new ones; the four about window sizes need a real screen, offscreen they fail with and without this), and a real pack in the real window.
+- State: on main. In players' hands with the next launcher release.
 
 GITHUB'S 21 COMMITS JOINED, AND TAGS OVER THE SKATERS (2027-01-01, branch `join-github-jan01` on CE main 172c8a7c + GitHub main 28c3dbe1;
   merged into CE main 2027-01-01; not pushed)
@@ -339,6 +429,12 @@ SKATE 1'S BOARDS ARE THE RIGHT WAY UP (2027-01-01, branch `claude/s1-boards-way-
 - NOT checked yet, queued in the shared queue: that it compiles, the tests (new: `puppet_board`'s graphics, `foreign_cosmetics`, `hd_textures`), pictures in the running game, online, an
   HD pack's deck in the game.
 - State: on main by the user's word (2027-01-01, "just push it"), before it was built.
+NO WHITE VEIL OF SUN BEAMS WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "re work all the current presets in order to make them look good with
+  rtx on and off", "push what we got"). research/RAY_TRACING.md 8.
+- All 25 presets drawn with rays on and off: the daytime ones lost the far houses toward the sun. `ray_shafts.frag`: the sun's light in the air covers at most 0.2 of the picture (half before).
+- Checked: full build on a8e51956 (so Skate 1's boards and the demo beat with it) and ctest 298 of 298, 2027-01-01, beside the user's game; Spring Morning and Misty Dawn drawn with the limit (a build of 8495a10e).
+- NOT checked: the other daytime presets with the limit, thin beams between trees, fps (one line of shader more). No preset file changed.
+
 RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
   tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
 - High / Medium / Low at 2560 x 1440, everything on, dusk, still camera: University 106 / 144 / 162 fps (before 93 / 93), San Vanelona 91 / 143 / 171 (76 / 79), Industrial 117 / 174 / 193 (98 / 101).

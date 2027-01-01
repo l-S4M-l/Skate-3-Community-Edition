@@ -1716,8 +1716,7 @@ public:
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 if(filtering){ // ==== game filter ==== the Game row (A: the next game), as the online map's Versus Options
-                    std::string games;for(std::size_t g=1;g<party_filter_games_.size();++g)games+=(g>1?", ":"")+game_name(party_filter_games_[g]);
-                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places ("+games+") or all of them. A changes it.");
+                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places, or all of them. A changes it.");
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 const std::size_t places_from=category.children.size();
@@ -3358,12 +3357,6 @@ public:
                 map_tutorial_->hide();map_tutorial_on_=false;if(!pause_fe->active())pause_fe->release_pause_blur();}}
         if(!loading_outro)render_tabs(dt); // ==== settings tabs ==== (under a popup over it: "Keep this picture?")
         pause_fe->render(pause_vertices,pause_batches);assets::apt_record_drawn(false); // ==== mouse ==== (recording since the Party Play screens above)
-        if(hud_leaderboard_&&hud_off&&!loading_outro&&pause_fe->in_challenge_map()&&hud_leaderboard_->data().online){ // ==== online ==== the session's player box stays on
-            // the Online Challenge Map (user 2026-12-30): 80 units right of its retail place, where it hid places of the Industrial District with
-            // three players and more, and not where Movable HUD puts it, which could be over the lists
-            const auto first=pause_vertices.size();auto* const box=hud_leaderboard_->player();
-            box->hud_layout=false;hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);box->hud_layout=true;
-            for(auto i=first;i<pause_vertices.size();++i)pause_vertices[i].position[0]+=160.f/ui_width();}
         { // test aid (HOST): SKATE3_MENU_BOXES=1 logs the menus' named boxes (UI units) and frames when they change (at most every 30 frames)
             static const bool boxes_log=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_MENU_BOXES")==0&&e&&e[0]=='1';std::free(e);return on;}();
             static int boxes_wait=0;
@@ -3472,8 +3465,13 @@ public:
         if (options_ && options_->fps_counter() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video &&
             !(replay_active() && replay_editor_.screen->clean_overlay_hidden())) {
             const auto first = pause_vertices.size();
-            render_fps_counter(viewer.frames_per_second());
+            const auto shown = options_->readout();
+            const bool more = (shown & ~assets::OptionsScreen::show_fps) != 0;
+            render_fps_counter(shown & assets::OptionsScreen::show_fps ? viewer.frames_per_second() : 0.0, more && perf_words ? perf_words(viewer.frame_gpu_ms(), shown) : std::string(), more);
             assets::place_hud_vertices(assets::HudElement::fps_counter, pause_vertices, first); // ==== Movable HUD ====
+            float right = -1.f; // the longer line of a counter moved to the right ends at the screen's edge
+            for (auto i = first; i < pause_vertices.size(); ++i) right = std::max(right, pause_vertices[i].position[0]);
+            if (more && right > .97f) for (auto i = first; i < pause_vertices.size(); ++i) pause_vertices[i].position[0] -= right - .97f;
         }
         if (!tas_readout_.empty() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video) { // ==== TAS HUD ==== the readout
             const auto first = pause_vertices.size();
@@ -5852,6 +5850,8 @@ public:
     // ==== location photos ==== (user 2026-12-16: "show the name of the map in the top left") the row being framed; UI, so never in
     // the photo (taken without it). "": nothing (main.cpp)
     std::string photo_label;
+    // ==== 1% Low, GPU Usage, CPU Usage, Ping, Packet Loss ==== the words beside the FPS (main.cpp), asked each frame they show
+    std::function<std::string(double gpu_ms, std::uint8_t shown)> perf_words;
 private:
     std::string plugin_text_;
     bool plugin_crosshair_ = false;
@@ -5982,11 +5982,10 @@ public:
         quad(left, top, left + length * std::clamp(fill, 0.f, 1.f), top + height, 1.f, 0.95f);
         pause_batches.push_back({first, static_cast<std::uint32_t>(pause_vertices.size()) - first, false});
     }
-    void render_fps_counter(double fps) {
-        if (fps <= 0.0) return;
-        char label[32];
-        std::snprintf(label, sizeof label, "%.0f FPS", fps);
-        draw_hud_label(label, 22.f, 18.f, 24.f, true);
+    void render_fps_counter(double fps, const std::string& words, bool more) { // more: a longer line, a little smaller
+        char label[32]{};
+        if (fps > 0.0) std::snprintf(label, sizeof label, "%.0f FPS", fps);
+        draw_hud_label(std::string(label) + (*label && !words.empty() ? "   " : "") + words, 22.f, 18.f, more ? 20.f : 24.f, true);
     }
 
 

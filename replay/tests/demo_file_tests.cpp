@@ -369,7 +369,7 @@ int main() {
             namespace mo = demo::mod_option;
             const unsigned edge = mo::out_of_bounds | mo::no_walls;
             bool round_trip = true;
-            for (unsigned set = 0; set < 8; ++set) round_trip = round_trip && mo::from_text(mo::text(set)) == set;
+            for (unsigned set = 0; set < 8; ++set) for (const unsigned on : {set, set | mo::plant_trunks}) round_trip = round_trip && mo::from_text(mo::text(on)) == on;
             check(round_trip && mo::text(0) == "-" && mo::text(edge) == "skate_out_of_bounds,no_invisible_walls", "a set of options comes back from its text");
             check(mo::from_text("moon_gravity,no_board_magnetism") == mo::no_magnetism, "an option this build does not know is left out");
             check(mo::with_text(edge) == ", with Skate Out of Bounds, No Invisible Walls on" && mo::with_text(0).empty(), "the player reads the rows' names");

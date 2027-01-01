@@ -333,10 +333,8 @@ checked against the user's video.
   `_1UP_TITLE`, `_HALLOFMEAT_TITLE`), in a free skate the location's own Title. Port: `main.cpp` "the lobby HUD"
   (`Session::lobby_players`, `game_place`), `HudLeaderboardScreen::Data::online` = setup block [5]; the round's own
   block drives the same movie while a round runs. This panel replaces the "waiting for skaters" line the port printed.
-  HOST (user 2026-12-30, "make online map when online still show leaderboard thing"): the box stays up on the Online Challenge Map
-  (`PauseMenuHost::frame`, after the pause menu's own drawing), 80 units right of its retail place: there it hid six of the Industrial
-  District's places with three players or more (free skate Spillway and East, two Spot Battles, two Death Races). Every other menu
-  hides it with the rest of the HUD.
+  Every menu hides it with the rest of the HUD, the Online Challenge Map too. (From 2026-12-30 to 2027-01-01 it stayed up there; user
+  2027-01-01: "why is the playerlist visable here it shouldnt be that was the bug".)
 - **Coach Frank Says is the tutorial callout movie** (`hud2/hudtutorial`, component TutorialInstructionHUD; the title is
   the movie's own static text `ID_TIPS_COACHFRANKSAYS`, the portrait its bitmap). RECOVERED (component update 82667A70 /
   82667B58): a new text id (`GetTutorialHalText` 826611D8) sends SetState 12 (visible, SizePanel, "intro"; 11 when the
@@ -2527,6 +2525,50 @@ round.
 - Seen in that run and left: while a round waits at a tick for a player who sends none (here 72 s), a game that paces goes
   on sending its facts, and when the round runs again it works through them four a tick (4476 ticks here, about 18 s); the
   Rust port does the same.
+
+## Turns kept when somebody leaves, joins or comes back (2027-01-01, branch online-turn-skips)
+
+User: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running".
+
+Found by disassembling the handlers in db.big and by playing both games headless with a leave, a join and a leave + join swept
+over every part of a run. **Only TU3's own graphs do it:** the 1-Up, and the Spot Battle where it runs on Skate 3's script.
+Skate 2's scripts (Spot Battle, 1-Up, S.K.A.T.E.) go by position, only flag a player who left, and have none of this.
+
+**Spot Battle** (after somebody joined or came back; the join's state is Skate 2's, which starts every round at the first player):
+- TU3 draws the player a round starts at (`RandomStartIndex`, in `reset`) and ends the round when every player's `RunComplete` is
+  set. The state handed over counted the turns from the first place, and a loaded battle had nobody's `RunComplete`: players who
+  had gone went again and others' turns moved.
+- `LastRun` compares the runner's place in the order with the players' numbers, which are the same only until somebody joins: the
+  last run had no 2 s after its timer and ended in the loading screen.
+
+**1-Up** (`global.playerdisconnected` takes the leaver out of `PlayersInRound` and sets `RoundOrderIndex` to the last run's player):
+- the runner leaves: `end_run` takes `PlayersInRound[RoundOrderIndex]` out once more. That is the next player: no turn this round,
+  and as the leaver has every letter, out of the whole 1-Up. It may then step on once more, over another player.
+- somebody leaves while the next run is set up: the last run's player goes again.
+- the round's leader leaves: the round starts again at a place in the order read as a player, and when the last run was the
+  leader's the next run is thrown away (`CurrentCompetitorDisconnected` stays set).
+- the last runner leaves with the round decided: it ends twice and loses who starts the next one.
+- only the round's leader is left in it: the leader goes on alone against their own score.
+
+**Here** (`missions/src/skate2_challenge.cpp`): `kOneUpLeaverSource` (`h_turns_`, over playerdisconnected, end_run's timer and
+special_disconnected) and, in `kTu3SpotBattleEndSource`, its own `pc_spot_battle_capture` / `pc_spot_battle_restore` and the
+countdown's `h_skate3_51700D2879657162`. The turn stays with whose it was, or goes to the player behind the leaver; players who
+had their turn in a battle's round keep it. The round also delivers a leave before that tick's timers (`next_tick`): a timer
+that ran out in the same tick took the state the leave asked for.
+
+**Every game of the round, or none.** Whose turn it is comes from every game running the same script, so one corrected game
+beside one that is not would be worse than a skipped turn. Each game says so in its tick 0 notes, as a vote of score 0x7EA50
+(`kKeepTurnsNote`; a round on TU3's graph has no votes, older games and the Rust port pass it over, as they do team mode's).
+`Online.KeepTurns()` is true only when every player who is there at tick 0 sent it. The log says which: "turns after a leave or a
+join: kept" / "the game's own (an older game is in the round)". A player who joins in play brings a new load and a new tick 0.
+The state's bytes are as before. So with a V.0.5.5 game or the Rust port in the round the old skips stay.
+
+Left as they are: a joiner runs just before the round's leader, then in their own place (the 0.3.7 rule), so their second turn
+can come early or late; after the leader leaves, `RoundRestarted` stays set (the start spots stop changing, TU3's own).
+
+Tests: `online_turns` (tools/challenge_lab/online_turns.cpp: who goes when, both games, and that the same sweep finds faults
+with the rule off), `online_round_load_retail` (three games' 1-Up over their own facts, the runner leaving, with and without
+an older game).
 
 ## Not done / open
 

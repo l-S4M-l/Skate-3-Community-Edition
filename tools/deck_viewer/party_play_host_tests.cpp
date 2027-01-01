@@ -5,6 +5,7 @@
 // data written.
 //   skate3_party_host_tests <db.big>
 #define SKATE3_HAS_MISSIONS 1
+#include "challenge_packs_online.hpp"
 #include "party_play_flags.hpp"
 #include "party_play_host.hpp"
 
@@ -116,6 +117,41 @@ int main(int argc, char** argv) {
             runs("the next one, he stood still all run: put there again");
             check(g.reset(), "a round reset");
             runs("after it: once, not again as the run starts");
+        }
+    }
+    { // ghost seconds: a pack's Session Spot, manual map and revert map end with the timer, or 2 s after it, the last run too
+        namespace cp = skate3::viewer::challenge_packs;
+        for (const std::string type : {"session_spot", "manual_spot", "spot_battle", "1up"}) {
+            std::array<std::vector<int>, 2> runs;
+            std::array<std::string, 2> keys;
+            for (const bool ghost : {false, true}) {
+                std::vector<std::string> problems;
+                cp::Pack pack;
+                pack.challenges = cp::parse(R"({"format": 1, "groups": [{"challenges": [{"id": "g", "world": "DIST_University", "time_limit": 5, "type": ")" + type +
+                                                R"(", "start": {"position": [0, 0, 0]})" + (ghost ? R"(, "ghost_seconds": true)" : "") + "}]}]}", "P", problems);
+                keys[ghost] = cp::online_rules(pack, pack.challenges.at(0));
+                if (type == "1up") continue;
+                Game g;
+                g.host.customs = {cp::custom_of(pack.challenges[0])};
+                if (!g.host.start(db, {}, db.parent_path().parent_path() / "content", "cc_g", {"player"})) { check(false, type + " starts: " + g.host.error); break; }
+                int in_run = 0;
+                for (int i = 0; i < 20000 && !g.host.finished(); ++i) {
+                    g.tick();
+                    if (g.host.context().results.dialog == "press_a") g.press_a();
+                    if (tw::in_play(g.host.runtime())) ++in_run;
+                    else if (in_run) runs[ghost].push_back(std::exchange(in_run, 0));
+                }
+            }
+            check((keys[0] == keys[1]) == (type == "1up"), type + ": players with and without ghost seconds " + (type == "1up" ? "meet (it has none)" : "do not meet online"));
+            if (type == "1up") continue;
+            std::string said;
+            bool right = runs[0].size() >= 2 && runs[0].size() == runs[1].size();
+            for (const int ghost : {0, 1})
+                for (const int run : runs[ghost]) {
+                    right = right && std::abs(run - (ghost ? 420 : 300)) <= 3;
+                    said += (ghost ? " +" : " ") + std::to_string(run);
+                }
+            check(right, type + ": a 5 s turn without / with ghost seconds," + said + " updates");
         }
     }
     for (const int players : {1, 2}) {

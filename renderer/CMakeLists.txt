@@ -35,8 +35,8 @@ set(SKATE3_SHADER_SOURCES
   shaders/skate2_post.frag shaders/skate1_post.frag
   shaders/picture_bloom.frag # ==== picture bloom ====
   shaders/motion_blur.frag # ==== motion blur ====
-  shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/lamp_volume.frag shaders/lamp_volume.vert shaders/map_depth.frag
-  shaders/shadow_caster_alpha.vert shaders/shadow_caster_alpha.frag
+  shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/plant_hidden.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/lamp_volume.frag shaders/lamp_volume.vert shaders/map_depth.frag
+  shaders/shadow_caster_alpha.vert shaders/shadow_caster_alpha.frag shaders/plant_caster.vert
   shaders/hom_bones.vert shaders/hom_bones.frag shaders/hdr_output.frag shaders/ray_light.frag shaders/ray_blur.frag shaders/ray_bounce.frag shaders/ray_smooth.frag shaders/ray_mirror.frag shaders/ray_glow.frag shaders/ray_history.frag shaders/ray_shafts.frag)
 set(SKATE3_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(SKATE3_PAINT_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/paint_glow.glsl")
@@ -164,6 +164,9 @@ foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   if(name STREQUAL "paint_emission.frag")
     list(APPEND _shader_dependencies "${SKATE3_PAINT_GLSL}")
   endif()
+  if(name MATCHES "^((map|plant_caster)\\.vert|(map|map_depth)\\.frag)$") # ==== grown plants ====
+    list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_plant.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_plant_cut.glsl")
+  endif()
   if(name MATCHES "^(lamp_volume.frag|map.vert|ray_light.frag|ray_bounce.frag|ray_mirror.frag|ray_glow.frag|ray_shafts.frag)$")
     list(APPEND _shader_dependencies ${SKATE3_FRAME_GLSL})
   endif()
@@ -209,6 +212,21 @@ foreach(name IN ITEMS weather_fall.vert weather_fall.frag weather_bolt.vert weat
   list(APPEND SKATE3_WEATHER_SHADERS "${out}")
 endforeach()
 add_custom_target(skate3_weather_shaders DEPENDS ${SKATE3_WEATHER_SHADERS})
+# ==== clouds ==== the Clouds pack's shaders, likewise not in the exe
+set(SKATE3_CLOUD_SHADERS)
+foreach(name IN ITEMS clouds_march.frag clouds_draw.frag clouds_shadow.frag)
+  set(out "${CMAKE_BINARY_DIR}/clouds_pack/mod/shaders/${name}.spv")
+  add_custom_command(
+    OUTPUT "${out}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/clouds_pack/mod/shaders"
+    COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}" -o "${out}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clouds.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clouds_density.glsl"
+    COMMENT "glslc ${name} (the Clouds pack)"
+    VERBATIM)
+  list(APPEND SKATE3_CLOUD_SHADERS "${out}")
+endforeach()
+add_custom_target(skate3_cloud_shaders DEPENDS ${SKATE3_CLOUD_SHADERS})
+set_property(GLOBAL PROPERTY SKATE3_CLOUD_SHADERS ${SKATE3_CLOUD_SHADERS})
 set_property(GLOBAL PROPERTY SKATE3_WEATHER_SHADERS ${SKATE3_WEATHER_SHADERS})
 # Map shader variants (docs/rendering/WORLD_MATERIALS.md "Map shader variants"): map.frag is built twice, `world` with only the
 # translated world programs (the district, merged skate.Park objects, dropper props) and `character` with only the character programs
@@ -254,7 +272,7 @@ foreach(variant_shader IN ITEMS world:map.frag character:map.frag world:map.vert
     COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror ${_shader_format} ${SKATE3_MAP_${variant}_FLAGS}
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" -o "${out}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" ${SKATE3_MAP_${variant}_DEPENDENCY}
-            "${SKATE3_PAINT_GLSL}" ${SKATE3_FRAME_GLSL} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/native_math.glsl"
+            "${SKATE3_PAINT_GLSL}" ${SKATE3_FRAME_GLSL} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/native_math.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_plant.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_plant_cut.glsl"
     COMMENT "glslc ${shader} (${variant} variant)"
     VERBATIM)
   if(_shader_format)

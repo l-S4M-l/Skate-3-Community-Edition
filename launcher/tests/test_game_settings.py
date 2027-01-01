@@ -85,7 +85,8 @@ def test_game_tab_and_developer_tab_split_the_file(qtbot, tmp_path: Path) -> Non
         qtbot.addWidget(panel); panel.set_file(path)
     # verbose_log: an older file gets the Verbose logging switch among the game's own settings (GAME_KEYS_ADDED): Settings > Game
     assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys",
-                           "online_custom_item_mb", "online_custom_mesh_triangles"}
+                           "online_custom_item_mb", "online_custom_mesh_triangles",
+                           "show_low_fps", "show_gpu", "show_cpu", "show_ping", "show_packet_loss"}
     # gpu_limit_on: an older [dev] section gets the GPU limit switch added (game_settings_panel.DEV_KEYS_ADDED)
     assert _keys(dev) == {"speed_wobble_strength", "input_delay_ms", "gpu_limit_on"}
     assert "max_fps = 300\n# Verbose logging" in path.read_text(encoding="utf-8") and path.read_text(encoding="utf-8").count("verbose_log") == 1
@@ -107,7 +108,8 @@ def test_config_only_keys_have_no_switch(qtbot, tmp_path: Path) -> None:
     game = GameSettingsPanel()
     qtbot.addWidget(game); game.set_file(path)
     assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys",
-                           "online_custom_item_mb", "online_custom_mesh_triangles"}  # (from verbose_log on: added to an older file, GAME_KEYS_ADDED)
+                           "online_custom_item_mb", "online_custom_mesh_triangles",
+                           "show_low_fps", "show_gpu", "show_cpu", "show_ping", "show_packet_loss"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
 
 
 def test_vulkan_version_is_a_choice(qtbot, tmp_path: Path) -> None:
@@ -175,6 +177,11 @@ def test_picture_settings_are_the_games_video_settings(tmp_path: Path) -> None:
         "max_fps": ("Frame-rate cap", "number", (None, None), ("0", "500")),
         "vsync": ("VSync", "switch", (None, None), ("off", "on")),
         "fps_counter": ("FPS counter", "switch", (None, None), ("on", "off")),
+        "show_low_fps": ("1% low", "switch", (None, None), ("on", "off")),
+        "show_gpu": ("GPU usage", "switch", (None, None), ("on", "off")),
+        "show_cpu": ("CPU usage", "switch", (None, None), ("on", "off")),
+        "show_ping": ("Ping", "switch", (None, None), ("on", "off")),
+        "show_packet_loss": ("Packet loss", "switch", (None, None), ("on", "off")),
         "background_fps": ("Background frame-rate cap", "number", (None, None), ("0", "120")),
         "gpu_limit": ("GPU limit", "number", (10, 100), ("10", "100")),
     }
@@ -292,7 +299,7 @@ def test_the_search_finds_a_category_by_its_name(qtbot, tmp_path: Path) -> None:
     from gui.widgets import filter_setting_rows
     path = tmp_path / "config.ini"; path.write_text(CONFIG, encoding="utf-8")
     panel = GameSettingsPanel(); qtbot.addWidget(panel); panel.set_file(path)
-    assert filter_setting_rows(panel, "performance") == 2 and filter_setting_rows(panel, "nothing like it") == 0  # max_fps and vulkan
+    assert filter_setting_rows(panel, "performance") == 7 and filter_setting_rows(panel, "nothing like it") == 0  # max_fps, vulkan and the five show_ keys
 
 
 def test_a_change_told_after_the_panel_is_gone_does_no_harm(qtbot, tmp_path: Path) -> None:

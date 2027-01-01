@@ -25,12 +25,13 @@ layout(location = 4) in vec2 in_decal_uv;
 layout(location = 5) in vec3 in_normal;
 layout(location = 6) in vec4 in_tangent; // int8 frame: xyz tangent, w handedness (0 when absent)
 layout(location = 12) in float in_binormal_z; // S3SKTR05 aliases the final four vertex bytes as float
+layout(location = 14) in uvec3 in_normal_bits; // ==== grown plants ==== a plant's packed words, in the normal's place
 layout(location = 13) in uvec2 in_decal_bits; // decal_uv's raw bits (vk_renderer.cpp): an environment.decal2 vertex's packed halves
 
 // The frame block (map.frag ShadowFrame, set 1 binding 0): only g_fAnimationTime, its `water_time` member (GraphicsMan+0x443D0, device
 // parameter 0xE5A76988, written by Sk8::WorldPresentation::Update 0x82791628; vk_renderer.cpp ShadowUniform asserts the offset).
 // ==== the ocean ==== host_ocean (vk_renderer.cpp asserts its offset too): w the lift from the sea plane to its waterline.
-layout(set = 1, binding = 0, std140) uniform ShadowFrame { layout(offset = 336) vec4 water_time; layout(offset = 6912) vec4 host_sky; layout(offset = 30352) vec4 host_ocean; layout(offset = 30400) vec4 host_weather; layout(offset = 30432) vec4 host_weather_sky; layout(offset = 36400) vec4 host_bend[3]; } s3_frame;
+layout(set = 1, binding = 0, std140) uniform ShadowFrame { layout(offset = 336) vec4 water_time; layout(offset = 6912) vec4 host_sky; layout(offset = 7088) vec4 host_sun; layout(offset = 30352) vec4 host_ocean; layout(offset = 30400) vec4 host_weather; layout(offset = 30432) vec4 host_weather_sky; layout(offset = 36400) vec4 host_bend[3]; layout(offset = 36592) vec4 plant_reach; layout(offset = 36608) vec4 plant_most; } s3_frame;
 #include "map_bend.glsl"
 
 layout(push_constant) uniform Push {
@@ -72,11 +73,39 @@ vec3 s3_bent(vec3 p) {
     return s3_map_bend(p, s3_frame.host_bend[0], s3_frame.host_bend[1], s3_frame.host_bend[2], turned);
 }
 
+#include "host_plant.glsl" // ==== grown plants ====
+layout(constant_id = 14) const bool s3_plants = true; // the Plants pack is installed; without it none of this is compiled (vk_renderer.cpp plants_constant)
+// ==== map bend ==== the eye as it stands to a plant with the map turned back at its root, but as far off as on the flat: its cards and pictures
+// turn to where it is seen from, and how much of it there is stays what the renderer picked (choose_plants, choose_standing)
+vec3 s3_plant_eye(vec3 root, vec3 eye) {
+    if (s3_frame.host_bend[0].w == 0.0) return eye;
+    vec2 t;
+    const vec3 d = eye - s3_map_bend(root, s3_frame.host_bend[0], s3_frame.host_bend[1], s3_frame.host_bend[2], t), across = vec3(s3_frame.host_bend[1].x, 0.0, s3_frame.host_bend[1].y);
+    const float u = dot(d, across);
+    const vec3 back = d + across * (t.x * u + t.y * d.y - u) + vec3(0.0, t.x * d.y - t.y * u - d.y, 0.0);
+    return root + back * (distance(eye, root) / max(length(back), 1e-3));
+}
+
 void main() {
     // ==== the ocean ==== with the overhaul's water the sea (water_surface + water_ocean, not the horizon backdrop) is drawn at the
     // waterline its pilings and fake reflections were made for (vk_renderer.cpp build_ocean_field: ocean_lift), not 1.2 m under it.
     vec3 position = in_position;
     if ((materials[3u * in_material + 1u].w & 0x38000000u) == 0x28000000u) position.y += s3_frame.host_ocean.w;
+    // ==== grown plants ==== visual_material_flags::host_plant, bits 18..20 of a world material: a grown plant, placed, thinned and moved by host_plant.glsl
+    if (s3_plants && (materials[3u * in_material + 1u].w & (8u | 512u)) == 0u && (0x2Eu >> ((materials[3u * in_material + 1u].w >> 18) & 7u) & 1u) != 0u) { // (1 leaves, 2 bark, 3 grass, 5 a tree's picture; 4: ground under plants, map.frag)
+        const vec3 sun = s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz;
+        plant_reach = s3_frame.plant_reach; plant_most = s3_frame.plant_most.x;
+        const HostPlantVertex v = host_plant_vertex(gl_InstanceIndex, in_position, in_normal_bits, in_uv, in_lightmap_uv, in_decal_uv, in_tangent, in_material, s3_plant_eye(plant_root(plant_at(gl_InstanceIndex)), pc.camera_position.xyz), s3_frame.water_time.x, s3_frame.water_time.w, sun);
+        precise vec3 placed = v.position;
+        gl_Position = pc.view_projection * vec4(s3_bent(placed), 1.0);
+        world_position = placed; world_normal = v.normal; world_tangent = v.frame;
+        uv = v.uv; lightmap_uv = v.light_uv; native_uv2 = v.light_uv; decal_uv = v.decal_uv; decal2_uv = vec2(0.0); tree_noise_uv = vec2(0.0); material = v.material;
+        native_n = v.normal; native_b = v.frame.xyz; native_t = cross(native_b, native_n);
+#ifdef SKATE3_MAP_FOG
+        native_fog = vec4(0.0, 0.0, 0.0, 1.0);
+#endif
+        return;
+    }
     gl_Position = pc.view_projection * vec4(position, 1.0);
     if (s3_frame.host_bend[0].w != 0.0) gl_Position = pc.view_projection * vec4(s3_bent(position), 1.0); // ==== map bend ====
     uv = in_uv;                        // writer's V flip and row flip cancel: sample as stored

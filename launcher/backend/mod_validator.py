@@ -18,6 +18,8 @@ from .replay_fx import REPLAY_FX_TYPE, check_replay_fx
 from .tas import TAS_TYPE, check_tas
 from .weather import WEATHER_TYPE, check_weather
 from .christmas import CHRISTMAS_TYPE, check_christmas
+from .clouds import CLOUDS_TYPE, check_clouds
+from .plants import PLANTS_TYPE, check_plants
 from .challenges import CHALLENGES_TYPE, check_challenges
 from .tricks import TRICKS_TYPE, check_tricks
 from .plugins import PLUGIN_TYPE, check_plugin
@@ -30,7 +32,7 @@ MAX_EXPANDED = 1024 * 1024 * 1024
 MAX_HD_TEXTURES = 16 * 1024 * 1024 * 1024  # a package with an HD texture pack in it, either way
 MAX_FILES = 10_000
 PACKAGE_SUFFIXES = (".sce", ".zip")  # an .sce is a ZIP; a .zip of the same layout installs the same way
-KNOWN_TYPES = {"wasm", "files", COSMETICS_TYPE, REPLAY_FX_TYPE, TAS_TYPE, WEATHER_TYPE, CHRISTMAS_TYPE, CHALLENGES_TYPE, TRICKS_TYPE, PLUGIN_TYPE, HD_TEXTURES_TYPE}
+KNOWN_TYPES = {"wasm", "files", COSMETICS_TYPE, REPLAY_FX_TYPE, TAS_TYPE, WEATHER_TYPE, CHRISTMAS_TYPE, CLOUDS_TYPE, PLANTS_TYPE, CHALLENGES_TYPE, TRICKS_TYPE, PLUGIN_TYPE, HD_TEXTURES_TYPE}
 
 Progress = Callable[[str, int, int], None]  # what is being done, bytes done, bytes in all
 
@@ -158,6 +160,14 @@ def inspect_package(path: Path, progress: Progress | None = None, named: Callabl
         # the Christmas pack (backend/christmas.py): its two models glTF binaries, its placements readable
         with zipfile.ZipFile(path) as archive:
             warnings.extend(check_christmas(raw, names, archive.read).warnings)
+    elif metadata.type == CLOUDS_TYPE:
+        # the Clouds pack (backend/clouds.py): its shaders SPIR-V, its noise the picture the game reads
+        with zipfile.ZipFile(path) as archive:
+            check_clouds(names, archive.read)
+    elif metadata.type == PLANTS_TYPE:
+        # the Plants pack (backend/plants.py): its plants.bin whole, its lists lines the game knows
+        with zipfile.ZipFile(path) as archive:
+            warnings.extend(check_plants(dict(zip(names, (info.file_size for info in infos))), archive.open))
     elif metadata.type == CHALLENGES_TYPE:
         # a challenge pack (backend/challenges.py): its mod/challenges.json, format 1, and what of it the game can play
         with zipfile.ZipFile(path) as archive:

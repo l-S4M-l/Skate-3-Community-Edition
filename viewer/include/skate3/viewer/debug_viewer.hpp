@@ -748,6 +748,7 @@ public:
     // The world position of a body of the published snapshot (the board: options.board_body_id), nullopt when it has none.
     std::optional<std::array<float, 3>> body_position(std::uint32_t stable_id) const;
     double frames_per_second() const;
+    double frame_gpu_ms() const; // the graphics card's time for the last frame it finished; 0: unknown
     std::uint64_t validation_messages() const;
 
 private:

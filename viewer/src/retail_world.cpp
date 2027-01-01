@@ -1020,7 +1020,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         return s;};
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];
-        if(!m.retail)continue;
+        if(!m.retail||m.host_plant==7u)continue; // (7, ==== plants ====: a hedge with a new picture, which map.frag draws itself)
         const auto& r=*m.retail;
         const auto* channel=r.parameter(assets::kSkate2LightmapChannel);
         const bool lightmapped=channel&&!channel->values.empty()&&channel->values.front().size()==1&&channel->values.front()[0]>='0'&&channel->values.front()[0]<='3';
@@ -1323,7 +1323,7 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
     std::size_t total=0;
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];
-        if(!m.retail)continue;
+        if(!m.retail||m.host_plant==7u)continue; // (7, ==== plants ====: a hedge with a new picture, which map.frag draws itself)
         const auto& r=*m.retail;
         const auto rule=by_shader.find(r.shader);
         if(rule==by_shader.end())continue;

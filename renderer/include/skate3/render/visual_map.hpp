@@ -135,8 +135,11 @@ inline constexpr std::uint32_t actor_slot_shift = 16;
 // HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17.
 inline constexpr std::uint32_t plant_shift = 16, plant_mask = 3u << plant_shift;
 // HOST (weather): grass and earth drink the rain, no water stands on them (map.frag FLAG_SOFT_GROUND, ray_mirror.frag); a world material's, as its plant.
-inline constexpr std::uint32_t soft_ground = 1u << 18;
-// Only an actor's material (dynamic_lit, or colorize) has a look slot: in a world material's byte are its plant, soft_ground, decal2_uv and host_neon_page.
+inline constexpr std::uint32_t soft_ground = 1u << 21;
+// HOST (==== grown plants ====): a grown plant (SkateMaterial::host_plant) in bits 18..20 of a world material: map.vert moves it in the wind
+// (shaders/host_plant.glsl), map.frag lights it as leaves / bark / grass (1 / 2 / 3); 4 = the map's own ground under plants. In the look-slot byte too: world materials only.
+inline constexpr std::uint32_t host_plant_shift = 18, host_plant_mask = 7u << host_plant_shift;
+// Only an actor's material (dynamic_lit, or colorize) has a look slot: in a world material's byte are its plant, host_plant, soft_ground, decal2_uv and host_neon_page.
 inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return flags & (dynamic_lit | colorize) ? flags >> actor_slot_shift & 255u : 0u; }
 } // namespace visual_material_flags
 
@@ -158,6 +161,8 @@ bool plain_character_material(const VisualMaterial&);
 struct CullRun { std::uint32_t first{}, count{}; bool cull_back{}; bool plain{}; };
 
 struct VisualMapData {
+    std::uint32_t host_plant_room = 0; // ==== grown plants ==== room for so many more records, written while playing (VulkanRenderer::write_plant_records)
+    std::vector<std::uint32_t> host_plant_records; // ==== grown plants ==== 16 words a plant (shaders/host_plant.glsl), put behind the world bank's rows
     std::vector<assets::SkateVertex> vertices;
     std::vector<std::uint32_t> opaque_indices;     // alpha modes 0 and 1, original order
     std::vector<std::uint32_t> blend_indices;      // alpha mode 2, original order
@@ -168,6 +173,10 @@ struct VisualMapData {
     // ==== per-game programs ==== the map has materials on Skate 1's / Skate 2's own programs (SkateMaterial::skate2_program, the
     // skies): vk_renderer.cpp map_frame_off leaves the other games' programs out of the frame's shader variants
     bool skate1_programs = false, skate2_programs = false;
+    // ==== clouds ==== the light of the sky the map brings, from its dome's own picture: 1 a day, a night's about .2; and that sky's hue (red and blue against green)
+    float sky_level = 1.f;
+    std::array<float, 2> sky_hue{1.f, 1.f};
+    bool hall = false; // nearly all of its floor lies under a roof (Black Box, the Mega-Park's stadium, the StartPark's warehouse): no cloud's shade falls in there
     std::vector<std::uint32_t> environment_textures; // original texture ids; complete six-face cubes only
     Bounds bounds;
     std::uint32_t map_opaque_count{}, map_blend_count{};

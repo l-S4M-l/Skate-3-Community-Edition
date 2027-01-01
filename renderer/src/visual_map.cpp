@@ -1,6 +1,8 @@
 // Board pose equations adapted from skate-3-rust-engine's GPL-3.0 source,
 // crates/skate-core/src/physics/skeleton_output/board.rs, (c) its contributors.
 #include "skate3/render/visual_map.hpp"
+#include "skate3/render/host_sky.hpp"
+#include "skate3/assets/xenos_texture.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -209,11 +211,71 @@ void append_skater(VisualMapData& out, const assets::SkaterModel& skater, std::u
 }
 } // namespace
 
+// ==== clouds ==== How light the sky dome's picture is, told by its brightest tenth (display space): every day sky of the three games has .56 or more there, the night
+// maps' .12. So a map nobody has listed, or one with another picture in it, is a night by what its sky shows. Read from a small mip (no stars in it).
+static void read_sky_level(const assets::SkateTexture& t, VisualMapData& out) {
+    std::vector<std::uint8_t> texels;
+    if (t.original && !t.original->levels.empty()) {
+        std::uint32_t level = 0;
+        while (level + 1 < t.original->levels.size() && t.original->levels[level].width > 64) ++level;
+        try { texels = assets::decode_texture_level(*t.original, level); } catch (const std::exception&) { return; }
+    } else texels = t.rgba;
+    std::vector<std::array<float, 4>> sky(texels.size() / 4); // light, r, g, b
+    if (sky.empty()) return;
+    for (std::size_t i = 0; i < sky.size(); ++i) {
+        const float r = texels[4 * i] / 255.f, g = texels[4 * i + 1] / 255.f, b = texels[4 * i + 2] / 255.f;
+        sky[i] = {0.2126f * r + 0.7152f * g + 0.0722f * b, r, g, b};
+    }
+    const auto tenth = sky.begin() + static_cast<std::ptrdiff_t>(sky.size() * 9 / 10);
+    std::nth_element(sky.begin(), tenth, sky.end());
+    const float light = (*tenth)[0];
+    float sum[3]{}; // the hue: of the sky's brighter half, where the light comes from, not of its darkest corners
+    for (const auto& s : sky) if (s[0] >= 0.5f * light) for (std::size_t k = 0; k < 3; ++k) sum[k] += s[k + 1];
+    out.sky_level = std::clamp(light * light * 11.f, 0.06f, 1.f);
+    if (sum[1] > 0.f) out.sky_hue = {std::clamp(sum[0] / sum[1], 0.5f, 2.f), std::clamp(sum[2] / sum[1], 0.5f, 2.f)};
+}
+// ==== clouds ==== Whether the map is one hall: three quarters or more of its floor (faces up) have something solid 2.5 m or more over them, in the same square metre.
+// Black Box (88 %), the Mega-Park's stadium (89 %) and the StartPark's warehouse are; the open maps have 53 % at most. Two points a m2; a map wider than 500 m is none.
+static bool is_hall(const assets::SkateMap& map) {
+    const auto& g = map.geometry;
+    const auto solid = [&](std::uint32_t material) {
+        if (!material || material > map.materials.size()) return true;
+        const auto& m = map.materials[material - 1];
+        return m.alpha_mode == 0u && !(m.retail && m.retail->family == 40u);
+    };
+    float lo[3]{INFINITY, INFINITY, INFINITY}, hi[3]{-INFINITY, -INFINITY, -INFINITY};
+    for (const std::uint32_t i : g.indices) if (const auto& v = g.vertices[i]; solid(v.material))
+        for (std::size_t k = 0; k < 3; ++k) lo[k] = std::min(lo[k], v.position[k]), hi[k] = std::max(hi[k], v.position[k]);
+    if (!(hi[0] - lo[0] < 500.f && hi[2] - lo[2] < 500.f)) return false; // (or no triangle at all)
+    const std::size_t wide = static_cast<std::size_t>(hi[0] - lo[0]) + 1, deep = static_cast<std::size_t>(hi[2] - lo[2]) + 1;
+    std::vector<float> top(wide * deep, -INFINITY);
+    const auto points = [&](auto each) { // each(its square metre, its height, whether it is floor)
+        for (std::size_t t = 0; t + 2 < g.indices.size(); t += 3) {
+            const auto &a = g.vertices[g.indices[t]], &b = g.vertices[g.indices[t + 1]], &c = g.vertices[g.indices[t + 2]];
+            if (!solid(a.material)) continue;
+            const Vec3 u{b.position[0] - a.position[0], b.position[1] - a.position[1], b.position[2] - a.position[2]}, v{c.position[0] - a.position[0], c.position[1] - a.position[1], c.position[2] - a.position[2]};
+            const float up = u.z * v.x - u.x * v.z, twice = std::hypot(u.y * v.z - u.z * v.y, up, u.x * v.y - u.y * v.x);
+            if (!(twice > 0.f)) continue;
+            const int n = std::clamp(static_cast<int>(std::ceil(std::sqrt(twice))), 1, 200); // n x n points in a triangle of twice / 2 m2
+            for (int i = 0; i < n * n; ++i) {
+                float p = (static_cast<float>(i % n) + 0.5f) / static_cast<float>(n), q = (static_cast<float>(i / n) + 0.5f) / static_cast<float>(n);
+                if (p + q > 1.f) p = 1.f - p, q = 1.f - q;
+                const float x = a.position[0] + u.x * p + v.x * q - lo[0], z = a.position[2] + u.z * p + v.z * q - lo[2];
+                each(std::min(static_cast<std::size_t>(std::max(z, 0.f)), deep - 1) * wide + std::min(static_cast<std::size_t>(std::max(x, 0.f)), wide - 1), a.position[1] + u.y * p + v.y * q, up > 0.8f * twice);
+            }
+        }
+    };
+    points([&](std::size_t at, float y, bool) { top[at] = std::max(top[at], y); });
+    std::size_t floor = 0, covered = 0;
+    points([&](std::size_t at, float y, bool is_floor) { if (is_floor) ++floor, covered += top[at] > y + 2.5f; });
+    return floor > 0 && covered * 4 > floor * 3;
+}
 VisualMapData build_visual_map(const assets::SkateMap& map, const assets::SkaterModel* skater) {
     VisualMapData out;
     out.vertices = map.geometry.vertices;
     out.materials.resize(map.materials.size() + (skater ? skater->materials.size() : 0) + 1);
     out.native_diffuse_alpha.assign(out.materials.size(), 0);
+    out.hall = host_shade_packs() && (map.name == "CreateSkater" || is_hall(map)); // ==== clouds ==== (with the pack only; the character room has a wall and a floor and no roof, but no sky over it either)
     for (std::size_t i = 0; i < map.materials.size(); ++i) {
         const auto& m = map.materials[i];
         VisualMaterial& v = out.materials[i + 1];
@@ -222,6 +284,10 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (m.host_dynamic_lit) v.flags |= visual_material_flags::dynamic_lit;
         if (m.host_sun_lit) v.flags |= visual_material_flags::host_sun_lit;
         if (m.host_emissive) v.flags |= visual_material_flags::host_emissive;
+        if (m.host_plant && !m.host_dynamic_lit) { // ==== grown plants ====
+            v.flags |= (m.host_plant << visual_material_flags::host_plant_shift & visual_material_flags::host_plant_mask) | (m.host_plant_season & 3u) << visual_material_flags::plant_shift;
+            if (m.host_plant_normal) v.normal = m.host_plant_normal;
+        }
         // ==== skate it world ==== a Skate It material (no retail block) carries its class's GX cull mode here (assets/world_district.cpp)
         // and, lightmapped, the level's lightmap colour table (map7): map.frag's foreign-lightmap path with the ramp bit (bit 29) lights
         // it as its TEV does, from the lightmap's blue channel (channel 2; research/SKATE_IT_WORLD.md 5)
@@ -266,13 +332,13 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.flags |= visual_material_flags::decal_clamp;
         if (m.retail->shader.starts_with("environment.decal")) v.flags |= visual_material_flags::decal_shader;
         if (m.retail->render_flags & 4u) v.flags |= visual_material_flags::two_sided;
-        if (retail_material_culls_back(m.retail->shader)) v.flags |= visual_material_flags::culls_back;
+        if (retail_material_culls_back(m.retail->shader) && (!m.host_plant || m.host_plant == 4u || m.host_plant == 6u)) v.flags |= visual_material_flags::culls_back;
         // ==== skate 1 cull ==== Skate 1's world materials (model_<collection>) carry their effect's rasterizer state from the disc
         // (assets/world_district.cpp load_skate1_district, skate1_world.hpp Skate1MaterialRule::cull): "cw" = RasterizerState_CullMode_Front,
         // GPUCULL_BACK_FRONTFACE_CCW, the window-space clockwise triangles removed, as TU3's cullmode 5 (research/SKATE1_WORLD.md
         // "Back-face culling"). Every other value stays two-sided.
         for (const auto& p : m.retail->parameters)
-            if (p.name == "__skate1_cull" && !p.values.empty() && p.values[0] == "cw") v.flags |= visual_material_flags::culls_back;
+            if (p.name == "__skate1_cull" && !p.values.empty() && p.values[0] == "cw" && (!m.host_plant || m.host_plant == 4u || m.host_plant >= 6u)) v.flags |= visual_material_flags::culls_back;
         // ==== neon at night ==== the retail lit signs (neon, backlit signs, the stadium ticker, video screens): every
         // material_incandescent collection (incandescent.default / backlit / backlituvscroll / videoscreen / transparent; effects
         // baseincandescent / scrollincandescent / videoscreen / transparentincandescent, docs/rendering/ATTRIBULATOR_MATERIALS.md).
@@ -403,6 +469,7 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.family = host_family_light_card;
         // ==== per-game programs ==== whose programs this map needs (a Skate 1 material carries the reader's __skate1_effect)
         if (m.skate2_program) (m.retail->parameter("__skate1_effect") ? out.skate1_programs : out.skate2_programs) = true;
+        if (v.family == 40u && host_shade_packs()) if (const std::uint32_t sky = texture("diffuse"); sky && sky <= map.textures.size()) read_sky_level(map.textures[sky - 1], out); // ==== clouds ====
         if (m.retail->parameter("__skate1_sky")) out.skate1_programs = true;
         if (m.retail->parameter("__skate2_sky")) out.skate2_programs = true;
         if (m.skate2_zbias) v.flags |= visual_material_flags::skate2_decal;
@@ -710,7 +777,8 @@ std::array<Mat4,7> board_skin_poses(const assets::SkaterModel::BoardRig& rig,
     for(unsigned owner=0;owner<4;++owner) {
         const unsigned end=owner/2, truck=4+end, physical=owner^1u;
         const Vec3 up=inverse_direction(bodies[truck],column(bodies[physical],1));
-        const float spin=signed_board_angle(up,{0,1,0},{0,0,1});
+        const float angle=signed_board_angle(up,{0,1,0},{0,0,1});
+        const float spin=end?-angle:angle; // the back truck faces the other way: 82DB9B9C / 82DB9C24 change the sign for its two wheels
         auto local=multiply(inverse_rigid(rig.bind[truck]),rig.bind[owner]);
         local=multiply(local,rotation_x(spin));
         global[owner]=multiply(global[truck],local);
@@ -921,7 +989,8 @@ bool plain_world_material(const VisualMaterial& v, std::span<const std::uint32_t
     namespace f = visual_material_flags;
     constexpr std::uint32_t allowed = f::decal_clamp | f::decal_shader | f::two_sided | f::native_frame | f::native_world | f::culls_back | f::skate2_lightmap |
                                       f::decal2_uv | f::tree_animate | f::plant_mask | f::soft_ground | 256u; // (256: a tree's inputs, build_visual_map)
-    if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (v.flags & ~allowed) || !v.reserved[1]) return false;
+    const std::uint32_t grown = (v.flags & f::host_plant_mask) >> f::host_plant_shift, flags = grown == 4u || grown == 7u ? v.flags & ~f::host_plant_mask : v.flags; // (==== grown plants ==== ground under plants; the game's own hedges)
+    if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (flags & ~allowed) || !v.reserved[1]) return false;
     // the families map.frag treats on their own: glass, water, the sea's fake reflections, the sky and its cards, the HOST ones
     if (v.family == 13u || v.family == 16u || v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 46u)) return false;
     // bank words: 24 the program, 25 the vertex layout (2 .. 4 skate.Park pieces, 6 .. 8, 16 and 17 water, signs, see-through), 26 = 1 a

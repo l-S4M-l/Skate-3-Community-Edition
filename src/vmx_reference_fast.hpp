@@ -111,8 +111,25 @@ struct Row {
     // _mm_min_ps / _mm_max_ps as if they commuted, and for +-0 or NaN the operand order decides the result.
     static __m128 min(__m128 a, __m128 b) { return _mm_blendv_ps(b, a, _mm_cmplt_ps(a, b)); }
     static __m128 max(__m128 a, __m128 b) { return _mm_blendv_ps(b, a, _mm_cmpgt_ps(a, b)); }
-    bool clean() const { return _mm_movemask_epi8(nan) == 0; }
+    template <class... X> bool clean(X...) const { return _mm_movemask_epi8(nan) == 0; } // every step noted its own
 };
+// Row's steps on a processor with FMA3 (has_fma3) under MXCSR flush to zero + denormals are zero (quick_mxcsr): it flushes, no step has to. The one result it flushes and
+// flush() would not (a hair below the smallest normal, rounded up to it) raises the underflow flag like every other. A NaN carries through every
+// step to the row's results, so clean() looks at those (and at what is only compared), not at each step.
+struct QuickRow {
+    __m128 zero = opaque_zero();
+    static __m128 load(const std::uint32_t* w) { return _mm_loadu_ps(reinterpret_cast<const float*>(w)); }
+    static __m128 add(__m128 a, __m128 b) { return _mm_add_ps(a, b); }
+    static __m128 sub(__m128 a, __m128 b) { return _mm_add_ps(a, Row::negate(b)); }
+    static __m128 madd(__m128 a, __m128 b, __m128 c) { return _mm_fmadd_ps(a, b, c); }
+    static __m128 nmsub(__m128 a, __m128 b, __m128 c) { return Row::negate(_mm_fmadd_ps(a, b, Row::negate(c))); }
+    template <class... X> static bool clean(X... x) {
+        __m128 nan = _mm_setzero_ps();
+        ((nan = _mm_or_ps(nan, _mm_cmpunord_ps(x, x))), ...);
+        return _mm_movemask_ps(nan) == 0 && !(_mm_getcsr() & _MM_EXCEPT_UNDERFLOW);
+    }
+};
+inline unsigned quick_mxcsr(unsigned usual) { return (usual & ~_MM_EXCEPT_MASK) | _MM_FLUSH_ZERO_ON | _MM_DENORMALS_ZERO_ON; }
 inline __m128 zxy(__m128 v) { return _mm_shuffle_ps(v, v, _MM_SHUFFLE(3, 1, 0, 2)); } // {z, x, y, w}
 inline __m128 yzx(__m128 v) { return _mm_shuffle_ps(v, v, _MM_SHUFFLE(3, 0, 2, 1)); } // {y, z, x, w}
 template <int L> __m128 splat(__m128 v) { return _mm_shuffle_ps(v, v, _MM_SHUFFLE(L, L, L, L)); }

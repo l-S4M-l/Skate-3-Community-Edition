@@ -158,4 +158,14 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     // 4 the ambient occlusion, 8 the bounced light (host_ray_bounce), 16 the reflections (host_ray_mirror), 32 the glowing
     // things' light (host_ray_glow), 64 the lightning's shadows in the sun's place, 128 the sun's rays look for what moves alone; 0 none
     uvec4 host_rays;
+    // ==== grown plants ==== the plants' shade past the cascades (map.frag host_plant_shade): the map's x, y and height-ramp depth rows; x 1 = drawn + how much greener the leaves are (.5 as they are, 0 golden), y its depth a metre, z and w the sun's and the sky's strength on leaves
+    vec4 plant_shade_row[3];
+    vec4 plant_shade;
+    vec4 plant_shade_row_was[3]; // the map before this one (the picture's other half): its shade goes over into the new one's
+    vec4 plant_shade_was;        // x how far that is, y its depth a metre, z which half is the new one (0 left, 1 right)
+    vec4 plant_reach;            // x, y how far the plants are drawn (vk_renderer.hpp PlantReach), z and w how much finer than at its edge the shade map is in its middle, less 1: the new half's and the other's
+    vec4 plant_most;             // x: how many times its own distance a plant keeps its detail at most (PlantReach)
+    // ==== clouds ==== their shade (map.frag host_cloud_light): xy the map's middle (world x / z where a sun ray meets height 0), z 1 / its half size, w how strong (0: none)
+    vec4 cloud_shade;
+    vec4 cloud_slope;            // xy the sun ray's way a metre up, z 1 / how far away the shade is lost in the haze
 } s3_frame;

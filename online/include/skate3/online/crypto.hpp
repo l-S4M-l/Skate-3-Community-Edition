@@ -116,6 +116,8 @@ public:
     // A sealed datagram's plaintext after its counter; nullopt for one that is not this connection's, was altered,
     // or was opened before.
     std::optional<Bytes> open(ByteSpan datagram, std::size_t clear);
+    // How many datagrams the peer has sealed, by the newest one opened: more than were opened, some are lost (or still on their way).
+    std::uint32_t peer_sent() const { return highest_ ? *highest_ + 1 : 0; }
 
 private:
     bool fresh(std::uint32_t counter) const;

@@ -41,6 +41,11 @@ std::uint64_t collision_fingerprint(std::span<const Triangle>);
 std::vector<std::uint32_t> invisible_wall_triangles(std::span<const Triangle>);
 // While true every collision query leaves those triangles out; false = retail. The game sets it at the start of a tick.
 inline std::atomic<bool> invisible_walls_off{false};
+// ==== grown plants ==== the new trees' trunks (trunk_collision.hpp) stand after the map's own triangles: [first, end), {0, 0} without them.
+// While trunks_off is true every query leaves them out. The game sets it at the start of a tick too: online every player has the same world,
+// and a demo that was recorded without them plays without them.
+std::pair<std::uint32_t, std::uint32_t> trunk_triangles(const CollisionAsset&);
+inline std::atomic<bool> trunks_off{false};
 // Decodes VMX unsigned halfword offsets, signed saturating add, float
 // conversion, then granularity multiplication. Never reinterpret the offset
 // as a signed 16-bit value or weld/rotate the authored vertices.
@@ -67,6 +72,7 @@ public:
     // Whether an invisible wall (invisible_wall_triangles) reaches into the box round a and b, `margin` wider on every side,
     // whatever invisible_walls_off says.
     bool invisible_wall_near(Vec3 a, Vec3 b, float margin) const;
+    bool has_trunks() const { return trunks_.second != 0; } // ==== grown plants ====
     // Object dropper / skate.Park (HOST): replaces the dynamic triangles appended after the static ones (indices static_count()..).
     // They get their own bounding-volume tree (rebuilt on every call), so a whole fused park fits. Copies taken from asset()
     // earlier (off-board BoardWorld, respawn) do not see them. `bodies` = [begin, end) ranges of `triangles` (indices into it,
@@ -113,6 +119,8 @@ private:
     std::vector<Body> bodies_;
     std::size_t static_count_{};
     std::vector<std::uint32_t> invisible_walls_; // invisible_wall_triangles of the static triangles
+    std::pair<std::uint32_t, std::uint32_t> trunks_{}; // trunk_triangles
+    Tree trunk_tree_; // their own: the map's tree, whose whole leaves query_bounds gives, is the one it is without them
     Bounds bounds_of(std::uint32_t first, std::uint32_t end) const;
     std::uint32_t build(Tree&, std::uint32_t begin, std::uint32_t end); // the one-thread recursive build (node order = pre-order)
     // The same tree, written into nodes pre-sized for it (node_index = this subtree's root); large subtrees run on other threads.

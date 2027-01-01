@@ -128,6 +128,30 @@ int main() {
     auto old_rigid = board_wheel_spin::make(stock);
     board_wheel_spin::set_trucks(old_rigid, body_names, bones.bind, bones.settings, engine);
     check(old_rigid.steers && old_rigid.truck[0] == 4, "a rigid board's trucks are bodies 4 and 5");
+    // the player's own board: four wheel bodies that roll as one are drawn rolling as one (the back truck's body faces the other way)
+    {
+        const auto posed = [&](float angle) {
+            std::array<Mat4, 7> bodies;
+            bodies.fill(identity);
+            bodies[4] = engine[1]; // (the engine's frames have the back one first)
+            bodies[5] = engine[0];
+            for (std::size_t w = 0; w < 4; ++w) {
+                bodies[w] = board_wheel_spin::turn_about({0, 0, 0}, {1, 0, 0}, angle);
+                const auto& at = bones.bind[w < 2 ? w : 5 - w];
+                for (std::size_t r = 0; r < 3; ++r) bodies[w][12 + r] = at[12 + r];
+            }
+            return skate3::render::board_skin_poses(bones, bodies, engine, 0.f, {0.f, 0.f});
+        };
+        const float turn = .3f;
+        const auto from = posed(.2f), to = posed(.2f + turn);
+        for (std::size_t w = 0; w < 4; ++w) {
+            const auto& hub = bones.bind[w];
+            const Vec3 rim{hub[12], hub[13] + .03f, hub[14]};
+            const Vec3 a = transform_point(from[w], rim), b = transform_point(to[w], rim), centre = transform_point(from[w], {hub[12], hub[13], hub[14]});
+            const float ay = a[1] - centre[1], az = a[2] - centre[2], by = b[1] - centre[1], bz = b[2] - centre[2];
+            check(near(std::atan2(ay * bz - az * by, ay * by + az * bz), turn, 1e-3f), w < 2 ? "a front wheel is drawn turning as its body does" : "a back wheel is drawn turning as its body does");
+        }
+    }
     // decks: level; and turned, leaned and away from the origin
     const float ty = .7f, tz = -.2f;
     const Mat4 lean{std::cos(tz), std::sin(tz), 0, 0, -std::sin(tz), std::cos(tz), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

@@ -53,6 +53,7 @@ Bytes connect_datagram(std::uint64_t nonce, const Key32& key, const std::array<s
 struct TransportStats {
     std::uint64_t datagrams_sent = 0;
     std::uint64_t datagrams_received = 0;
+    std::uint64_t peer_sent = 0; // the datagrams the peer sent, by their running number: less those received, the lost ones
     std::uint64_t bytes_sent = 0;
     std::uint64_t bytes_received = 0;
     std::uint64_t resent_fragments = 0;

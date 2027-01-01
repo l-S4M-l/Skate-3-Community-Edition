@@ -22,6 +22,7 @@
 #include "skate3/render/spirv_nonuniform.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "../../tools/deck_viewer/host_controls.hpp"
+#include "../../viewer/src/cover_field.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -654,6 +655,9 @@ void test_map_set_guard() {
     require(map_set_loss(0xb6380139u, 0.05) && map_set_loss(0xb6380139u, 2.5), "map set guard: a fault at once or after Windows' 2 s time-out counts");
     require(!map_set_loss(0xb6380139u, 60.0), "map set guard: a card lost a minute later is not put down to the set");
     require(!map_set_loss(0u, 0.05), "map set guard: nor one lost on the base set");
+    require(!map_set_loss(0xb6380139u, -0.1), "map set guard: nor one lost before the set's first frame was handed over");
+    require(needs_early_mips(0x10DEu, 0x2C05u) && needs_early_mips(0x10DEu, 0x2B85u) && needs_early_mips(0x10DEu, 0x2F58u), "early mips: RTX 5070 Ti, 5090, 5070 Ti laptop");
+    require(!needs_early_mips(0x10DEu, 0x2705u) && !needs_early_mips(0x1002u, 0x2C05u) && !needs_early_mips(0x8086u, 0x4680u), "early mips: not an RTX 40, AMD or Intel card");
     const auto file = std::filesystem::temp_directory_path() / "skate3-map-set-guard-test" / "map-set-lost.txt";
     std::filesystem::remove(file);
     require(!read_map_set_loss(file, "vulkan-map-1-2-4318-12036-7"), "map set guard: no file, nothing held");
@@ -1805,6 +1809,32 @@ void test_frustum_cull() {
     require(!box_in_frustum(f, {12.f, -1.f, 9.f}, {14.f, 1.f, 11.f}), "A box right of the 45 degree edge is culled");
     require(box_in_frustum(f, {9.5f, -1.f, 9.f}, {14.f, 1.f, 11.f}), "A box straddling the edge stays");
     require(box_in_frustum(f, {-1.f, -1.f, 1e6f}, {1.f, 1.f, 1e6f + 1.f}), "No far plane (the projection is infinite)");
+    { // ==== grown plants ==== SeenDepth: a wall 10 m ahead over the left half of the picture, the sky right of it (reverse-Z .1 / w)
+        const Mat4 m{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, .1f, 0};
+        std::vector<float> wall(static_cast<std::size_t>(SeenDepth::wide) * SeenDepth::high, 0.f);
+        for (std::size_t i = 0; i < wall.size(); ++i) if (i % SeenDepth::wide < SeenDepth::wide / 2) wall[i] = .01f;
+        SeenDepth seen;
+        require(!seen.hides({-9.f, -1.f, 20.f}, {-7.f, 1.f, 22.f}), "Nothing is hidden before there is a picture");
+        seen.take(wall, m, {}, {});
+        require(seen.hides({-9.f, -1.f, 20.f}, {-7.f, 1.f, 22.f}), "Behind the wall");
+        require(!seen.hides({-4.f, -1.f, 8.f}, {-3.f, 1.f, 9.f}), "In front of the wall");
+        require(!seen.hides({-4.f, -1.f, 9.f}, {-3.f, 1.f, 22.f}), "Through the wall");
+        require(!seen.hides({7.f, -1.f, 20.f}, {9.f, 1.f, 22.f}), "Before the sky");
+        require(!seen.hides({-3.f, -1.f, 20.f}, {1.f, 1.f, 22.f}), "Past the wall's edge");
+        require(!seen.hides({-30.f, -1.f, 20.f}, {-15.f, 1.f, 22.f}), "Past the picture's edge");
+        require(!seen.hides({-1.f, -1.f, -2.f}, {1.f, 1.f, 22.f}), "Round the camera");
+        seen.take(wall, m, {}, {.8f, 0.f, 0.f});
+        require(!seen.hides({-6.f, -1.f, 20.f}, {-4.f, 1.f, 22.f}) && seen.hides({-16.f, -1.f, 20.f}, {-14.f, 1.f, 22.f}), "Near the edge of the wall while the camera moves");
+        seen.take(wall, m, {}, {5.f, 0.f, 0.f});
+        require(!seen.hides({-9.f, -1.f, 20.f}, {-7.f, 1.f, 22.f}), "Another place");
+    }
+    { // ==== grown plants ==== the lawns blades of grass can stand on, by their own shader and no map's name: every DLC map's lawns are of the second kind, and had none
+        using viewer::grown_plants::blades_on;
+        require(blades_on("environmentsimple.default") == 1 && blades_on("model_terrain") == 1, "University's lawns and Skate 1's: as they were");
+        require(blades_on("environment.default") == 2, "The Art Gallery's, After Dark's, Skate 2's lawns");
+        require(blades_on("environmentsimple.diffuse") == 2, "Hawaiian Dream's and Maloof 2010's lawns");
+        require(blades_on("environment.decal_tileable") == 0 && blades_on("environmentsimple.alphatest") == 0 && blades_on("tree.default") == 0 && blades_on("") == 0, "No lawn, or earth painted over it");
+    }
     // Corner case: a box just outside by less than the guard stays only with the guard.
     require(!box_in_frustum(f, {10.006f, 0.f, 10.f}, {10.5f, 0.f, 10.f}, 0.f) && box_in_frustum(f, {10.006f, 0.f, 10.f}, {10.5f, 0.f, 10.f}, 0.01f),
             "The HOST guard widens the plane test");

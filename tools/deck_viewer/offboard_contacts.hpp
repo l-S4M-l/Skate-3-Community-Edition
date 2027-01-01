@@ -1264,6 +1264,7 @@ struct QueryMetadata {
     std::vector<EdgeSegment> static_edges;
     std::uint32_t island_flags{};
     std::vector<std::uint32_t> invisible_walls; // ==== no invisible walls ==== HOST: skate3::invisible_wall_triangles, ascending
+    std::pair<std::uint32_t, std::uint32_t> trunks{}; // ==== grown plants ==== HOST: skate3::trunk_triangles, [first, end)
 };
 // The static world triangle as the queries read it (WorldTriangle.triangle.vertices and its
 // tag; static triangles are built with fatness 0).
@@ -1311,6 +1312,7 @@ public:
         if (!street_objects_.empty() && index >= street_objects_.front().first)
             return std::prev(std::upper_bound(street_objects_.begin(), street_objects_.end(), index,
                                               [](std::size_t i, const StreetObject& o) { return i < o.first; }))->off;
+        if (index >= metadata_.trunks.first && index < metadata_.trunks.second) return trunks_off.load(std::memory_order_relaxed); // ==== grown plants ==== HOST: the new trees' trunks while they are not solid
         return !metadata_.invisible_walls.empty() && invisible_walls_off.load(std::memory_order_relaxed) &&
                std::binary_search(metadata_.invisible_walls.begin(), metadata_.invisible_walls.end(), static_cast<std::uint32_t>(index));
     }

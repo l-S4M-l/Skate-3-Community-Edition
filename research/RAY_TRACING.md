@@ -196,6 +196,10 @@ ray tracing: god_rays.frag and lamp_rays.frag with their shadow maps, as before 
   "the fuzzing when moving was insane arround the lights"; with it gone: "its gone good shit"). To bring it back it would need its own light over the frames.
   Measured with the camera moving at University (the picture with shafts minus the one without, the top sixth of it): brightness 25.8 with the signs' light, 7.3 without, 6.9 by the shadow maps;
   roughness (its distance from its own smooth self) 7.2, 4.7 and 7.4. A mean over the whole picture does NOT show this fuzz: compare that layer, or a piece round the lights.
+- **No white veil** (2027-01-01, user: "re work all the current presets in order to make them look good with rtx on and off"): down a long street toward the sun the light in the air added up to
+  half the picture, and DownTown's far houses went in Spring Morning, Misty Dawn, Summer Haze, Overcast, Big Sky, Harvest Gold and Golden Hour. It now covers at most 0.2 of the picture (`most`);
+  a beam that covered 0.1 covers 0.086. The far houses' contrast / brightness, without rays, before, now: Spring Morning 49 / 141, 34 / 204, 43 / 168; Misty Dawn 20 / 158, 23 / 214, 19 / 184.
+  At 0.12 little more came back (46 / 157). Lamps and lightning are added after it, as before. Pictures of these two only: the other presets have none with the limit yet.
 - **How fine**: steps to the sun 4 / 6 / 8 / 16 and rays a lamp 1 / 2 / 2 / 6 at Low / Medium / High / Ultra (`begin_traced_shafts`).
 - **Weather**: thicker air (`thickness`: the Fog row's, and the rain's and snow's own haze) takes more light. Under closed cloud there is no sun to cut (as before); a lightning flash
   sends its own shafts from the strike.

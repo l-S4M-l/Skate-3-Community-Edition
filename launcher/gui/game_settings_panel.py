@@ -58,6 +58,17 @@ GAME_KEYS_ADDED = [("verbose_log", "off", ("Verbose logging (on / off): on = mor
                                        "it still gets 1.2), vulkan_1_2 = the way older cards are drawn, on any card. Leave it on auto unless the game does not start",
                                        "or picks the wrong card."),
                     ("verbose_log", "fullscreen", "vsync", "max_fps")),
+                   # the words beside the FPS counter, each after the one before it
+                   ("show_low_fps", "off", ("1% low (on / off): the frame rate of the slowest frames of the last ten seconds (stutters), beside the FPS counter.",
+                                           "Also in Game Settings > Video Settings."), ("fps_counter", "vulkan")),
+                   ("show_gpu", "off", ("GPU usage (on / off): how busy the game keeps the graphics card, beside the FPS counter.",
+                                       "Also in Game Settings > Video Settings."), ("show_low_fps",)),
+                   ("show_cpu", "off", ("CPU usage (on / off): how busy the PC's processor is, beside the FPS counter.",
+                                       "Also in Game Settings > Video Settings."), ("show_gpu",)),
+                   ("show_ping", "off", ("Ping (on / off): how long the server takes to answer while you are online, beside the FPS counter.",
+                                       "Also in Game Settings > Video Settings."), ("show_cpu",)),
+                   ("show_packet_loss", "off", ("Packet loss (on / off): how much of the server's data gets lost on the way while you are online, beside the FPS counter.",
+                                       "Also in Game Settings > Video Settings."), ("show_ping",)),
                    ("hotkeys", "", ("Hotkeys: the keyboard keys and controller buttons you changed, as action:key with a space between two (chat:Y",
                                     "pad_restart:RB+X). Empty = the game's own. The launcher sets them in Settings > Game > Hotkeys."),
                     ("spectate_notice", "verbose_log", "fullscreen", "vsync", "max_fps")),
@@ -74,7 +85,8 @@ NUMBER_WIDTH, CHOICE_WIDTH, TEXT_WIDTH, PICK_WIDTH = 120, 180, 296, 78  # one wi
 OTHER = "Other"
 CATEGORIES = (
     ("Display", ("fullscreen", "resolution", "resolution_scale", "exposure_ev", "colour_grade", "classic_effects", "motion_blur", "msaa", "fov_percent", "hdr", "hdr_white", "hdr_peak", "hdr_hud")),
-    ("Performance", ("max_fps", "vsync", "background_fps", "gpu_limit", "performance_mode", "fps_counter", "shader_notice", "vulkan")),
+    ("Performance", ("max_fps", "vsync", "background_fps", "gpu_limit", "performance_mode", "fps_counter",
+                     "show_low_fps", "show_gpu", "show_cpu", "show_ping", "show_packet_loss", "shader_notice", "vulkan")),
     ("Skating", ("online_speed", "online_physics", "clean_landings", "score_multiplier", "v10_bounce_pop", "no_board_magnetism", "instant_marker_teleport", "world_dmos",
                  "no_invisible_walls", "skate_out_of_bounds", "skate_barrier_break")),
     ("Online", ("online_name", "online_server", "online_challenge", "online_free_roam", "online_replay_editor", "online_custom_item_mb", "online_custom_mesh_triangles",

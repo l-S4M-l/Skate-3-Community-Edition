@@ -74,7 +74,7 @@ struct HostSettingsScreen {
     bool in_video_settings = false; // ==== hdr ==== / ==== video settings ==== an entry at the end of Video Settings (user 2026-12-23: "put it in video settings"); with listed = false
     // ==== settings tabs ==== (user 2026-12-25: "i want it to look how the pause menu looks with all the tabs and everything") the pages with the
     // same `tabs` are one menu in the pause menu's own movie (OptionsScreen::tabs, settings_tabs.hpp), `tabs` its title and each page a
-    // tab with its `icon`: LB / RB another tab, left / right the lit setting's value, B back. Rows with a `change` only.
+    // tab with its `icon`: LB / RB another tab, left / right the lit setting's value, B back. Rows with a `change`, or that open another such page (`opens`: A or right; B comes back).
     std::string tabs, icon;
     std::string entry; // the words of its entry in the list it opens from (empty: title)
     std::vector<HostSettingRow> rows;

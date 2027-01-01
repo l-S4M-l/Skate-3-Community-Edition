@@ -431,10 +431,15 @@ void transport() {
     };
     std::vector<Bytes> received;
     bool broken = false;
+    std::uint64_t sent = 0, heard_of = 0, arrived = 0;
     for (int step = 0; step < 2000; ++step) {
         const TimePoint now = start + std::chrono::milliseconds(step * 10);
-        for (const Bytes& datagram : a.poll(now))
-            if (!lose()) broken = broken || b.receive_datagram(datagram, now) != Endpoint::Receive::Taken;
+        for (const Bytes& datagram : a.poll(now)) {
+            ++sent;
+            if (lose()) continue;
+            broken = broken || b.receive_datagram(datagram, now) != Endpoint::Receive::Taken;
+            heard_of = sent, ++arrived;
+        }
         for (const Bytes& datagram : b.poll(now))
             if (!lose()) broken = broken || a.receive_datagram(datagram, now) != Endpoint::Receive::Taken;
         while (auto message = b.take_reliable()) received.push_back(std::move(*message));
@@ -442,6 +447,7 @@ void transport() {
     }
     check(!broken, "datagrams open");
     check(received == messages && a.unacknowledged() == 0, "reliable messages arrive once, in order, under loss");
+    check(arrived < heard_of && b.stats().peer_sent == heard_of && b.stats().datagrams_received == arrived, "the lost datagrams are known by the numbers of those that came");
 
     {   // a message longer than any this game knows: left out, and the connection goes on with the ones after it
         Endpoint from(3, Session(one, two), start), to(3, Session(two, one), start);

@@ -18,11 +18,15 @@ namespace skate3::render {
 // lost within kMapSetLossSeconds of the switch to a compiled set, local/cache/map-set-lost.txt keeps `key` (the pipeline cache's name:
 // map shaders, card, driver, features) and the set; while it names the same key the game stays on the base set, as SKATE3_MAP_VARIANTS=0
 // does. Another driver or another build of the map shaders has another key and tries the sets again (the file goes).
-// The window: a hung card is reported after Windows' 2 s time-out, a fault at once; a loss later than that is not put down to the set.
+// The window: from the switch to the last frame handed to the card, for Windows may take ten seconds to say that it is lost (GitHub
+// issue 44); a loss later than that is not put down to the set.
 inline constexpr double kMapSetLossSeconds = 5.0;
 inline bool map_set_loss(std::uint32_t set_in_use, double seconds_since_switch) {
     return set_in_use != 0 && seconds_since_switch >= 0.0 && seconds_since_switch < kMapSetLossSeconds;
 }
+
+// NVIDIA's RTX 50 cards (the GB20x ids of the GeForce 5090 to 5050, laptops too): map.frag s3_early_mips, constant_id 14.
+constexpr bool needs_early_mips(std::uint32_t vendor, std::uint32_t device) { return vendor == 0x10DEu && device >= 0x2B00u && device < 0x3000u; }
 
 inline void write_map_set_loss(const std::filesystem::path& file, std::string_view key, std::uint32_t set) {
     std::error_code ec;

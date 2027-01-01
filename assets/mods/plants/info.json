@@ -1,0 +1,9 @@
+{
+  "id": "plants",
+  "name": "Plants",
+  "version": "1.0.0",
+  "type": "plants",
+  "author": "Skate 3 Community Edition",
+  "description": "New trees, bushes, hedges, ivy, flowers and grass that move in the wind, in place of the game's flat ones, on the four districts, the DLC maps and the Skate 1 and Skate 2 cities. Game Settings > Mods > Plants sets how much grows, how far it is seen and how windy it is. Switching the mod or Greenery counts from the next map load.",
+  "tags": ["plants", "graphics"]
+}

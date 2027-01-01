@@ -113,6 +113,7 @@ Endpoint::Receive Endpoint::receive_datagram(ByteSpan datagram, TimePoint now) {
     const auto plain = session_.open(datagram, CLEAR_BYTES);
     if (!plain) return Receive::Dropped;
     stats_.datagrams_received += 1;
+    stats_.peer_sent = session_.peer_sent();
     stats_.bytes_received += datagram.size();
     try {
         // A DATA datagram's plaintext body: ack u32, then chunks.

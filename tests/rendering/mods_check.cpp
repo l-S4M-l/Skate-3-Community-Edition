@@ -7,6 +7,8 @@
 //  - Options > Mods > Enabled: switching a mod off undoes what it set, on restores it from its saved values;
 //  - the launcher's word (config.ini [mods] / --mod) wins over the saved choice at start.
 // Run with the working directory set to a folder with the front end's game data; it writes only to its temporary folder.
+#include "../../tools/deck_viewer/cloud_pack.hpp" // ==== clouds ====
+#include "../../tools/deck_viewer/plant_pack.hpp" // ==== plants ====
 #include "../../viewer/examples/pause_menu_host.hpp"
 #include "../../tools/deck_viewer/hdr_settings.hpp"
 #include "../../tools/deck_viewer/video_settings.hpp"
@@ -2697,7 +2699,7 @@ int main() {
         // real movie: their one entry after its own rows, the pages its tabs, a row that does nothing now greyed out and passed, the question of a new picture
         {
             namespace vs = video_settings;
-            bool on[8] = {false, true, false, false, true, true, false, false};
+            bool on[13] = {false, true, false, false, true, true, false};
             std::string resolution = "native", vulkan = "auto";
             int scale = 100, fov = 100;
             float exposure = 0.f, cap = 60.f, background = 30.f, gpu = 100.f;
@@ -2706,7 +2708,7 @@ int main() {
             const auto value = [](auto& v) { using T = std::remove_reference_t<decltype(v)>; return vs::Value<T>{[&v] { return v; }, [&v](T n) { v = std::move(n); }}; };
             vs::Confirm confirm;
             vs::Host h;
-            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]); h.classic_effects = value(on[6]); h.motion_blur = value(on[7]);
+            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.show_low_fps = value(on[11]); h.show_gpu = value(on[7]); h.show_cpu = value(on[8]); h.show_ping = value(on[9]); h.show_packet_loss = value(on[10]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]); h.classic_effects = value(on[6]); h.motion_blur = value(on[12]);
             h.resolution = value(resolution); h.vulkan = value(vulkan); h.resolution_scale = value(scale); h.fov_percent = value(fov); h.exposure_ev = value(exposure);
             h.max_fps = value(cap); h.background_fps = value(background); h.gpu_limit = value(gpu); h.msaa = value(msaa);
             h.window = [] { return std::array<std::uint32_t, 2>{2560, 1440}; };
@@ -2791,6 +2793,22 @@ int main() {
             open_page(2);
             press(assets::FeInput::right);
             check(options->host_screen_key() == "core:video/frame-rate" && cap == 90.f && saved_keys.back() == "max_fps=90", "Frame Rate is the third, its first row the cap");
+            press(assets::FeInput::down);
+            press(assets::FeInput::down);
+            check(lit() == "FPS Counter" && options->tabs()->current().rows[2].value == "Off", "FPS Counter is one row there");
+            press(assets::FeInput::select);
+            tick(90);
+            check(options->host_screen_key() == "core:video/fps-counter" && options->tabs()->tabs.size() == 1 && options->tabs()->current().rows.size() == 6 && lit() == "FPS" && has(u"Packet Loss"),
+                  "A opens its own page of six");
+            press(assets::FeInput::down);
+            press(assets::FeInput::down);
+            press(assets::FeInput::right);
+            press(assets::FeInput::tab_next);
+            check(lit() == "GPU Usage" && on[7] && !on[2] && saved_keys.back() == "show_gpu=on", "each switch on its own; no other tab beside it");
+            press(assets::FeInput::back);
+            tick(90);
+            check(options->host_screen_key() == "core:video/frame-rate" && lit() == "FPS Counter" && options->tabs()->current().rows[2].value == "1 On" && has(u"Background FPS"),
+                  "B: back on its row in Frame Rate");
             press(assets::FeInput::back);
             tick(60);
             check(!options->tabs() && has(u"Camera Angle"), "B on any tab: back to Video Settings");
@@ -2945,6 +2963,57 @@ int main() {
                           std::find(picks.begin(), picks.end(), std::pair<std::string, int>("style", 0)) != picks.end(),
                       "the next start: switched on again (local mods.txt) with its saved pick");
             }
+        }
+
+        // ---- ==== clouds ==== the Clouds pack's id names the folder its picks are kept in
+        {
+            std::string problem;
+            write(root / "clouds-pack" / "info.json", R"({"id":"../clouds","type":"clouds","name":"Clouds"})");
+            check(!viewer::cloud_pack::read(root / "clouds-pack", problem) && problem == "its id is not a plain name", "a cloud pack's id is not a way out of the mods' data folder");
+        }
+
+        // ---- ==== plants ==== the Plants pack: found by its info.json, its picks reach the renderer at once and are there again before the next map loads
+        {
+            const auto packs = root / "plants-packs", data = root / "plants-data";
+            fs::create_directories(packs / "plants" / "mod");
+            write(packs / "plants" / "info.json", R"({"id":"plants","type":"plants","name":"Plants"})");
+            check(!viewer::plant_pack::find({packs}), "a Plants folder without plants.bin is not a pack");
+            write(packs / "plants" / "mod" / "plants.bin", "x");
+            write(packs / "plants" / "info.json", R"({"id":"../plants","type":"plants","name":"Plants"})");
+            check(!viewer::plant_pack::find({packs}), "a pack's id is not a way out of the mods' data folder");
+            write(packs / "plants" / "info.json", R"({"id":"plants","type":"plants","name":"Plants"})");
+            const auto pack = viewer::plant_pack::find({packs / "nowhere", packs});
+            check(pack && fs::equivalent(pack->folder, packs / "plants" / "mod"), "the Plants pack is found, its models' folder with it");
+            const auto page_of = [](const std::string& id) -> const assets::HostSettingsScreen* {
+                for (const auto& s : assets::host_settings().screens) if (s.id == id) return &s;
+                return nullptr;
+            };
+            const auto reach = [](const render::HostPlants& p) { return std::pair(render::host_plants_reach(p.distance, p.greenery), render::host_plants_reach(p.shadow_distance, p.greenery)); };
+            const auto same = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+            modding::ModManager with(data);
+            with.add_pack_mod(viewer::plant_pack::mod(*pack));
+            with.load_all();
+            auto now = render::host_plants();
+            const auto* page = page_of("plants");
+            check(page && page->rows[1].text() == "High" && page->rows[2].text() == "Auto" && page->rows[4].text() == "70 %" && now.greenery == 3 && reach(now) == std::pair(4.f, 4.f) && same(now.wind, .7f),
+                  "Plants as it comes: Greenery High, both distances Auto (400 %), Plant Wind 70 %");
+            page->rows[1].change(-1); page->rows[1].change(-1);
+            check(render::host_plants().greenery == 1 && reach(render::host_plants()) == std::pair(1.f, 1.f), "Auto is 100 % on Low");
+            page->rows[1].change(-1); // (round to Ultra)
+            page->rows[2].change(-1); // (round to the last)
+            page->rows[3].change(1);
+            for (int k = 0; k < 7; ++k) page->rows[4].change(-1);
+            now = render::host_plants();
+            check(now.greenery == 4 && page->rows[2].text() == "400 %" && page->rows[3].text() == "50 %" && page->rows[4].text() == "0 %" && reach(now) == std::pair(4.f, .5f) && same(now.wind, 0.f),
+                  "Greenery Ultra, Plant Distance 400 %, Plant Shadow Distance 50 % and Plant Wind 0 % at once");
+            render::set_host_plants({});
+            viewer::plant_pack::carry_saved(*pack, data);
+            now = render::host_plants();
+            check(now.greenery == 4 && reach(now) == std::pair(4.f, .5f) && same(now.wind, 0.f), "and again before the next map loads");
+            check(viewer::plant_pack::saved_on(*pack, data), "on as it comes");
+            with.set_enabled("plants", false);
+            check(!viewer::plant_pack::saved_on(*pack, data), "switched off, the next map loads with the game's own plants");
+            render::set_host_plants({});
         }
 
         // ---- ==== packs ==== Weather / Christmas without their pack: greyed out on the Mods list and not started, whatever the choice
