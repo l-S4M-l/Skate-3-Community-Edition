@@ -8848,6 +8848,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         struct HomWipe { std::uint64_t tick = ~0ull; bool over = false, countdown = false, teleport = false; float response = 0.f; std::optional<bool> airborne; } hom_wipe;
         std::array<float,2> hom_gesture{}; // PhysOut Trick wipeout gesture X / Y of the latest tick (Processed2916 / 2920), the body tweaks' input
+        bool hom_effect_on=false; // the external-input word's bit 4 of the latest tick: a bail's Hall of Meat score is on show
         bool hom_camera_slowmo=false; // the camera subject's IsBrokenBoneSlowMo (Skate 2 port publication.rs: output +200 > 0 and bit 4)
         gs::ScoreFeed score_feed; // TU3 ScoreModule port (research/SCORING_1TO1.md); replaces trick_feed's provisional scoring
         score_feed.relabel=[](std::string_view c,std::string label){ // ==== trick packs ==== the kickflip names of a pack trick
@@ -9155,6 +9156,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         online_play::Rig online_rig;online_play::SkinBinding online_skin;std::vector<online_play::SkinBinding> online_puppet_skins;
         struct OnlineBoard{bool read=false,trucks_sent=false;std::size_t slots=0;board_wheel_spin::Rig rig;board_wheel_spin::State state;}; // ==== online ==== (board_wheel_spin.hpp) each puppet's own board: they ride different ones
         std::vector<OnlineBoard> online_boards;
+        online_looks::WornLog online_worn;std::optional<std::uint64_t> online_replay_tick; // ==== replay editor online ==== what the others wore when, and the tick the editor shows (none: it is closed)
         online_looks::Board online_look_board;online_look_board.reset(online_puppets,online_local_key=="default"?online_local_key:std::string("own")); // (the copies ride the stock board: a player with this game's own look is built too, for his board) ==== online ==== which skater each puppet shows (declared after the viewer: a build in flight ends before it)
         bool online_vote_asked=false;int online_vote_last=1; // ==== online ==== the local player's vote on the run being rated (OK until a press)
         bool online_lobby_board=false; // ==== online ==== the lobby panel is up (the leaderboard HUD outside a round)
@@ -9173,6 +9175,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== online ==== spectating in free skate (HOST: the Skate 2 Rust port's Player List > Spectate, which TU3 does not have; user,
         // 2026-11-30: "spectating in freeplay doesnt work"): the watched player's user id (0: none), frames his view has been missing,
         // the local skater stands still meanwhile (online_free_pinned), and the players whose view can be shown (the list's row).
+        std::optional<int> online_watched_bail; // ==== Hall of Meat ==== the score so far of the watched player's bail (none: no bail, or nobody watched)
         std::uint64_t online_free_watch=0;int online_free_lost=0;bool online_free_pinned=false;std::set<std::uint64_t> online_watchable;
         skate3::modding::MusicButton music_button; // ==== Media Controls mod ==== LB + A: the music's A or the skater's
         assets::PadCombo online_spectate_combo;bool online_spectate_next=false; // LB + B: watch the next one
@@ -13216,6 +13219,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                             {const auto* running=mission_host?mission_host->active_mission():nullptr; // HOST: a career challenge = 0x1C0
                              bit4=running?running->family=="hall_of_meats":menu->game_settings().hom_mode==1;}}
+                        hom_effect_on=bit4;
                         const bool slowmo=bit4&&hom_bonus->broken_bone_slowmo();
                         if(slowmo&&!hom_camera_slowmo)std::cout<<"HOM broken-bone slow motion (camera WipeOut.SlowMo, shake) at tick "<<lab.ticks()<<'\n';
                         hom_camera_slowmo=slowmo&&!(realistic_now.on&&realistic_now.tune_on(skate3::Tune::no_bone_slowmo)); // (==== Realistic Mod ==== Disable Bone Breaking Slowmo)
@@ -13862,11 +13866,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 online_host->sim_tick(pt);online_show_tick();
                 if(wipeout){auto online_bail_limit=online_host->running()?online_host->bail_limit_seconds():std::nullopt; // the round's wipeout limit, into the physics
-                    { // test aid (HOST): SKATE3_ONLINE_TEST_BAIL=<round tick>[:<limit seconds>[:<up m/s>]] requests a wipeout (reason 16) at that tick of a round and can shorten the limit (0 = keep). With <up m/s> it bails on every turn of this game's own, <round tick> ticks after the round lets the skater go, thrown up so the fall breaks bones
-                        static float online_bail_throw=0.f;static const std::pair<long,float> online_bail_test=[]{std::pair<long,float> v{-1,0.f};
+                    { // test aid (HOST): SKATE3_ONLINE_TEST_BAIL=<round tick>[:<limit seconds>[:<up m/s>]] requests a wipeout (reason 16) at that tick of a round and can shorten the limit (0 = keep). With <up m/s>[:<ahead m/s>:<spin rad/s>] it bails on every turn of this game's own, <round tick> ticks after the round lets the skater go, thrown up (the way the camera looks, head over heels) so the fall breaks bones
+                        static float online_bail_throw=0.f,online_bail_ahead=0.f,online_bail_spin=0.f;static const std::pair<long,float> online_bail_test=[]{std::pair<long,float> v{-1,0.f};
 #ifndef SKATE3_PLAYTEST_BUILD
                             char* e=nullptr;std::size_t n=0;
-                            if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_BAIL")==0&&e&&*e){char* online_rest=nullptr;v.first=std::strtol(e,&online_rest,10);if(online_rest&&*online_rest==':')v.second=std::strtof(online_rest+1,&online_rest);if(online_rest&&*online_rest==':')online_bail_throw=std::strtof(online_rest+1,nullptr);}
+                            if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_BAIL")==0&&e&&*e){char* online_rest=nullptr;v.first=std::strtol(e,&online_rest,10);if(online_rest&&*online_rest==':')v.second=std::strtof(online_rest+1,&online_rest);for(float* online_to:{&online_bail_throw,&online_bail_ahead,&online_bail_spin})if(online_rest&&*online_rest==':')*online_to=std::strtof(online_rest+1,&online_rest);}
                             std::free(e);
 #endif
                             return v;}();
@@ -13875,7 +13879,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(online_bail_test.first>=0&&online_host->running()&&(online_bail_throw>0.f?online_host->own_turn_ticks()==online_bail_test.first:!online_bail_done&&static_cast<long>(online_host->processed())>=online_bail_test.first)){online_bail_done=true;
                             wipeout->requests.request(16,0.f);
 #if defined(SKATE3_HAS_SKATER_DRIVES)
-                            if(online_bail_throw>0.f)if(auto* online_actor=lab.skater())for(auto& part:online_actor->state.parts){part.body[9]=std::bit_cast<std::uint32_t>(online_bail_throw);part.body[43]=0;}
+                            if(online_bail_throw>0.f)if(auto* online_actor=lab.skater()){
+                                const float online_yaw=online_own_camera?online_own_camera->yaw:0.f,ax=std::sin(online_yaw),az=std::cos(online_yaw),w=online_bail_spin; // turns about up x ahead = (az, 0, -ax)
+                                const auto online_mid=online_actor->state.parts[23].body;
+                                for(auto& part:online_actor->state.parts){auto& b2=part.body;const float y=f(b2[5])-f(online_mid[5]),along=(f(b2[4])-f(online_mid[4]))*ax+(f(b2[6])-f(online_mid[6]))*az;
+                                    const auto put=[&](std::size_t at,float v){b2[at]=std::bit_cast<std::uint32_t>(v);};
+                                    if(online_bail_ahead!=0.f||w!=0.f){const float go=online_bail_ahead+w*y;put(8,ax*go);put(10,az*go);put(12,w*az);put(13,0.f);put(14,-w*ax);}
+                                    put(9,online_bail_throw-w*along);b2[43]=0;}}
 #endif
                             std::cout<<"ONLINE_CHALLENGE test bail requested at round tick "<<online_host->processed()<<" (lab tick "<<lab.ticks()<<")\n";}
                         if(wipeout->turn_bail_limited!=online_bail_seen){online_bail_seen=wipeout->turn_bail_limited;
@@ -15049,6 +15059,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // boneless (600..602), a bail (300) or on foot: the receivers' take-off and landing edges follow this.
                 online_ar.is_skateboard_airborne=online_ar.physics_state>=200&&online_ar.physics_state<300&&online_ar.num_wheels_in_contact==0;
                 online_ar.is_wiping_out=air==Air::wipeout;
+                online_ar.hom_bail_in_progress=party_bail_on;online_ar.hom_effect_enabled=hom_effect_on;online_ar.hom_score=static_cast<std::uint32_t>(std::max(0,party_bail_score)); // ==== Hall of Meat ==== for who watches (a lobby's spectator gets no facts)
                 online_ar.is_manual=audio_manual_balance;online_ar.is_foot_braking=audio_braking;
                 online_ar.is_physically_pushing=audio_push_contact;online_ar.is_generally_pushing=graph_pushing&&!is_biped(state);
                 // ==== online sound ==== (user, 2026-12-05: "fix online audio client to client") what the receivers' Contacts reads for
@@ -20710,14 +20721,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // UpdateHoM 0x82774828 writes the score each tick of the bail, ReactivateScoring 0x82774648 hides it at the recovery.
                 // HOST: a career challenge running stands for 0x1C0 (the mission host keeps no Hall of Meat flag).
                 const auto* hom_running=mission_host?mission_host->active_mission():nullptr; // ==== custom maps ==== and in a custom map's Hall of Meat box
-                const bool word_200=!menu->active()&&(hom_running?custom_set.has(hom_running->id)&&hom_running->family=="hall_of_meats":menu->game_settings().hom_mode==1);
-                if(party_bail_on&&!hom->showing()&&word_200&&!party_hom_bail){hom->set({});hom->show(true);std::cout<<"FREE_SKATE HoM score shown\n";}
-                if(party_bail_on)party_hom_bail=true;
+                const bool word_200=!menu->active()&&(online_watched_bail||(hom_running?custom_set.has(hom_running->id)&&hom_running->family=="hall_of_meats":menu->game_settings().hom_mode==1));
+                const bool bail_on=party_bail_on||online_watched_bail; // ==== online ==== or the one of the player who is watched (his total alone: the rows are not sent)
+                if(online_watched_bail)party_hom_metrics={};
+                if(bail_on&&!hom->showing()&&word_200&&!party_hom_bail){hom->set({});hom->show(true);std::cout<<"FREE_SKATE HoM score shown"<<(online_watched_bail?" (the watched player's)\n":"\n");}
+                if(bail_on)party_hom_bail=true;
                 else if(party_hom_bail){party_hom_bail=false;if(hom->showing()){hom->show(false);const auto& m=party_hom_metrics;
                     std::cout<<"FREE_SKATE HoM score hidden ("<<party_bail_score<<"; speed "<<m.scores[0]<<" ("<<m.values[0]<<" m/s), drop "<<m.scores[1]<<" ("<<m.values[1]
                              <<" m), air "<<m.scores[2]<<" ("<<m.values[2]<<" s), duration "<<m.scores[3]<<" ("<<m.values[3]<<" s), rotation "<<m.scores[4]<<" ("<<m.values[4]
                              <<" deg), body tweaks "<<(hom_bonus?hom_bonus->body_tweak_score():0u)<<")\n";}}
-                if(hom->showing()){hom->units=menu->game_settings().units;assets::HudHomScoringScreen::Data d;d.score=party_bail_score;
+                if(hom->showing()){hom->units=menu->game_settings().units;assets::HudHomScoringScreen::Data d;d.score=online_watched_bail?*online_watched_bail:party_bail_score;
                     for(std::size_t i=0;i<5;++i){d.bonus_scores[i]=party_hom_metrics.scores[i];d.bonus_data[i]=party_hom_metrics.values[i];}
                     hom->set(d);}
             }
@@ -22350,6 +22363,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                     const std::string line=std::string("APT_TRACE ")+(d.text?"TEXT ":(d.texture==0xffffffffu?"SOLID ":"BITMAP "))+colour+(d.glow?" glow ":" ")
                                         +(d.text?"["+d.font+"] ":"slot "+std::to_string(d.texture)+" ")+path+" {"+std::string(d.instance?std::string(d.instance->movie().asset->source):std::string())+"}";
                                     if(apt_trace_seen.insert(line).second)std::cout<<line<<'\n';});}}
+                        else if(action.starts_with("look="))online_play::Session::instance().set_local_look(online_play::net::encode_skate3_look({online_play::net::Skate3Look::Kind::Marquee,action.substr(5)})); // test aid (HOST): the other players see this pro from now on
                         else if(action=="replay"){if(!menu->active())menu->toggle();menu->open_screen("ReplayEditor");} // ==== replay editor ==== Create > Replay Editor (StartHub option 0)
                         else if(action.starts_with("screen=")){if(!menu->active())menu->toggle();if(!menu->open_screen(action.substr(7)))std::cout<<"MENU_INPUT no screen "<<action.substr(7)<<'\n';} // a crossbar row's screen (e.g. Extras)
                         else if(action.starts_with("host=")){if(!menu->active())menu->toggle();std::cout<<"MENU_INPUT host screen "<<action.substr(5)<<(menu->open_host_screen(action.substr(5))?" open":" refused")<<'\n';} // test aid (HOST): a Game Settings > Mods page by its key (core:mods/custom-challenges.maker)
@@ -25933,6 +25947,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // online (TU3 signs in when an online feature is picked); the session turns on for this run and the block below
                 // shows the EA Nation popup (pick the row again once signed in).
                 if((online_menu_state->picked||menu->pause_frontend().online_action()=="OnlineTeam")&&!online_play::Session::instance().enabled())online_play::Session::instance().sign_in(); // (OnlineTeam: Join By Code)
+                online_watched_bail.reset();
                 if(auto& online=online_play::Session::instance();online.enabled()){ // ==== online ==== (online_play.hpp)
                     online.set_ride_options(replay::demo::mod_option::tagged(tick_options)); // ==== skater tags ====
                     online.set_held_still(online.in_game()&&menu&&menu->replay_active()); // ==== replay editor online ==== the game is held under the editor
@@ -26058,7 +26073,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // ends on B / Backspace, when the player is gone (1.5 s without a view of him), when this game starts a round, or
                     // when the session ends. Frames of any player arrive here, in a round or not, so a round can be watched from the lobby.
                     online_watchable.clear();
-                    for(const auto& online_v:online_views)if(!online_v.pose.empty()&&online_v.camera&&!online_v.turn_wait)online_watchable.insert(online_v.user_id); // (nobody watches one who is not drawn)
+                    for(const auto& online_v:online_views)if((!online_v.pose.empty()||online_v.held)&&online_v.camera&&!online_v.turn_wait)online_watchable.insert(online_v.user_id); // (nobody watches one who is not there)
                     const online_play::RemoteView* online_free_view=nullptr;
                     {static const bool online_test_spectate=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_SPECTATE")==0&&e&&*e=='1';std::free(e);return on;}();
                         static bool online_test_spectated=false; // test aid (HOST): SKATE3_ONLINE_TEST_SPECTATE=1 spectates the first player that can be watched, once
@@ -26117,7 +26132,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const bool online_free_stop_key=!caster&&((online_free_b&&!online_free_b_before)||(!online_chat_keys&&viewer.key_pressed(VK_BACK)));
                         online_free_b_before=online_free_b;
                         bool online_free_held=false; // ==== steady ==== they are there, only not shown just now
-                        for(const auto& online_v:online_views)if(online_v.user_id==online_free_watch){online_free_held=online_v.held;if(!online_v.pose.empty()&&online_v.camera)online_free_view=&online_v;break;}
+                        for(const auto& online_v:online_views)if(online_v.user_id==online_free_watch){online_free_held=online_v.held;if(online_v.camera)online_free_view=&online_v;break;}
                         online_free_lost=online_free_view||online_free_held?0:online_free_lost+1;
                         const char* online_free_end=online_free_stop_key?"Stopped watching":!online.in_game()?"":(online_host&&online_host->running())?"Your round started: no longer watching":online_free_lost>90?"The player you watched is gone":nullptr;
                         if(online_free_end){online_free_watch=0;online_free_view=nullptr;online_free_lost=0;
@@ -26128,6 +26143,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const bool online_watching=online_round_watching||online_free_view;
                     const auto online_is_watched=[&](const online_play::RemoteView& online_v){return (online_round_watching&&online_v.round_index==online_view_player)||(online_free_view&&online_v.user_id==online_free_watch);};
                     online_spectate_previous=online_watching?online_spectate_camera:std::nullopt;online_spectate_camera.reset();online_spectate_focus.reset();
+                    if(online_round_watching)online_watched_bail=online_host->watched_bail(); // ==== Hall of Meat ====
+                    else if(online_free_view&&online_free_view->audio&&online_free_view->audio->hom_bail_in_progress&&online_free_view->audio->hom_effect_enabled)online_watched_bail=static_cast<int>(std::min<std::uint32_t>(online_free_view->audio->hom_score,99999999u));
                     // ==== online ==== the other players' sound: TU3's second CSTATE_Player (BoardRollingAudio::set_remote_board).
                     // CSTATEMGR_Player::UpdateParams attaches another skater within 30 m of microphone 0 (the listener: the camera
                     // here; the Skate 2 Rust port's PlayerManager, player/mod.rs in_range) and plays it from its audio record. HOST:
@@ -26236,15 +26253,22 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(online_look_board.size()){
                         const double online_look_now=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
                         bool online_look_waiting=false; // a recipe not taken up yet (the worker is busy)
-                        for(const auto& view:online_views){
+                        // ==== replay editor online ==== (a player, 2027-01-01: "their outfits get updated in real time and you can see the
+                        // change even in replay") in the editor each puppet has the look it was recorded with, and the newest again after it
+                        struct OnlineWearer{int puppet;std::uint64_t user_id,look_serial;const std::string& name;const online_play::net::Bytes* bytes;};
+                        std::vector<OnlineWearer> online_wearers;
+                        if(online_replay_tick){for(std::size_t k=0;k<online_look_board.size();++k)if(const auto* w=online_worn.at(static_cast<int>(k),*online_replay_tick))online_wearers.push_back({w->puppet,w->user_id,w->look_serial,w->name,&w->bytes});}
+                        else for(const auto& v:online_views)online_wearers.push_back({v.puppet,v.user_id,v.look_serial,v.name,online.look(v.user_id)});
+                        for(const auto& view:online_wearers){
                             if(view.puppet<0||static_cast<std::size_t>(view.puppet)>=online_look_board.size())continue;
                             auto& online_slot=online_look_board.slot(static_cast<std::size_t>(view.puppet));
                             if(online_slot.user!=view.user_id){online_slot.user=view.user_id;online_slot.serial=0;online_slot.settled=true;online_slot.since=online_look_now;} // another player took the slot
                             if(view.look_serial==0||online_slot.serial==view.look_serial)continue;
                             if(online_look_board.swapping(static_cast<std::size_t>(view.puppet)))continue; // its last look is on its way in: this one after it
                             if(online_look_board.busy()){online_look_waiting=true;continue;}
-                            const auto* online_bytes=online.look(view.user_id);
+                            const auto* online_bytes=view.bytes;
                             if(!online_bytes)continue;
+                            if(!online_replay_tick)online_worn.put({demo_tick,view.puppet,view.user_id,view.look_serial,view.name,*online_bytes});
                             auto online_look=online_play::net::decode_look(*online_bytes);
                             std::string online_key=online_looks::key_of(online_look,*online_bytes);
                             if(online_look.format==online_play::net::DecodedLook::Format::Skate3&&online_look.skate3.kind==online_play::net::Skate3Look::Kind::Created){
@@ -26404,7 +26428,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             for(const auto& online_step:view.hud_steps)if(score_feed.watched_step(online_step,online_watched_input,online_ev))menu->trick_display_screen()->publish(online_watched_input,online_ev);
                             if(score_feed.watched_step({*view.hud_latest,{}},online_watched_input,online_ev))menu->trick_display_screen()->publish(online_watched_input,online_ev);
                         }
-                        if(online_watching&&online_is_watched(view)&&view.camera&&!view.pose.empty()){
+                        if(online_watching&&online_is_watched(view)&&view.camera){ // (==== steady ==== their skater may be hidden for now: the view stays with them)
                             const Mat4& m=*view.camera;FreeFlyCamera sc;sc.position={m[12],m[13],m[14]};
                             const Vec3 at=render::normalize(Vec3{m[8],m[9],m[10]}),up_cam=render::normalize(Vec3{m[4],m[5],m[6]});
                             sc.yaw=std::atan2(at.x,at.z);sc.pitch=std::asin(std::clamp(at.y,-1.f,1.f));
@@ -27562,13 +27586,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             }
                             // Hall of Meat's bail score (hud2/homscoring, Party Play's host): up from the start of the local skater's bail while the
                             // round has the HoM visuals on, the score each tick (the round's own held HoM score, what its script reads) with
-                            // the five metric / bonus rows as Party Play's, down when the skater recovers.
-                            if(auto* online_hom=menu->hud_homscoring_screen()){const bool online_bailing=online_idle_tick.wipeout_state;
-                                if(online_bailing&&!online_hom->showing()&&online_host->hom_visuals_enabled()&&!online_hom_bail){party_hom_metrics={};online_hom->set({});online_hom->show(true);std::cout<<"ONLINE_CHALLENGE HoM score shown\n";}
+                            // the five metric / bonus rows as Party Play's, down when the skater recovers. In another player's turn the total of that
+                            // player's bail, from the facts (user 2027-01-01: "we can't see their points").
+                            if(auto* online_hom=menu->hud_homscoring_screen()){const bool online_other=online_host->view_player()!=online_host->local();const bool online_bailing=online_other?online_watched_bail.has_value():online_idle_tick.wipeout_state;
+                                if(online_bailing&&!online_hom->showing()&&online_host->hom_visuals_enabled()&&!online_hom_bail){party_hom_metrics={};online_hom->set({});online_hom->show(true);std::cout<<"ONLINE_CHALLENGE HoM score shown"<<(online_other?" (the watched player's)\n":"\n");}
                                 if(online_bailing)online_hom_bail=true;
                                 else if(online_hom_bail){online_hom_bail=false;if(online_hom->showing()){online_hom->show(false);const auto& online_hm=party_hom_metrics;
                                     std::cout<<"ONLINE_CHALLENGE HoM score hidden ("<<online_host->hom_wipeout_score()<<"; bonus speed "<<online_hm.scores[0]<<", drop "<<online_hm.scores[1]<<", air "<<online_hm.scores[2]<<", duration "<<online_hm.scores[3]<<", rotation "<<online_hm.scores[4]<<")\n";}}
-                                if(online_hom->showing()){online_hom->units=menu->game_settings().units;assets::HudHomScoringScreen::Data online_hom_data;online_hom_data.score=static_cast<int>(online_host->hom_wipeout_score());
+                                if(online_hom->showing()){online_hom->units=menu->game_settings().units;assets::HudHomScoringScreen::Data online_hom_data;online_hom_data.score=online_other?online_watched_bail.value_or(0):static_cast<int>(online_host->hom_wipeout_score());
                                     for(std::size_t online_i=0;online_i<5;++online_i){online_hom_data.bonus_scores[online_i]=party_hom_metrics.scores[online_i];online_hom_data.bonus_data[online_i]=party_hom_metrics.values[online_i];}
                                     online_hom->set(online_hom_data);}
                             }
@@ -28492,6 +28517,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     lw_system->pose_replay(v,prev?&prev->frame:nullptr,cur->frame,s.extra_percent,{c.position.x,c.position.y,c.position.z},replay::math::placement_blend);};
                 menu->replay_frame(viewer,test?replay_test_pad:pad_state.Gamepad,test||found_slot>=0,options.screenshot?1.0/60.0:frame_seconds);
                 menu->replay_editor().extras=nullptr;
+                if(online_play::Session::instance().in_game()){ // ==== replay editor online ==== the others as recorded: their looks (the next frame) and the shade under their boards
+                    online_replay_tick=menu->replay_editor().shown_tick();
+                    std::vector<Mat4> decks;
+                    for(std::size_t k=0;k<online_puppets&&online_first+2*k+1<viewer.extra_actor_count();++k)
+                        if(const auto* deck=board_wheel_spin::deck_of(k<online_boards.size()?online_boards[k].rig:board_wheel_spin::Rig{},viewer.extra_actor_poses(online_first+2*k+1)))decks.push_back(*deck);
+                    viewer.set_other_decks(std::move(decks));}
                 cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== at the replayed head
                 // ==== replay sound ==== the recorded sound at the playhead while it plays, at its speed: this game's own recording, or a loaded
                 // file's (update_replay_sound; silence until it is there)
@@ -28499,7 +28530,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(viewer::audio::ReplaySound::get().follow(demo_render?std::nullopt:std::optional<double>(editor.shown_at()),editor.play_speed(),editor.recorder.holds_loaded(),std::clamp(menu->game_settings().sfx_volume,0.f,1.f))){if(!replay_sound_out)replay_sound_out=std::make_unique<viewer::audio::ReplaySoundOutput>();}
                 else replay_sound_out.reset();
                 lw_posed=false; // the live population is drawn again on the first frame after the editor (its sim state was never touched)
-            }else{replay_test_frames=0;if(replay_sound_out){viewer::audio::ReplaySound::get().follow(std::nullopt);replay_sound_out.reset();}}
+            }else{replay_test_frames=0;online_replay_tick.reset();if(replay_sound_out){viewer::audio::ReplaySound::get().follow(std::nullopt);replay_sound_out.reset();}}
             S3_RIDE_FRAME(viewer.player_tag()) // (ride_points.hpp)
             if(tas_run&&!(menu&&menu->replay_active())){ // ==== TAS scrubbing ==== a tick behind the game: its kept picture instead of the held game's
                 const auto& tas_held=tas_host::state().freeze; // (a seek under way: the picture the player was on, held until it is done)

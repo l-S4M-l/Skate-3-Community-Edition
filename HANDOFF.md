@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+WATCHING SOMEONE IN AN ONLINE HALL OF MEAT, THE OTHERS IN A REPLAY (2027-01-01, branch `meat-spectate` on CE main c1ab4d11, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; user: "hall of meat spectate breaks and we can't see their points", "shadows are a
+  bug when you have dynamic shadows on"; a player: "i can see players shadows skate by", "their outfits get updated in real time")
+- Their points: who watches a bail now has its score on the screen, the total alone (the rows are not sent). In a round from the facts
+  (online_challenge.hpp, `watched_bail`), for a spectator in a lobby or a free skate from the audio record, whose three Hall of Meat fields were sent empty.
+- The view: `keep_steady` took a skater flung off at hundreds of m/s for one that flashes, hid it and threw who watched back on their own skater for four
+  seconds. Going somewhere fast is no flash now; only to and fro is (ten times a second for the skater, its head and its board). A camera that does
+  flash stands still where it last was steady, and the view stays with the watched player while their skater is hidden.
+- The others in the Replay Editor: the soft shade under their boards stood at the live boards, and a look changed while it was open went on the recorded
+  skater. Both are the recording's now (research/REPLAY_EDITOR.md section 8).
+- The Game row's help text on the Online Challenge Map and in Party Play's Versus Options ran out of its box: the list of games is gone from it.
+- Checked: full build, 300 tests pass (4 skipped: discs). Two hidden games on a local server: six bails in a row, both see the other's score count up and
+  go once; the old build showed lone shades in the editor, this one none, and the looks go back with the timeline. 139 saved clips (272,000 frames)
+  through the real `keep_steady`: ordinary play never held, the clip "Crazy bail bug" keeps its skater and its view (before: both gone for 220 frames).
+- NOT checked: the join with `online-turn-skips` (clean, both touch online_challenge.hpp) is not built; a real Hall of Meat bail that broke the view (none
+  was sent; found from a saved online clip that did it); a video rendered across a change of outfit, where a few frames can be without that skater.
+
 NOBODY'S TURN IS SKIPPED WHEN SOMEBODY LEAVES OR COMES BACK (2027-01-01, branch `online-turn-skips` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
   session Online; user: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running"; merged into CE main 2027-01-01; not pushed)
 - The fault is in Skate 3's own scripts: the online 1-Up, and the Spot Battle where it runs on Skate 3's script. Skate 2's scripts do not have it.

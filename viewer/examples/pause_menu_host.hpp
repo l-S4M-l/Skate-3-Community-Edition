@@ -1716,8 +1716,7 @@ public:
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 if(filtering){ // ==== game filter ==== the Game row (A: the next game), as the online map's Versus Options
-                    std::string games;for(std::size_t g=1;g<party_filter_games_.size();++g)games+=(g>1?", ":"")+game_name(party_filter_games_[g]);
-                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places ("+games+") or all of them. A changes it.");
+                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places, or all of them. A changes it.");
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 const std::size_t places_from=category.children.size();

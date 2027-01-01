@@ -958,6 +958,11 @@ public:
     // the Rust port follows it (online_challenge.rs online_switch_camera). This game's own skater until then. When it is
     // another player, the game shows that player's own camera (the frames carry it): spectating.
     int view_player() const { return view_player_ < 0 ? local_ : view_player_; }
+    // ==== Hall of Meat ==== the score so far of a bail of the player the view is on (none: no bail; this game's own has its own meters)
+    std::optional<int> watched_bail() const {
+        const Seat* s = view_player() == local_ ? nullptr : seat(view_player());
+        return s && s->bailing ? std::optional<int>(s->hom) : std::nullopt;
+    }
     // ==== run end at real time ==== whether the turn in play is this game's own (main.cpp's game clock: the end of a run)
     bool local_turn() const { return (turn_players() >> local_) & 1; }
     // ==== online pose rate ==== (Wispp, SKATE3_ONLINE_POSE_RATE_FIX.md) the Rust port's Round::local_plays: this game's skater plays the
@@ -1451,7 +1456,8 @@ private:
         // What the natives read of the player.
         int hom = 0, spins = 0, air_first = -1, bones = -1;
         double sequence = 0.0, line_start = 0.0; // line_start: Time.GetVisualGameTick as the line began (sequencecomplete's StartTick)
-        bool in_air = false, almost_over = false;
+        bool in_air = false, almost_over = false, bailing = false;
+        int bail_rest = 0; // ticks after a bail in which the next one does not begin
         std::optional<net::MissionFrame> now; // ==== online ==== its frame of the tick being run (Skate 2 natives, S.K.A.T.E.)
         std::optional<Spots> spots;           // ==== team mode ==== Domination
         std::array<std::uint8_t, 14> line_types{}; // ==== team mode ==== its last line's tricks by Trick.eTrickType, and its last air (contests)
@@ -2115,6 +2121,8 @@ private:
             post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}, {"UsedSessionMarker", marker}, {"StartTick", V::number(s.line_start)}});
         }
         s.hom = static_cast<int>(f.hom_score);
+        s.bail_rest = s.bailing && !f.hom_bail_in_progress ? 30 : std::max(0, s.bail_rest - 1); // (the flag is back for two ticks as the skater is put on its feet: no new bail)
+        s.bailing = f.hom_bail_in_progress && !s.bail_rest;
         if (skate2_graph_) { // ==== online ==== Rust MF:401-415: once per bail, under 0.5 s to go, re-armed by wipeoutover
             if (!s.almost_over && f.is_wipeout_teleport_pending && f.time_until_wipeout_teleport < 0.5f) {
                 post_now("wipeoutalmostover", {{"PlayerID", pid}, {"TimeToTeleport", V::number(f.time_until_wipeout_teleport)}});
