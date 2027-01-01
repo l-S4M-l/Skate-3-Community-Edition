@@ -22,6 +22,24 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SEVEN PULL REQUESTS BY DAYTRYAN JOINED: 23, 24, 34, 35, 36, 45, 46 (2027-01-01, branch `prs-jan1` on CE main 762c7cbb, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "All seven", "merge em all the test instead of testing em all"; merged into CE main
+  2027-01-01; not pushed)
+- 34: a skater model is shown as soon as it has a pose (issue 32). 35: the back wheels spin the right way (issue 29). 36: a faster contact solver, the same to the
+  bit (part of issue 28). 46: a stopped video export leaves no ffmpeg and no half file behind.
+- 45: 1% low, GPU, CPU, ping and packet loss beside the FPS counter (Video Settings and the launcher; all off at first).
+- 23 Clouds and 24 Plants: support for two `.sce` packs. Without a pack the world shaders leave all of it out. The build makes `Clouds.sce` itself
+  (`build\<preset>\Clouds.sce`); `plants.bin` (some 200 MB) is not in the repository, so the Plants pack has to come from its author.
+- Changed while joining, as both sides had taken the same places: the plants' shade map is texture binding 35 (33 = soft ray shadows, 34 = clouds), 24 more
+  textures in map.frag; `soft_ground` is material bit 21 (18 to 20 = `host_plant`); a demo's "solid trunks" option is bit 32 (demo files store names, so
+  nothing changes in them).
+- Checked: full build, 301 of 301 tests; launcher tests (the 4 window-size ones fail without a screen, as before). Hidden stills at University's spawn against
+  4643b610: without a pack the same picture but for the back wheels (35). Clouds on: clouds and their shade are there, validation layer silent. GPU and CPU
+  show beside the FPS counter.
+- NOT checked: the Plants pack itself (not here), frame rates, an AMD or Intel card, 46 with a real export, 45's 1% low (the run was too short) and its
+  ping and packet loss online.
+- GitHub: all seven closed by hand, as 33 was. Reopen them right before main is pushed, so that GitHub marks them as merged.
+
 NO PLAYER BOX ON THE ONLINE CHALLENGE MAP (2027-01-01, branch `online-map-no-player-box` on CE main 4643b610, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; merged into CE main 2027-01-01, not pushed;
   user: "why is the playerlist visable here it shouldnt be that was the bug")
