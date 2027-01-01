@@ -22,6 +22,7 @@ from backend.plugins import PLUGIN_TYPE
 from backend.errors import ConfirmationRequired, LauncherError, ValidationError
 from backend.play_time import PlayTime, format_duration, format_last_played
 from backend.custom_maps import PACK as MAP_PACK
+from backend.reel import DEMO, REPLAY
 from backend.services import Services
 from generated.mainui import Ui_MainWindowForm
 from . import ui_scale
@@ -284,7 +285,7 @@ class MainWindow(QMainWindow):
         self.install_bar.setMinimumDuration(500); self.install_bar.setAutoReset(False)  # (a small mod is in before it would show)
         self.install_bar.setWindowFlag(Qt.WindowCloseButtonHint, False); self.install_bar.reset()  # (a new one shows itself unasked)
         self.install_progress.connect(self._show_install_progress)
-        self.drop_overlay = QLabel("Drop files here to install", self); self.drop_overlay.setObjectName("dropOverlay"); self.drop_overlay.setAlignment(Qt.AlignCenter); self.drop_overlay.hide()
+        self.drop_overlay = QLabel("Drop mods, maps or demos here to add them", self); self.drop_overlay.setObjectName("dropOverlay"); self.drop_overlay.setAlignment(Qt.AlignCenter); self.drop_overlay.hide()
         self.setAcceptDrops(True); self.navigate(0)
         self.content.setFocus()  # (else the window opens with the keyboard's ring on Home)
 
@@ -1163,8 +1164,8 @@ class MainWindow(QMainWindow):
             if path: self.services.profiles.export_profile(pid, Path(path))
 
     @staticmethod
-    def _installable(local: str) -> bool:  # an .sce / .zip package, an .s3map map pack, or a mod folder (info.json inside)
-        return bool(local) and (local.lower().endswith((".sce", ".zip", MAP_PACK)) or (Path(local).is_dir() and (Path(local) / "info.json").is_file()))
+    def _installable(local: str) -> bool:  # an .sce / .zip package, an .s3map map pack, a demo or saved replay, or a mod folder (info.json inside)
+        return bool(local) and (local.lower().endswith((".sce", ".zip", MAP_PACK, DEMO, REPLAY)) or (Path(local).is_dir() and (Path(local) / "info.json").is_file()))
 
     def dragEnterEvent(self, event: object) -> None:
         if any(self._installable(url.toLocalFile()) for url in event.mimeData().urls()):
@@ -1177,10 +1178,12 @@ class MainWindow(QMainWindow):
     def dropEvent(self, event: object) -> None:
         self.drop_overlay.hide()
         files = [Path(url.toLocalFile()) for url in event.mimeData().urls() if self._installable(url.toLocalFile())]
-        maps = [f for f in files if f.suffix.lower() == MAP_PACK]
-        self._install_mods([f for f in files if f not in maps])
+        maps = [f for f in files if f.suffix.lower() == MAP_PACK]; demos = [f for f in files if f.suffix.lower() in (DEMO, REPLAY)]
+        self._install_mods([f for f in files if f not in maps + demos])
         if maps:  # (after the drop: Explorer waits for it to return, and a map that is there already is asked about)
             self.navigate(self.CUSTOM_MAPS_PAGE); QTimer.singleShot(0, lambda: self.custom_maps.install(maps))
+        if demos:
+            self.navigate(self.REEL_PAGE); QTimer.singleShot(0, lambda: self.reel.add(demos))
 
     def _restore_geometry(self) -> None:
         settings = self.services.settings.load()["ui"]

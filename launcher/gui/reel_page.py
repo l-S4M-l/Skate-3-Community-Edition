@@ -1,8 +1,8 @@
 """The Reel page: the game's demos and saved replays (as skate.Reel > My Replays lists them), demos marked with the red recording dot, and
 the videos exported from them, marked with a play sign. A demo or replay is exported as a video (rendered by the game, hidden) or as a
-.s3demo; a video is played here (gui/video_player.py) or copied; each is renamed or removed (to the Recycle Bin, after asking). As a list or a
-grid of cards, all of them, only the PBs or only the videos, searched, and filtered by map and (PBs) by challenge.
-backend/reel.py."""
+.s3demo; a video is played here (gui/video_player.py) or copied; each is renamed or removed (to the Recycle Bin, after asking). Demos and
+saved replays dropped on the launcher's window are copied into the game's folders. As a list or a grid of cards, all of them, only the PBs or
+only the videos, searched, and filtered by map and (PBs) by challenge. backend/reel.py."""
 from __future__ import annotations
 
 import datetime
@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDi
 from backend import hotkeys, reel
 from backend.errors import LauncherError
 from .icons import icon
+from .saved_skaters_page import NO_GAME, chosen
 from .video_frame import video_frame
 from .video_player import VideoPlayer
 from .widgets import read_picture, start_hidden_game
@@ -68,7 +69,8 @@ def item_icons(entry: reel.ReelItem, picture: QImage) -> tuple[QIcon, QIcon]:
 
 ABOUT = ("Your demos (F9 / F10 in the game), saved replays (the Replay Editor's Save Replay) and videos, newest first. Demos have the red "
          "dot, videos the play sign. Export Video makes a video of a demo or replay: the game draws it out of sight into "
-         "gamedata\\videos, and it shows up here. Export Demo saves the demo file, to share it.")
+         "gamedata\\videos, and it shows up here. Export Demo saves the demo file, to share it. To add a demo somebody sent you, "
+         "drop its file anywhere on this window.")
 NO_VIDEOS = "No videos yet. Under All, pick a demo or saved replay and press Export Video."
 
 
@@ -233,6 +235,34 @@ class ReelPage(QWidget):
         entry = self._selected()
         if entry is None or not entry.video: return
         self.stack.setCurrentWidget(self.player); self.player.open(entry.path, entry.name)
+
+    # ---- add: demos and saved replays dropped on the window (MainWindow.dropEvent), copied into the game's folders
+    def add(self, files: list[Path]) -> None:
+        self.player.close_video()  # (the lists and their status line, not the video played in their place)
+        if not chosen(self.executable()):
+            self.status.setText(NO_GAME); return
+        executable = Path(self.executable()); added: list[Path] = []; known: list[Path] = []; problems: list[str] = []
+
+        def copy() -> None:
+            for file in files:
+                try:
+                    path, new = reel.add(file, executable); (added if new else known).append(path)
+                except LauncherError as exc: problems.append(str(exc))
+                except OSError as exc: problems.append(f"{file.name}: {exc.strerror}.")
+
+        def some(what: list[str], between: str) -> str:  # (a folder's worth of demos: not every name)
+            return between.join(what[:4]) + (f" and {len(what) - 4} more" if len(what) > 4 else "")
+
+        def done(_: object) -> None:
+            if added or known:  # the new one is seen, whatever was searched or filtered
+                self.all_button.setChecked(True); self.map_box.setCurrentIndex(0); self.search.clear(); self.view.clearSelection()
+            self.status.setText("\n".join(start + some(what, between) + end for start, what, between, end in (
+                ("Added ", [p.stem for p in added], ", ", "."), ("Already here: ", [p.stem for p in known], ", ", "."),
+                ("Not added: ", problems, " ", "")) if what))
+            self.refresh()
+            if added or known: self._pick((added or known)[-1])
+            for row in self.view.selectedItems(): self.view.scrollToItem(row)
+        self.status.setText("Adding…"); self.in_background(copy, done, lambda exc: self.status.setText(f"Not added: {exc}"))
 
     # ---- export: a copy of the video, the demo itself, or a saved replay's ride (its clip.s3demo)
     def choose_export(self) -> None:

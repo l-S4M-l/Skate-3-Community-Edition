@@ -1,8 +1,8 @@
-bloom_level	n:9
+bloom_level	n:10
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:medium
-fog_brightness	n:140
+fog_brightness	n:100
 fog_density	n:350
 fog_start	n:10
 fog_tint	n:1
@@ -10,11 +10,11 @@ foliage_season	s:original
 format	n:1
 god_ray_strength	n:9
 god_rays	b:1
-lamp_brightness	n:8
+lamp_brightness	n:12
 lamp_colour_hue	n:-1
 lamp_colour_saturation	n:1
 lamp_colour_value	n:1
-lamp_temperature_kelvin	n:3500
+lamp_temperature_kelvin	n:2800
 live_reflections	b:1
 name	s:Foggy Night
 neon_indicators	b:1
@@ -22,7 +22,7 @@ scene_refinements	b:1
 sky	s:Overcast.exr
 sky_brightness	n:-4
 sky_lighting	b:1
-sky_rotation	n:90
+sky_rotation	n:315
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:4

@@ -894,10 +894,69 @@ The picture's shirt: `shirt_buttonup_slvl_fc`, `volcom_lb02`: light blue, brown 
 - PROVISIONAL: the heights, the 2 cm and the test's limits, by eye and by those numbers.
 - Skate 2's tops take the collar step and the tuck (same fault, same functions), not the rest: they have targets of their own and some are worn over the
   undershirt. Skate 3 tops of the other gender (Both Genders) keep `fit_garment`.
-- Saved skaters in Skate 1 / Skate 2 clothes are built once again ("shirts 1" in the stamp, custom_cosmetics.cpp).
+- Saved skaters in Skate 1 / Skate 2 clothes are built once again (the "shirts" number in the stamp, custom_cosmetics.cpp; 2 since the sleeves below).
 - Open: in a deep crouch a 3 cm notch in the middle of the back hem of the long button-up and the sweater (Skate 3's tee is tied half to each thigh there); a fleck of skin at the back neckline of `tshirt_loose_slvl_nko` and a small notch behind the track jacket's stand-up collar (their edge ends inside Skate 3's
   thicker neck). Older: open jackets and the short-sleeve button-ups show the background at the bottom of a deep V, the tank top behind the neck: Skate 3's
   head has no skin that low, and nothing is worn under them.
+
+## Skate 1's long sleeves bulged at the forearm (HOST, 2026-12-29; user, with a picture: "fix these arms look ass whats with the big bulge")
+The picture's shirt: `tshirt_loose_slvl_nko`, the Alien Workshop owl. All 11 long-sleeve tops of Skate 1's Create-A-Skater had it, on a man and a woman.
+- Cause 1, the balloon: Skate 1's forearm is thicker than Skate 3's (round it, as a radius, 15 / 25 / 35 % of the way to the wrist: 47 / 46 / 44 mm against 42 / 40 / 38; equal
+  at the wrist, 26 to 27). A sleeve made over it was never taken in, so it stood 3 to 8 mm further off Skate 3's arm than off its own, over a tight cuff. Skate 2's tops
+  go through `retarget_garment`; Skate 1's never did. Now `take_in_sleeves` does it for the sleeves alone: none above the middle of the upper arm, in full from the elbow, none at
+  the cuff (moved there too, a heavy woman's palm came through it).
+- Cause 2, the dent below the elbow: under a long sleeve only the hand is worn, and the lower half of the sleeve took the skin weights of that piece's top edge (4 to 8 %
+  of it went with the hand, the rest with the end of the forearm; Skate 3's sleeves and arm spread the roll over ForeArmTwist and ForeArmTwist1). Now a long sleeve takes
+  Skate 3's long-sleeve tee's weights all the way (`CasLiveSkater::geometry`). Tried and left out: the tee's sleeves cut out as an arm part (a fold at the armpit), the hand's weights
+  blended in at the cuff (skin came through the loosest hoodie's again).
+- What is Skate 1's own: the sleeve is a loose one with an elastic cuff, the right one looser than the left. Taken in, the owl tee's forearm is within 1 to 5 mm of Skate 3's long
+  tee in the game's own stances, and exactly as far off the arm as Skate 1 made it (-0.05 mm; it was 4.5).
+- Skate 2's long sleeves do not have it: bent, their cloth stretches as Skate 2 made it (each against its own mesh in eight stances).
+- Skate 1's pros too (same day; user's picture of Eric's shirt, its cuffs wide): the ten long-sleeve tops among their clothes stood 5 to 7 mm too far off as well, the forearms of
+  Busenitz's and Rattray's hoodies folded open when the hand bent, and on a heavy skater every one was torn at the elbow (85 to 370 cm2 turned over: each point swelled as the nearest of
+  undershirt and arm piece). `sleeves_as`: only what hangs on the arms (its own weights, `weight_on_arms`) takes the tee's weights and its fat / thin shapes; the body stays as it
+  was, and the cuff keeps the shape of the hand under it. Tried and left out: the tee for the whole top (its hem swung up with the thighs; heavy, Eric's and Freeway's collars came
+  off the neck), the arms from the shoulder down (holes at the armpits), the tee's shapes to the end of the cuff (a heavy woman's hand through Gonzales's, 19 cm2), a second push outside
+  the hand (Boulala's shirt cuff mixed with his blazer's). Skate 2's pros do not have it (`retarget_garment`).
+- Eric's and Freeway's wide cuffs are Skate 1's own: unbuttoned, 24 to 26 mm off the wrist in its file, open up the forearm.
+- Numbers (ctest `collar_fit`, three more, the pros' ten by these only): sleeve further off the forearm than made 7.8 -> 1.9 mm (the same points on both: the games' elbows are 3 cm
+  apart), forearm cloth that goes with the hand 9.6 -> 0.5 %, sleeve torn on a heavy skater 371 -> 6.5 cm2; all 21 failed before.
+  Skin through the cuff, eight stances, three body shapes, both genders: level or better (loosest hoodie 12 -> 0 cm2; the most that is left 10, a heavy woman's palm by the track jacket's cuff, 9 before).
+  The pros': Rattray's hoodie 15 -> 1, Busenitz's 12 -> 0; five of the 60 rise by about 1 cm2; Boulala's tight shirt cuff keeps its slivers (13 cm2, 12.5 before).
+- Open: the pros' tops still have a ledge round the waist on a heavy skater (as before; the shop tops lost theirs by the tee's shapes, theirs would lose the collar: Eric's and Freeway's came off the back of the neck).
+- How the stances were made without the game: the bone matrices of its own clips (cac_edit_male.abin CAS_STAND*, OnBoard / OffBoard.abin), the twist joints by the recovered formula
+  (HAND_ANIMATION.md), a small drawing script. Left as rest-pose joints, the twists wreck even Skate 3's own arm: draw that first.
+- PROVISIONAL: the fades (50 to 100 % of the upper arm, 70 to 95 % of the forearm) and the test's limits.
+
+## The undershirt came through Skate 1's / Skate 2's tops; the Eric Shirt worn open (HOST, 2026-12-29; user, with two pictures: "fix this and make it openable pls")
+The pictures' shirt: `ip_eric__shirt`, the shirt of Skate 1's skater Eric (one mesh, 1138 points: it is not split by the bone limit as his trousers are). The black and red picture
+that came through is not his: it is Skate 3's undershirt with the T-shirt picked for it (Undershirt row). `kOpenTops` puts it under five of Skate 1's pros' tops, whose own tee
+was part of the outfit; ten of Skate 2's men's tops ask for it themselves.
+- Cause 1, the chest: `fit_garment_layered` moves each point by the mean of the moves round it, so beside a collar's folds the shirt ends a few mm short of clear of the undershirt.
+  Pushing it again crumples the collar (tried, left out). So the undershirt gives way: `tuck_undershirt` puts what is out through the top, or closer behind it than 6 mm, behind it, 12 mm
+  at most (without that end it followed the collar's deeper folds into the neck), at the middle and both ends of Body Shape; then the neck's skin behind both (`tuck_neck_flap`).
+- Cause 2, the hem: the undershirt is a loose tee that hangs lower and wider than the shirt. Under a top closed all round (Eric's, Fabio's jersey) only what shows at the neck is kept
+  (`trim_undershirt`). An open top's stays whole and hangs out below, as under Skate 3's own open shirts.
+- Cause 3, Body Shape: a Skate 1 pro's top took its shapes from the nearest of undershirt, arm and trousers (ledges at the waist and back), Skate 2's open tops swell less than Skate 3's
+  undershirt (the belly stood 5 cm out through their fronts). Both take Skate 3's long tee's now, as Skate 1's shop tops did (a Skate 2 top's thin end stays its own).
+  Not a pro's collar (`collar_as`): by the tee's, Eric's and Freeway's came off the back of a heavy neck (found by the sleeves' session); it keeps the undershirt's. The neck's skin goes behind a pro's top at both ends
+  too (`tuck_neck_flap`, as the shop tops': it lay over the backs of Boulala's blazer, Freeway's jacket and three more).
+- Bent, a Skate 1 pro's top over an undershirt takes the long tee's skin weights too: the undershirt's hem goes with the thighs, and the jeans came through the back. The
+  undershirt under it takes them as well, so both bend alike (by its own it came through Alex Chalmers' jacket on a heavy skater in a crouch, 72 cm2).
+- **Worn open:** a second wear style, `ip_eric__shirt_open` (`add_open_shirts`, `kOpenShirts`): Skate 3's own open shirt (`shirt_ls_buttonup_male_open`: its mesh, cloth, body shapes, the undershirt it
+  asks for) in Eric's pictures. The two games' maps are laid out alike, so nothing is remade: button line, chest logo, hem print, collar and sleeves land in place. No fit runs on it (`skate3_mesh`).
+  Its cuffs are Skate 3's buttoned ones, Eric's own are open. Left out: cutting Skate 1's mesh at its button line (it has a clean one): its cloth effect holds the front together.
+- Not for Skate 1's other 23 button shirts: tried on all, their maps are laid out a little differently (the collar's shadow on the shoulders, the short ones' prints on the wrong side). They
+  need their pictures laid out anew first. Skate 2's have open styles of their own.
+- A saved SKATER.P keeps the open style by its id; a player without Skate 1's files, or an older build, sees the slot's default, as for any item of that game.
+- Numbers, cm2 of undershirt through the top, the worst of 36 views, five stances and three body shapes, before -> after: Eric 53 -> 1, Fabio 57 -> 2, Alex Chalmers 111 -> 31 (heavy; standing 48 -> 1),
+  Jerry Hsu 10 -> 1.5, Seb 10 -> 9, Skate 2's ten: heavy, each one's worst, 98 .. 466 -> 13 .. 44, else as before or less. Skate 3's own open jackets read up to 47
+  standing (linings seen edge on) and 122 heavy. Trousers through Eric's back, sitting: 134 -> 0, heavy 35.
+- Every top of the game built with the old and the new code: Skate 3's 103 and its marquee characters' 53 are the same to the bit; changed are Skate 2's ten and Skate 1's pros' tops, no other.
+- ctest `undershirt_fit` (tools/deck_viewer/undershirt_fit_tests.cpp; needs SKATE1_DATA): 13 failures with the old code.
+- PROVISIONAL: 6 mm, 12 mm, the 5 cm kept round the neck, the test's limits.
+- Open: a woman in a man's open top gets no undershirt (as before, and in Skate 3's own men's ones); on the heaviest skater neck skin still lies over the back of Skate 1's
+  pros' plain T-shirts, as before (it is further out than `tuck_neck_flap` reaches).
 
 ## Marquee items of Skate 2 and Skate 1 (HOST, 2026-12-24; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items into the game pls")
 What is in the files, the counts and the per-character names: `research/MARQUEE_SKATE2_SKATE1.md`. The Skate 2 DLC packs hold no

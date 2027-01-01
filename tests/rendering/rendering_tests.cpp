@@ -1923,6 +1923,22 @@ void test_frustum_cull() {
     clusters[4].never_cull = true;
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.triangles == 10 && out.ranges.size() == 1 && out.ranges[0].first == 120, "A group wholly behind drops all but the never-culled");
+    { // ==== ray tracing ==== the sky's cube: only the sky, on every side, the resident cells' alone
+        std::vector<DrawCluster> sky(clusters.begin() + 4, clusters.begin() + 5);
+        sky.push_back(sky.front()), sky[1].first += sky[1].count, sky[1].residency = 1;
+        const auto sky_groups = group_clusters(sky);
+        const std::array<std::uint8_t, 2> gone{1, 0}, here{1, 1};
+        auto every_side = off;
+        every_side.resident = gone;
+        cull_clusters(sky, sky_groups, f, every_side, out);
+        require(out.triangles == 10 && out.ranges.size() == 1 && out.ranges[0].first == 120, "The sky behind the camera is in its cube, one of a cell that is not there is not");
+        every_side.resident = here;
+        cull_clusters(sky, sky_groups, f, every_side, out);
+        require(out.triangles == 20, "Both skies with both cells there");
+        require(sky_cube_faces(false, false, false, false) == 6 && sky_cube_faces(false, false, false, true) == 6, "The sky's cube is whole before its first use");
+        require(sky_cube_faces(true, false, false, false) == 1 && sky_cube_faces(true, false, false, true) == 0, "Then a face a frame, none in one more draw of it");
+        require(sky_cube_faces(true, true, false, false) == 6 && sky_cube_faces(true, false, true, false) == 6, "A rendered picture and lightning have this frame's sky on every side");
+    }
 
     // Islands of a map with a two-sided and a blended material in between: each island lands on one run of its list.
     assets::SkateMap map;

@@ -22,7 +22,7 @@ scene_refinements	b:1
 sky	s:Golden Hour.exr
 sky_brightness	n:-1
 sky_lighting	b:1
-sky_rotation	n:180
+sky_rotation	n:210
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:7

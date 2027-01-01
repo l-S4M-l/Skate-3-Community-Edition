@@ -13,6 +13,7 @@
 #include "skate3/replay/studio/fx.hpp"
 #include "skate3/replay/studio/project.hpp"
 #include "skate3/replay/studio/ui.hpp"
+#include "skate3/replay/take.hpp" // SkaterPick
 
 #include <array>
 #include <cstdint>
@@ -56,6 +57,8 @@ struct StudioLinks {
     std::vector<std::filesystem::path> fx_roots;               // folders of FX packs (installed mods, the player's own)
     std::function<std::string()> host_message;                 // a line the game has for the player ("" = none)
     std::function<bool()> sound_pending;                       // a loaded ride's sound is still being made (an export would be silent)
+    std::function<std::optional<SkaterPick>()> skater;         // the Look tab's "Skater" row (nullopt: none, the ride has one skater)
+    std::function<void(bool mine)> set_skater;
     std::filesystem::path videos_dir;                          // where Export Video writes its .mp4 files
     // The Graphics tab: the game's own Graphics Overhaul settings (an edit's "On" starts from them) and the mod's skies folder
     // (local/mod-data/graphics-overhaul/skies: .hdr / .exr panoramas).

@@ -31,7 +31,7 @@ def test_dropping_packages_shows_the_overlay_and_installs_each(qtbot, services, 
     files = [make_sce(tmp_path / f"drop{i}.sce", mod_id=f"drop_{i}") for i in range(3)]
     mime = QMimeData(); mime.setUrls([QUrl.fromLocalFile(str(f)) for f in files] + [QUrl.fromLocalFile(str(tmp_path / "notes.txt"))])
     window.dragEnterEvent(QDragEnterEvent(QPoint(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
-    assert window.drop_overlay.isVisibleTo(window) and window.drop_overlay.text() == "Drop files here to install"
+    assert window.drop_overlay.isVisibleTo(window) and window.drop_overlay.text() == "Drop mods, maps or demos here to add them"
     window.dropEvent(QDropEvent(QPointF(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
     assert not window.drop_overlay.isVisibleTo(window)
     qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)

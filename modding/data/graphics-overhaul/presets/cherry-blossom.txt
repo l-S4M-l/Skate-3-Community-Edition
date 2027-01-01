@@ -3,9 +3,9 @@ dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:light
 fog_brightness	n:100
-fog_density	n:60
-fog_start	n:80
-fog_tint	n:0
+fog_density	n:100
+fog_start	n:40
+fog_tint	n:4
 foliage_season	s:cherry_blossom
 format	n:1
 god_ray_strength	n:6
@@ -20,7 +20,7 @@ name	s:Cherry Blossom
 neon_indicators	b:1
 scene_refinements	b:1
 sky	s:Sunny Day.exr
-sky_brightness	n:0
+sky_brightness	n:-1
 sky_lighting	b:1
 sky_rotation	n:0
 street_lamps	s:auto

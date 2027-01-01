@@ -166,6 +166,15 @@ public:
         recorder.capture(time, cut, snapshot, joints, camera, hips, actors_from, extra);
         model.seconds = recorder.seconds();
     }
+    // The recording at `t` as this viewer draws it (its skins' rigs, read again when a skin or the recorded joint table changes).
+    Sample sample(const viewer::DebugViewer& viewer, double t) {
+        if (rigs_skins_ != viewer.skins() || rigs_joints_ != joint_names) {
+            rigs_ = Rigs(viewer, joint_names);
+            rigs_skins_ = viewer.skins();
+            rigs_joints_ = joint_names;
+        }
+        return recorder.sample(t, rigs_);
+    }
     // After the screens are made: the editor's view of the recording (the avatars at a take parameter), the world collision of
     // its cameras (User_ICELITEWorldManager: HandleCollision 0x82682D80 line tests, the TU3 camera fat-line query) and Flow
     // message 145 (leave the editor).
@@ -257,7 +266,7 @@ public:
         if (recorder.empty()) return false;
         normal_export(viewer); // ==== quick export ==== (before this frame is drawn: the sink takes it, or the file is closed)
         const auto& take = screen->take();
-        const auto s = recorder.sample(recorder.first() + take.param * take.length);
+        const auto s = sample(viewer, recorder.first() + take.param * take.length);
         shown_tick_ = s.tick;
         shown_at_ = recorder.tick_at(recorder.first() + take.param * take.length);
         viewer.publish(s.snapshot);
@@ -352,7 +361,7 @@ public:
         studio_export(viewer, pad);
         if (exit_) { exit_ = false; recorder.restore(); model.seconds = recorder.seconds(); viewer.set_replay_fx(std::nullopt); graphics_.restore(); st.close(); screen->set_suppressed(false); return true; }
         const double t = st.time();
-        const auto s = recorder.sample(recorder.first() + t);
+        const auto s = sample(viewer, recorder.first() + t);
         shown_tick_ = s.tick;
         shown_at_ = recorder.tick_at(recorder.first() + t);
         viewer.publish(s.snapshot);
@@ -541,6 +550,9 @@ private:
         }
     }
     viewer::DebugViewer* viewer_ = nullptr; // the viewer of the last editor frame (the cameras' collision)
+    Rigs rigs_;                             // sample()'s, and what they were read from
+    std::uint64_t rigs_skins_ = 0;
+    std::vector<std::string> rigs_joints_;
     bool exit_ = false;                     // Flow message 145 asked
     bool pad_seeded_ = false;               // frame() has handed the editor the pad it opened with
     std::uint64_t frames_ = 0;

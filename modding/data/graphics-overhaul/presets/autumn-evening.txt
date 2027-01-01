@@ -22,7 +22,7 @@ scene_refinements	b:1
 sky	s:Autumn Evening.exr
 sky_brightness	n:-2
 sky_lighting	b:1
-sky_rotation	n:210
+sky_rotation	n:180
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:4

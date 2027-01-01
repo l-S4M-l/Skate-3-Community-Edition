@@ -2,9 +2,9 @@ bloom_level	n:6
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:medium
-fog_brightness	n:95
-fog_density	n:110
-fog_start	n:40
+fog_brightness	n:110
+fog_density	n:170
+fog_start	n:20
 fog_tint	n:5
 foliage_season	s:autumn
 format	n:1
@@ -19,15 +19,15 @@ live_reflections	b:1
 name	s:Harvest Gold
 neon_indicators	b:1
 scene_refinements	b:1
-sky	s:Big Sky.exr
-sky_brightness	n:-2
+sky	s:Overcast.exr
+sky_brightness	n:-1
 sky_lighting	b:1
-sky_rotation	n:150
+sky_rotation	n:195
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:4
 sun_rays	b:0
-sun_temperature_kelvin	n:3000
+sun_temperature_kelvin	n:2800
 water_caustics	b:1
 water_crest_light	b:1
 water_fine_waves	b:1

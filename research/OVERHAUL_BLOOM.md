@@ -3,7 +3,8 @@
 User, 2026-12-29: "also pls add a bloom effect to the graphics overhaul". Branch `claude/overhaul-bloom-5d340b`, with main 4cf775ce (ray tracing) in it.
 HOST throughout: Skate 3 has none of this. Off by default, and off = the game as it was: no pass, no image, no pipeline.
 
-Settings: Game Settings > Mods > Graphics Overhaul > Bloom (`picture_bloom`, `picture_bloom_strength` in storage.txt and presets); the Replay Editor's Graphics
+Settings: Game Settings > Mods > Graphics Overhaul > Bloom (`picture_bloom`, `picture_bloom_strength` in storage.txt, never in a preset: user, 2026-12-29,
+"dont make it auto on btw make it like the dof"; a preset saved by the first version holds the keys, they are not read); the Replay Editor's Graphics
 tab, BLOOM (`picture_bloom` in an edit's `more`). In the code it is "picture bloom" (`==== picture bloom ====`), because `bloom` is the game's own and `light_bloom` the
 lamps' halos. That row was called Light Bloom; it is **Light Halos** now, same key (`bloom_level`), same effect.
 

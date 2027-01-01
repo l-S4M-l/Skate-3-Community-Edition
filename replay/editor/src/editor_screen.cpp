@@ -1312,6 +1312,12 @@ std::vector<std::pair<std::string, std::function<void(int step)>>> EditorScreen:
         });
     };
     on_off("HUD", model_.hud, model_.set_hud);
+    if (const auto pick = model_.skater && model_.set_skater ? model_.skater() : std::nullopt)
+        rows.emplace_back(!pick->problem.empty() ? "#Skater: Mine (Replay's not available)" : pick->mine ? "#Skater: Mine" : "#Skater: Replay", [this, pick = *pick](int) {
+            if (!pick.problem.empty()) { open_popup({"ID_COMMON_OK"}, "#" + pick.problem, nullptr, false); return; }
+            events.push_back(std::string("ReplayEditor: Skater ") + (pick.mine ? "Replay" : "Mine"));
+            model_.set_skater(!pick.mine);
+        });
     on_off("Other Fisheye", model_.other_fisheye, model_.set_other_fisheye);
     if (!model_.other_fisheye || model_.other_fisheye()) // (only the CE fisheye has a border)
         on_off("Fisheye Border", model_.fisheye_border, model_.set_fisheye_border);

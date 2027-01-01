@@ -1160,7 +1160,7 @@ int main() {
         check(!render::host_lighting().rays.any() && has(u"Not on this graphics card or driver"), "On a card without ray tracing the rows do nothing and the page says why");
         render::set_host_ray_tracing_missing("");
 
-        // ==== picture bloom ==== off by default, a page of its own; a preset that says nothing of it leaves it (below, with the presets)
+        // ==== picture bloom ==== off by default, a page of its own; never in a preset, as Depth of Field (below, with the presets)
         check(render::host_lighting().picture_bloom == 0.f, "Bloom starts off");
         open_graphics_section(GraphicsSection::bloom); // (the cursor starts on Bloom)
         check(has(u"Bloom") && has(u"Bloom Strength") && !has(u"Light Halos") && graphics_panel_fits(), "Bloom lists its rows within the viewport");
@@ -1994,6 +1994,22 @@ int main() {
         press(assets::FeInput::right);
         check(has(u"Live") && render::host_lighting().live_reflections && !render::host_lighting().baked_reflections,
               "Reflections: back to Live");
+        // ==== ray tracing ==== traced reflections take the cube maps' place: the row says so and cannot be picked, and the choice is there again after them
+        const auto traced_reflections = [&](assets::FeInput to) {
+            open_graphics_section(GraphicsSection::ray_tracing);
+            for (int i = 0; i < 3; ++i) press(assets::FeInput::down); // Sun Shadows, Lamp Shadows, Ambient Occlusion, Reflections
+            press(to);
+            open_graphics_section(GraphicsSection::enhancements);
+        };
+        traced_reflections(assets::FeInput::right);
+        check(render::host_lighting().rays.reflections && has(u"Ray Traced") && !has(u"Live"), "Reflections reads Ray Traced while the rays' are on");
+        press(assets::FeInput::down);
+        press(assets::FeInput::right);
+        check(render::host_lighting().live_reflections && !has(u"Baked Cube Maps"), "Reflections is passed by then: the picked source stays");
+        press(assets::FeInput::left);
+        traced_reflections(assets::FeInput::left);
+        check(!render::host_lighting().rays.any() && has(u"Live") && !has(u"Ray Traced"), "Reflections: Live again without the rays'");
+        press(assets::FeInput::down);
         press(assets::FeInput::down); // Foliage Season
         // (map.frag host_season reads the numbers: 1 spring .. 4 winter, 5 Cherry Blossom)
         for (const auto& [label, saved, number] : std::initializer_list<std::tuple<std::u16string_view, const char*, int>>{
@@ -2562,13 +2578,13 @@ int main() {
         // in the presets"), Street Lamps Auto (On stayed with the next sky picked), which lights the night looks only
         struct Look { std::u16string_view name; const char* sky; int lamps; }; // 0 off, 1 coming on at dusk, 2 lit
         static constexpr Look kLooks[] = {
-            {u"Autumn Evening", "Autumn Evening.exr", 0}, {u"Big Sky", "Big Sky.exr", 0}, {u"Blue Hour", "Blue Hour.exr", 2},
+            {u"Autumn Evening", "Autumn Evening.exr", 0}, {u"Big Sky", "Wide Sky.exr", 0}, {u"Blue Hour", "Blue Hour.exr", 2},
             {u"Bright Morning", "Bright Morning.exr", 0}, {u"Cherry Blossom", "Sunny Day.exr", 0}, {u"Driiftys Look", "Moonlit Night.exr", 2},
             {u"Golden Hour", "Golden Hour.exr", 0}, {u"Misty Dawn", "Misty Dawn.exr", 0}, {u"Moonlit Night", "Blue Night.exr", 2},
             {u"Overcast", "Overcast.exr", 0}, {u"Purple Night", "Purple Night.exr", 2}, {u"Red Night", "Red Night.exr", 2},
-            {u"Summer Haze", "Sunny Day.exr", 0}, {u"Sunny Day", "Sunny Day.exr", 0}, {u"Winter Day", "Big Sky.exr", 0},
+            {u"Summer Haze", "Sunny Day.exr", 0}, {u"Sunny Day", "Sunny Day.exr", 0}, {u"Winter Day", "Bright Morning.exr", 0},
             {u"City Dusk", "Golden Hour.exr", 1}, {u"First Light", "Misty Dawn.exr", 1}, {u"Foggy Night", "Overcast.exr", 2}, {u"Frozen Night", "Blue Night.exr", 1},
-            {u"Full Moon", "Sunny Day.exr", 2}, {u"Harvest Gold", "Big Sky.exr", 0}, {u"Neon Night", "Purple Night.exr", 2}, {u"Old Street Lamps", "Autumn Evening.exr", 2},
+            {u"Full Moon", "Sunny Day.exr", 2}, {u"Harvest Gold", "Overcast.exr", 0}, {u"Neon Night", "Purple Night.exr", 2}, {u"Old Street Lamps", "Autumn Evening.exr", 2},
             {u"Spring Morning", "Bright Morning.exr", 0}, {u"Toxic Green", "Green Night.exr", 2},
         };
         open_graphics_section(GraphicsSection::presets);
@@ -2641,7 +2657,9 @@ int main() {
             assets::HostGraphics untouched;
             check(!modding::graphics_preset("No Such Look", untouched, priv).empty() && untouched == assets::HostGraphics{}, "an unknown preset changes nothing");
         }
-        // ==== picture bloom ==== a preset that says nothing of Bloom (the shipped ones, any older one) leaves it as the player has it
+        // ==== picture bloom ==== Bloom is the player's own, as Depth of Field: no preset holds it, turns it off or turns it on (user
+        // 2026-12-29: "dont make it auto on btw make it like the dof")
+        check(night_file.find("picture_bloom") == std::string::npos && night_file.find("dof") == std::string::npos, "a saved preset says nothing of Bloom or Depth of Field");
         open_graphics_section(GraphicsSection::bloom);
         press(assets::FeInput::right);
         open_graphics_section(GraphicsSection::presets);
@@ -2651,11 +2669,15 @@ int main() {
         press(assets::FeInput::select);
         assets::host_graphics_settle();
         check(assets::host_graphics().sky.ends_with("Overcast.exr") && assets::host_graphics().picture_bloom == 1.f, "a shipped look loads with the player's Bloom still on");
-        press(assets::FeInput::up); // Saved Preset
+        open_graphics_section(GraphicsSection::bloom);
+        press(assets::FeInput::left);
+        write(night_preset, night_file + "picture_bloom\tb:1\npicture_bloom_strength\tn:9\n"); // one saved by the first Bloom, which wrote it
+        open_graphics_section(GraphicsSection::presets);
+        press(assets::FeInput::down); // Saved Preset
         pick_preset(u"Campus Night"); // back to it for the checks below
         press(assets::FeInput::down); // Load Preset
         press(assets::FeInput::select);
-        check(assets::host_graphics() == night_look, "Campus Night loads again after a shipped look");
+        check(assets::host_graphics() == night_look, "Campus Night loads again after a shipped look, and a preset with Bloom in it leaves Bloom off");
         write(root / "drop" / "logo.png", "not really a png");
         check(mm.file_drop(root / "drop" / "logo.png") && imported_logos.empty(), "a PNG outside Edit Skater is taken by Custom Logos but not imported");
         check(!mm.file_drop(root / "drop" / "notes.txt"), "a file no mod wants is left alone");
