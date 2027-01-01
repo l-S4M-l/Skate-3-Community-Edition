@@ -32,7 +32,7 @@ NOBODY'S TURN IS SKIPPED WHEN SOMEBODY LEAVES OR COMES BACK (2027-01-01, branch 
 - ONLY WHEN EVERY GAME IN THE ROUND HAS IT: each says so in its tick 0 notes; with a V.0.5.5 game or the Rust port in the round the old turns stay, the
   same for all. The log says "turns after a leave or a join: kept" or "the game's own". No server change.
 - Checked: new ctest `online_turns` (about 1,460 games with a leave, a join or both at every part of a run: nobody skipped; with the old rule hundreds are),
-  `online_round_load_retail` (three games' 1-Up, the runner leaves), full build without warnings, ctest 300 of 300;
+  `online_round_load_retail` (three games' 1-Up, the runner leaves), full build (one old warning, mixmap_runtime.hpp), ctest 300 of 300;
   console players on a local server (1-Up and Spot Battle, the runner vanishes and signs in again, one with an older game): right order, same states.
 - NOT checked: the whole game with a window, over the internet, a 1-Up / Spot Battle with more than four players, team games (they keep the old rule).
 - Left: the Rust port runs the same Skate 3 1-Up script; the fix would have to go there too before its players have it.
