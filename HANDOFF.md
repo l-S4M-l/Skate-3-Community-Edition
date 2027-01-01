@@ -37,6 +37,8 @@ SKATE 1 SET: THE 3x IN AN ONLINE SPOT BATTLE, AND A TESTER'S LIST (2027-01-01, b
 - Joined with GitHub main 8495a10e, then 28c3dbe1. With the kush pop fix on the second: built, 309 tests, stock gate 21 of 21, grinds 31 of 42 (29 before), the same spins (the 900s count).
   Launcher tests: 420 of 421; `test_grid_cards_share_out_the_row_and_list_rows_fill_it` fails now and then with the same code (the launcher is not touched here), and one run ended in a crash of the test program.
   NOT checked: a Spot Battle played online, the spins on a vert ramp, the measured tricks again after the fix.
+- Joined with main adb53742 (2027-01-01 evening; this branch is not in main): full build, 312 tests, launcher 463 passed and 5 skipped. Render Video plays the recorded frames now, so a demo whose physics
+  this PC cannot skate should render too (by the code, not tried); Validate and Export to Blender still say why they cannot. NOT checked on this join yet: the stock gate (running), a ride on the older sets.
 
 RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-world-reads` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`,
   session performance bugs; user sent GitHub issue 44: "vk fences bug again"; merged into CE main 2027-01-01; not pushed)
