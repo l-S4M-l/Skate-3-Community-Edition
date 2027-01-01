@@ -6136,6 +6136,7 @@ std::vector<Mat4> DebugViewer::character_joint_inverse_bind() const {
 }
 std::uint64_t DebugViewer::skins() const { return impl_->skins; }
 void DebugViewer::set_character_joint_poses(std::vector<Mat4> poses) {
+    if (!poses.empty()) impl_->options.defer_character_presentation = false; // the first pose is in: none after it hides the skater (the Object Dropper), and the frames are drawn
     // Joints added by replace_character after the host read the joint table ride on their nearest ancestor the host posed.
     if (const auto& c = impl_->character; c && !poses.empty() && poses.size() < c->skin->joint_names.size()) {
         const auto posed = poses.size();
