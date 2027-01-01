@@ -280,8 +280,20 @@ std::filesystem::path find_ffmpeg() {
     return {};
 }
 
+// Deletes a file of an encoder that was just stopped: Windows may hold it a moment longer (up to two seconds here).
+void remove_stopped(const std::filesystem::path& file) {
+    std::error_code ec;
+    for (int i = 0; i < 200; ++i) {
+        skate3::io::remove(file, ec);
+        if (!ec) return;
+        Sleep(10);
+    }
+}
+
 struct Ffmpeg final : Writer::Backend {
     HANDLE process = nullptr, pipe = nullptr;
+    // ffmpeg and what it starts: Chocolatey's and Scoop's ffmpeg.exe only starts the real one, which has the files open
+    const HANDLE job = CreateJobObjectW(nullptr, nullptr);
     std::filesystem::path exe, log, target, video_part, sound_part;
     std::uint32_t width = 0, height = 0;
     bool faststart = false;
@@ -341,6 +353,7 @@ struct Ffmpeg final : Writer::Backend {
             if (WaitForSingleObject(process, 2000) == WAIT_TIMEOUT) TerminateProcess(process, 1);
             CloseHandle(process);
         }
+        if (job) CloseHandle(job);
         if (wav.is_open()) wav.close();
     }
 
@@ -355,10 +368,12 @@ struct Ffmpeg final : Writer::Backend {
         si.hStdOutput = said != INVALID_HANDLE_VALUE ? said : nullptr;
         si.hStdError = si.hStdOutput;
         PROCESS_INFORMATION pi{};
-        const BOOL made = CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+        const BOOL made = CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &si, &pi);
         error = GetLastError();
         if (said != INVALID_HANDLE_VALUE) CloseHandle(said);
         if (!made) return nullptr;
+        if (job) AssignProcessToJobObject(job, pi.hProcess); // (before it can start another)
+        ResumeThread(pi.hThread);
         CloseHandle(pi.hThread);
         return pi.hProcess;
     }
@@ -444,11 +459,15 @@ struct Ffmpeg final : Writer::Backend {
     }
     void abandon() override {
         if (pipe) CloseHandle(std::exchange(pipe, nullptr));
-        if (process) { TerminateProcess(process, 1); WaitForSingleObject(process, 5000); CloseHandle(std::exchange(process, nullptr)); }
+        if (process) {
+            if (job) TerminateJobObject(job, 1);
+            TerminateProcess(process, 1);
+            WaitForSingleObject(process, 5000);
+            CloseHandle(std::exchange(process, nullptr));
+        }
         if (wav.is_open()) wav.close();
-        std::error_code ec;
-        if (!sound_part.empty()) { skate3::io::remove(sound_part, ec); skate3::io::remove(video_part, ec); }
-        skate3::io::remove(log, ec);
+        if (!sound_part.empty()) { remove_stopped(sound_part); remove_stopped(video_part); }
+        remove_stopped(log);
     }
 };
 
@@ -555,8 +574,7 @@ void Writer::abandon() {
     if (!backend_) return;
     const auto backend = std::move(backend_);
     try { backend->abandon(); } catch (...) {}
-    std::error_code ec;
-    skate3::io::remove(file_, ec);
+    remove_stopped(file_);
 }
 
 void Writer::close() {
