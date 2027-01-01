@@ -3357,12 +3357,6 @@ public:
                 map_tutorial_->hide();map_tutorial_on_=false;if(!pause_fe->active())pause_fe->release_pause_blur();}}
         if(!loading_outro)render_tabs(dt); // ==== settings tabs ==== (under a popup over it: "Keep this picture?")
         pause_fe->render(pause_vertices,pause_batches);assets::apt_record_drawn(false); // ==== mouse ==== (recording since the Party Play screens above)
-        if(hud_leaderboard_&&hud_off&&!loading_outro&&pause_fe->in_challenge_map()&&hud_leaderboard_->data().online){ // ==== online ==== the session's player box stays on
-            // the Online Challenge Map (user 2026-12-30): 80 units right of its retail place, where it hid places of the Industrial District with
-            // three players and more, and not where Movable HUD puts it, which could be over the lists
-            const auto first=pause_vertices.size();auto* const box=hud_leaderboard_->player();
-            box->hud_layout=false;hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);box->hud_layout=true;
-            for(auto i=first;i<pause_vertices.size();++i)pause_vertices[i].position[0]+=160.f/ui_width();}
         { // test aid (HOST): SKATE3_MENU_BOXES=1 logs the menus' named boxes (UI units) and frames when they change (at most every 30 frames)
             static const bool boxes_log=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_MENU_BOXES")==0&&e&&e[0]=='1';std::free(e);return on;}();
             static int boxes_wait=0;

@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NO PLAYER BOX ON THE ONLINE CHALLENGE MAP (2027-01-01, branch `online-map-no-player-box` on CE main 4643b610, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session bug shi; merged into CE main 2027-01-01, not pushed;
+  user: "why is the playerlist visable here it shouldnt be that was the bug")
+- The box with the session's players stayed up over the map since 2026-12-30 (`online-spectator`). The map hides it again, as every menu does.
+- Checked on CE main 80ae3b27: full build, 301 tests, 0 failed (4 skipped, they need the discs). One hidden game on the local server: the box is there in
+  play, gone on the map, back after it.
+- NOT checked: the build on 4643b610 (the newer main shares no file with this but HANDOFF.md).
+
 RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-world-reads` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`,
   session performance bugs; user sent GitHub issue 44: "vk fences bug again"; merged into CE main 2027-01-01; not pushed)
 - RTX 5070 Ti, build 955708: `vkWaitForFences` -4 after four world frames; the driver's fault report names an invalid instruction pointer. v.0.5.1 took the
@@ -33,8 +41,9 @@ RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-wor
 - Checked: full build without warnings, ctest 299 of 299 (without world_query_candidate), `python tools/test_generate_world_shader.py`; on an RTX 4070 Ti
   Super the new reads forced on, against the old ones: University at the player's own spot with
   the report's settings (validation layer silent, the same shader set as in the report) and at the spawn in night rain: the same to the eye, at most 0.03 % of the
-  pixels differ by more than 8 of 255.
-- NOT checked: an RTX 50 card (none here): an owner has to confirm. That the reads are the cause is inferred from v.0.5.1, not shown.
+  pixels differ by more than 8 of 255. DownTown, Skate 1 and San Vanelona (Skate 2) in night rain: the same too, validation layer silent.
+- Checked on the merged code (4643b610): full build without warnings, ctest 301 of 301 (without world_query_candidate).
+- NOT checked: an RTX 50 card (none here): an owner has to confirm (asked on the issue). What the new reads cost in speed. Glass and other cube maps by day. That the reads are the cause is inferred from v.0.5.1, not shown.
 
 GHOST SECONDS IN THE CHALLENGE MAKER (2027-01-01, branch `ghost-seconds` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
   "CE New Mods"; user: "make it so in the challenge builder you can decide to add ghost seconds in or not on like session and manual revert"; GitHub issue 40)
@@ -379,6 +388,12 @@ SKATE 1'S BOARDS ARE THE RIGHT WAY UP (2027-01-01, branch `claude/s1-boards-way-
 - NOT checked yet, queued in the shared queue: that it compiles, the tests (new: `puppet_board`'s graphics, `foreign_cosmetics`, `hd_textures`), pictures in the running game, online, an
   HD pack's deck in the game.
 - State: on main by the user's word (2027-01-01, "just push it"), before it was built.
+NO WHITE VEIL OF SUN BEAMS WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "re work all the current presets in order to make them look good with
+  rtx on and off", "push what we got"). research/RAY_TRACING.md 8.
+- All 25 presets drawn with rays on and off: the daytime ones lost the far houses toward the sun. `ray_shafts.frag`: the sun's light in the air covers at most 0.2 of the picture (half before).
+- Checked: full build on a8e51956 (so Skate 1's boards and the demo beat with it) and ctest 298 of 298, 2027-01-01, beside the user's game; Spring Morning and Misty Dawn drawn with the limit (a build of 8495a10e).
+- NOT checked: the other daytime presets with the limit, thin beams between trees, fps (one line of shader more). No preset file changed.
+
 RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
   tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
 - High / Medium / Low at 2560 x 1440, everything on, dusk, still camera: University 106 / 144 / 162 fps (before 93 / 93), San Vanelona 91 / 143 / 171 (76 / 79), Industrial 117 / 174 / 193 (98 / 101).
