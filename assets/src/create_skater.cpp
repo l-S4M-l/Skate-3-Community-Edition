@@ -374,7 +374,7 @@ std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint
                         // a wear-style group of the part's own game. ==== Skate 1 cuts ==== (user 2026-12-19: "if the asset shares the same
                         // texture make it just be different options") Skate 1's tops and pants group by the picture's name: its loose, tight
                         // and long tee (cargo shorts' hip and low cut) give each picture a material and texture of their own, named alike
-                        if (p.marquee && source != CosmeticSource::marquee) v = m.slot == "Hat" ? m.name : std::string(); // (each its own item: their picture names repeat)
+                        if (p.marquee && source != CosmeticSource::marquee) v = m.slot == "Hat" ? m.name : m.attribute("StyleSubcategory"); // (each its own item: their picture names repeat; a shirt worn open too: add_open_shirts)
                         else if (source == CosmeticSource::skate1) v = m.slot == "OuterTorso" || m.slot == "Pants" ? variant : std::string();
                         if (v.empty() && m.slot == "Hat") v = variant; // hats group by their picture (GetWearStyleGroupID)
                         if (!v.empty()) v = prefix + v;
@@ -386,7 +386,7 @@ std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint
                 }
                 const auto gender = value("Gender");
                 std::string thumb = (m.slot == "Feet" ? std::string("*/") : gender == "male" || gender == "female" ? gender + "/" : std::string()) +
-                                    m.slot + "/" + m.name + "_" + variant;
+                                    m.slot + "/" + (m.attribute("ThumbnailOf").empty() ? m.name : m.attribute("ThumbnailOf")) + "_" + variant;
                 for (auto& c : thumb) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                 p.thumbnail = thumb;
                 add(std::move(p));

@@ -9,7 +9,7 @@
 // round it (user 2026-12-29: "make sure the things that are designed to be emissive like the lights and christmas deco and glowing arrows all
 // emmis"): the lit signs, neon, a custom map's emission, the Christmas glow and fairy lights (vk_renderer.cpp gather_ray_emitters) and the location
 // arrows. Of the ones that reach a pixel one (Ray Quality: up to four) is picked, each as likely as its share of the light, and a ray says whether it is seen. At half
-// the picture's size; ray_history.frag and ray_smooth.frag even it out. Added to the lamps' light (map.frag s3_ray_glow).
+// the picture's size or less; ray_history.frag and ray_smooth.frag even it out. Added to the lamps' light (map.frag s3_ray_glow).
 #include "frame_block.glsl"
 #include "host_lamp_reach.glsl"
 #include "ray_scene.glsl"
@@ -21,6 +21,7 @@ layout(push_constant) uniform Push {
     vec4 size;
     uvec4 what; // y the frame's number, z the lights a pixel picks (the upper half: where the frames before have plenty)
 } pc;
+#include "ray_part.glsl"
 layout(location = 0) out vec4 result; // rgb the light, a the pixel's distance
 
 // A light with `share` of all the light so far takes the picks it wins from the ones before; what is left of each number is a new one. (Not a number at a time out of an array:
@@ -55,7 +56,7 @@ float glow_from_arrow(int k, vec3 p, vec3 n) { // map.frag host_neon_light, one 
 }
 
 void main() {
-    const ivec2 px = min(ivec2(gl_FragCoord.xy) * 2, ivec2(pc.size.xy) - 1);
+    const ivec2 px = whole_of(ivec2(gl_FragCoord.xy));
     result = vec4(0.0, 0.0, 0.0, 6e4); // (the sky: about as much as a half float holds)
     if (texelFetch(scene_depth, px, 0).r <= 1e-6) return;
     const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
@@ -64,7 +65,8 @@ void main() {
     result.a = distance;
     const int first = glow_cell(world);
     const int arrows = min(int(s3_frame.host_neon_params.x), 6);
-    if ((first < 0 || glow_cells[first] == 0u) && arrows == 0) return;
+    uint two = first >= 0 ? glow_two(first, 0) : 0u;
+    if (two == 0u && arrows == 0) return;
     const vec3 right = place_at(px + ivec2(1, 0), other) - p, left = p - place_at(px - ivec2(1, 0), other);
     const vec3 down = place_at(px + ivec2(0, 1), other) - p, up = p - place_at(px - ivec2(0, 1), other);
     vec3 n = normalize(cross(dot(down, down) < dot(up, up) ? down : up, dot(right, right) < dot(left, left) ? right : left));
@@ -74,20 +76,19 @@ void main() {
     const float turn = ray_turn(own);
     // one pass over them all, for each of the picks: a light takes it from the ones before with its share of the light so far. Another pick every frame.
     int picks = clamp(int(pc.what.z & 0xffffu), 1, 4);
-    if (picks > int(pc.what.z >> 16) && ray_seen(vec3((vec2(px) + 0.5) / pc.size.xy * 2.0 - 1.0, texelFetch(scene_depth, px, 0).r), distance, true) >= RAY_PLENTY) picks = max(int(pc.what.z >> 16), 1);
+    if (picks > int(pc.what.z >> 16) && ray_seen(vec3((vec2(px) + 0.5) / pc.size.xy * 2.0 - 1.0, texelFetch(scene_depth, px, 0).r), distance, true, pc.size.xy, each()) >= RAY_PLENTY) picks = max(int(pc.what.z >> 16), 1);
     const float begin = turn + fract(52.9829189 * fract(dot(vec2(own >> 2), vec2(0.06711056, 0.00583715)))) + 9.8885438 * float(pc.what.y & 1023u); // (16 x the golden ratio's part)
     const bool one = picks == 1;
     vec4 pick = (vec4(0.0, 1.0, 2.0, 3.0) + fract(begin / 16.0)) / float(picks);
     ivec4 chosen = ivec4(-1); // an emitter, or 1000000 + an arrow's point
     float total = 0.0;
     const float points = glow_points();
-    for (int k = 0; first >= 0 && k < GLOW_KEPT; ++k) {
-        const uint i = glow_in_cell(first, k);
-        if (i == 0u) break;
-        const float w = glow_from(i - 1u, world, n, points);
-        if (w <= 0.0) continue;
-        total += w;
-        take(int(i - 1u), w / total, one, pick, chosen);
+    for (int k = 1; two != 0u; ++k) {
+        const uint now = two;
+        two = glow_two(first, k);
+        const vec2 w = glow_from_two(now, world, n, points);
+        if (w.x > 0.0) total += w.x, take(int(now & 0xffffu) - 1, w.x / total, one, pick, chosen);
+        if (w.y > 0.0) total += w.y, take(int(now >> 16) - 1, w.y / total, one, pick, chosen);
     }
     const float scale = arrow_scale();
     for (int a = 0; a < arrows; ++a) {

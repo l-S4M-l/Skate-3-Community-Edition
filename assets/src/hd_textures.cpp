@@ -2,6 +2,7 @@
 // ==== HD textures ==== see hd_textures.hpp.
 #include "skate3/assets/hd_textures.hpp"
 
+#include "skate3/assets/bc_encode.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
 
@@ -83,6 +84,20 @@ GpuTexture blank(GpuTextureFormat format, std::uint32_t width, std::uint32_t hei
         g.levels.push_back(L);
     }
     g.data.assign(total, 0);
+    return g;
+}
+
+GpuTexture encode_picture(std::vector<std::uint8_t> rgba, std::uint32_t w, std::uint32_t h) {
+    bool alpha = false;
+    for (std::size_t i = 3; i < rgba.size() && !alpha; i += 4) alpha = rgba[i] != 255;
+    std::uint32_t levels = 1;
+    while (std::max(w, h) >> levels) ++levels;
+    auto g = blank(alpha ? GpuTextureFormat::bc3 : GpuTextureFormat::bc1, w, h, levels);
+    for (std::uint32_t l = 0; l < levels; ++l) {
+        const auto blocks = bc::encode(rgba.data(), w, h, alpha);
+        std::memcpy(g.data.data() + g.levels[l].offset, blocks.data(), std::min(blocks.size(), g.levels[l].face_size));
+        if (l + 1 < levels) { std::uint32_t nw, nh; rgba = bc::half(rgba.data(), w, h, nw, nh); w = nw, h = nh; }
+    }
     return g;
 }
 
