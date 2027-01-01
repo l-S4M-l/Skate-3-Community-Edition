@@ -6,7 +6,8 @@
 // game holds only its public half; tools/demo_id (the private reader, never shipped) holds the secret half, beside it in demo-id.key.
 // The box: an ephemeral X25519 key (32 bytes), then the payload sealed with ChaCha20-Poly1305 under HKDF-SHA256 of the shared secret
 // (salt: the ephemeral and the recipient's public keys; info "skate3 demo owner 1"), then its tag (16 bytes). A box is made fresh for
-// each run, so two runs' lines differ. Payload: version 2, flags (1: code_changed; not in version 1), the name's length and bytes (at most 64), the IDs' count, each ID's kind and
+// each run, so two runs' lines differ. Payload: version 3, flags (1: code_changed; not in version 1), the
+// run's seed (8 bytes, little endian; since version 3), the name's length and bytes (at most 64), the IDs' count, each ID's kind and
 // digest.
 
 #include "skate3/online/crypto.hpp"
@@ -22,6 +23,7 @@ struct DemoOwner {
     std::string name;                         // the online name the game was set to ("" none)
     std::vector<hardware::HardwareId> hardware; // this machine's IDs (hardware::local())
     bool code_changed = false;                // the recording game's code was not as loaded during the run
+    std::uint64_t seed = 0;                   // the run's (replay/live_stick.hpp); 0: none
     bool operator==(const DemoOwner&) const = default;
 };
 

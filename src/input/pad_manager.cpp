@@ -143,6 +143,9 @@ ps::Synthetic virtual_input_script(std::string_view spec, std::uint64_t frame) {
             // sticks pushed fully (test aid: "rdown" then "rup" is an ollie flick; "rup+rleft" a diagonal)
             else if (n == "lup") s.ly = 0; else if (n == "ldown") s.ly = 255; else if (n == "lleft") s.lx = 0; else if (n == "lright") s.lx = 255;
             else if (n == "rup") s.ry = 0; else if (n == "rdown") s.ry = 255; else if (n == "rleft") s.rx = 0; else if (n == "rright") s.rx = 255;
+            // part way (test aid): "lx200", 0..255, 128 = the middle
+            else if (auto* axis = n.starts_with("lx") ? &s.lx : n.starts_with("ly") ? &s.ly : n.starts_with("rx") ? &s.rx : n.starts_with("ry") ? &s.ry : nullptr)
+                std::from_chars(n.data() + 2, n.data() + n.size(), *axis);
         }
     }
     return s;

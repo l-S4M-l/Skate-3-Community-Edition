@@ -61,6 +61,7 @@
 static bool open_controller_settings(const std::filesystem::path& input_configs,bool dry_run=false); // ==== iso playtest ==== F8 / -controller (end of file)
 #include "skate3/replay/video_writer.hpp" // ==== demo render ==== a demo played back into a video file (replay/demo)
 #include "skate3/replay/demo_file.hpp" // ==== demo files ==== a recorded run that plays back by re-running it (research/DEMO_FILES.md)
+#include "skate3/replay/live_stick.hpp"
 #include "skate3/replay/history.hpp" // ==== demo files v2 ==== the run's history: every tick since the load, clips cut from it
 #include "skate3/replay/challenge_run.hpp" // ==== demo files v2 ==== F10 in a challenge: the whole last run
 #include "skate3/replay/mod_options.hpp" // ==== demo mod options ==== the Mods > Other switches a demo keeps, and the search for an older file's
@@ -17438,6 +17439,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(const wchar_t* v=env;*v;v+=std::wcslen(v)+1)if(_wcsnicmp(v,L"SKATE3_TEST_",12)==0){test_aid=true;break;}
                 FreeEnvironmentStringsW(env);}
             return !test_aid;}();
+        std::uint64_t run_seed=0; // the history's (live_stick.hpp)
         lw::Settings history_lw_start;bool history_v10_start=false,history_code_same=true;std::uint64_t history_quick_change_start=0;std::size_t history_physics_start=0;
         // ==== demo files v2 ==== THE LAST RUN OF A CHALLENGE (user, 2026-11-30: "if you're in a challenge either online or party play and
         // you click f10 after its your round make it save the full last run instead of saving the flashback length"): F10 saves this
@@ -17534,7 +17536,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== demo owner ==== (user 2026-12-21: "make demo files include id that is sent off to servers normally get so we can catch
             // people who are cheating in party play") who recorded the run, sealed to the moderators' key: the online name and this
             // machine's hardware IDs, read only by tools/demo_id; every clip of the run carries it, and a re-saved demo keeps its own
-            h.owner=skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local()});
+            std::array<std::uint8_t,8> seed{};run_seed=skate3::online::random_bytes(seed)?std::bit_cast<std::uint64_t>(seed):0;
+            h.owner=skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local(),false,run_seed});
             dropper_live::moved_since_load=false;demo_props_noted=demo_props_now(); // ==== demo start ====
             viewer::code_watch().restart();history_code_same=true;
             history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;history_physics_start=physics_mode;
@@ -17554,7 +17557,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         const auto history_watch=[&]{
             // (0.4 s, after a teleport, is the longest the game ever sets this timer)
             if(const bool same=viewer::code_watch().step()&&(!wipeout||wipeout->requests.cooldown<=.4f)&&wipeout_limits_now()==wipeout_limits;history_code_same&&!same){
-                history_code_same=false;history.set_owner(skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local(),true}));}
+                history_code_same=false;history.set_owner(skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local(),true,run_seed}));}
             if(dropper_live::city_touched){ // ==== city layer ==== the player built or cleared something before this tick: clips from here on show the map as it is now
                 history.taint(demo_tick-1,"what is built on the map was changed");history.change_world(demo_tick-1,demo_world_lines());}
             if(history.tainted())return;
@@ -17731,12 +17734,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(challenge_bridge&&challenge_bridge->running())return "career";
 #endif
             return {};};
-        const auto demo_recorded_tick=[&](float push,float steer,float brake,const auto& run){
+        const auto demo_recorded_tick=[&](float push,float steer,float brake,const auto& run,bool live=false){
             if(!history.on())realistic_sync(); // ==== Realistic Mod ==== the run's first tick: its tuning is the header's start, not a change
             if(!history.on()&&history_allowed)history_begin(); // the run's first tick: the history starts
             if(!history.on()){
                 if(!ticked_world){run();party_ghosts_step(static_cast<float>(lab.timestep()));return;}
                 demo_props_before();run();demo_props_after();return;}
+            if(auto& slot=tick_pads[tick_device<tick_pads.size()?tick_device:0];live&&slot){
+                unsigned axis=0;for(auto* v:{&slot->left_x,&slot->left_y,&slot->right_x,&slot->right_y})*v=skate3::replay::live_stick(*v,run_seed,demo_tick,axis++);}
             demo_props_before();
             replay::demo::Row r;r.push=push;r.steer=steer;r.brake=brake;if(graph){r.camera=graph->camera_basis();graph->take_camera_basis_read();}
             // ==== demo files v2: round events ==== what the tick starts with (the wipeout reads the round's limit before the round
@@ -24265,7 +24270,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto live_pads=tick_pads;const auto live_device=tick_device;const skate3::viewer::frame_profile::Scope profile_ticks(skate3::viewer::frame_profile::ticks);
                 while (accumulator >= step && steps < 8 && !demo_hold) {
                     tick_pads=live_pads;tick_device=live_device;
-                    demo_recorded_tick(push,steer,pad.brake,[&]{control_tick(push,steer,pad.brake); camera_tick(push,steer);}); // ==== demo files ====
+                    demo_recorded_tick(push,steer,pad.brake,[&]{control_tick(push,steer,pad.brake); camera_tick(push,steer);},true); // ==== demo files ====
                     accumulator -= step; ++steps;
                     if(accumulator>=step&&steps<8&&!demo_hold)online_send_between(); // ==== online pose rate ==== another tick follows in this frame
                 }

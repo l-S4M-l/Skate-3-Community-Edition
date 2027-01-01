@@ -3,9 +3,11 @@
 #include "skate3/replay/demo_file.hpp"
 #include "skate3/io/plain_name.hpp"
 #include "skate3/replay/history.hpp"
+#include "skate3/replay/live_stick.hpp"
 #include "skate3/replay/mod_options.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -28,6 +30,20 @@ bool throws(const std::filesystem::path& path) {
 int main() {
     namespace demo = skate3::replay::demo;
     namespace fs = std::filesystem;
+    { // live_stick: every value comes back, within 511 and on its own side; rest and full tilt are kept; another seed, tick or axis gives another
+        using skate3::replay::live_stick;
+        bool back = true, near = true, kept = true;
+        int moved = 0, same = 0;
+        for (int v = -32768; v <= 32767; ++v) {
+            const auto in = static_cast<std::int16_t>(v), out = live_stick(in, 77, 1234, 1);
+            back &= live_stick(out, 77, 1234, 1) == in;
+            near &= std::abs(out - v) < 512 && (v < 0) == (out < 0);
+            if (std::abs(v) < 512 || std::abs(v) >= 32256) kept &= out == in;
+            else { moved += out != in; same += (live_stick(in, 78, 1234, 1) == out) + (live_stick(in, 77, 1235, 1) == out) + (live_stick(in, 77, 1234, 0) == out); }
+            kept &= live_stick(in, 0, 1234, 1) == in;
+        }
+        check(back && near && kept && moved > 60000 && same < 1000, "live_stick");
+    }
     const fs::path dir = fs::temp_directory_path() / "skate3_demo_file_tests";
     std::error_code ec;
     fs::remove_all(dir, ec);
