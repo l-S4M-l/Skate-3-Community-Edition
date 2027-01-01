@@ -1050,6 +1050,82 @@ function h_run_D6052B5C5FF8304A(self, message, vars)
 end
 )lua";
 
+// ==== online turns kept ==== (user 2027-01-01: "sometimes it just skips peoples rounds"; research/ONLINE.md "Turns kept when
+// somebody leaves") CE's own: TU3's 1-Up after a player has left, where every game of the round has this (Online.KeepTurns).
+// TU3 takes the leaver out of PlayersInRound and points RoundOrderIndex at the last run's player, and from there:
+// - the runner left: end_run takes "the runner" out a second time (the next player: out of the round and, as the leaver has every
+//   letter, out of the 1-Up) and may step on once more;
+// - a player left while the next run was being set up: the last run's player goes again;
+// - the round's leader left: the round starts again from a position read as a player, and if the last run was the leader's the
+//   next one is thrown away (CurrentCompetitorDisconnected stays set);
+// - the last runner left with the round decided: it is ended twice and loses who starts the next one;
+// - only the round's leader was left in it: the leader goes on alone.
+// Here the turn stays with whose it was, or goes to the player behind the leaver.
+constexpr std::uint64_t kSkate3OneUpSpecialDisconnected = 0x7BEA5C28DB0FE258ull; // its special_disconnected stateenter
+const char* const kOneUpLeaverSource = R"lua(
+function h_turns_784EE5105BA6A161(self, message, vars)
+    local round, position = vars.PlayersInRound, vars.RoundOrderIndex
+    if vars.TeamsEnabled or not vars.ChallengeStarted or round == nil or position == nil or not Online.KeepTurns() then
+        h_784EE5105BA6A161(self, message, vars)
+        return
+    end
+    local up, runner = round[position], vars.CurrentCompetitorIndex
+    local left, behind
+    for i, player in ipairs(vars.NonEliminatedPlayers) do
+        if vars.Competitor[player].ID == message.PlayerIndex then
+            left, behind = player, vars.NonEliminatedPlayers[i + 1] or vars.NonEliminatedPlayers[1]
+        end
+    end
+    if vars.RoundOver then -- nobody's run is on: the last runner's leave ends none
+        vars.CurrentCompetitorIndex = -1
+    end
+    h_784EE5105BA6A161(self, message, vars)
+    vars.CurrentCompetitorIndex = runner
+    for i, player in ipairs(round) do
+        if player == up then
+            position = i
+        end
+    end
+    if position > table.getn(round) then
+        position = 1
+    end
+    vars.RoundOrderIndex = position
+    if left ~= nil and vars.RoundStartPlayerIndex == left then
+        vars.RoundStartPlayerIndex = behind
+    end
+    if vars.SpecialDisconnected then
+        if table.getn(round) == 0 then
+            round[1] = behind
+        end
+    elseif vars.RoundHasLeader and not vars.RoundOver and table.getn(round) < 2 then
+        vars.RoundOver = true
+        ChangeState("end_round")
+    end
+end
+
+function h_turns_7BEA5C28DB0FE258(self, message, vars)
+    local restarts = vars.ChallengeOver == false and vars.LeaderDisconnected == true
+    h_7BEA5C28DB0FE258(self, message, vars)
+    if restarts and not vars.TeamsEnabled and Online.KeepTurns() then
+        vars.RoundStartPlayerIndex = vars.PlayersInRound[vars.RoundOrderIndex]
+        vars.CurrentCompetitorDisconnected = false
+        vars.RoundOver = true -- until setup_round, four seconds on
+    end
+end
+
+function h_turns_D6052B5C5FF8304A(self, message, vars)
+    local runner = vars.Competitor[vars.CurrentCompetitorIndex]
+    if runner ~= nil and runner.Disconnected and not vars.TeamsEnabled and Online.KeepTurns() then
+        if message.TimerID == vars.ShowLettersTimerID then
+            table.insert(vars.PlayersInRound, vars.RoundOrderIndex, vars.CurrentCompetitorIndex) -- for end_run to take out
+        elseif message.TimerID == vars.EndRunTimerID and not vars.RoundOver and (vars.NewLeader or not vars.RoundHasLeader) then
+            vars.RoundOrderIndex = vars.RoundOrderIndex - 1 -- for end_run to step on
+        end
+    end
+    h_run_D6052B5C5FF8304A(self, message, vars)
+end
+)lua";
+
 // ==== online 0.3.7 1-Up join ==== A 1-Up joined in play (research/ONLINE.md "Joining a 1-Up in play"; the Skate 2 Rust port's
 // 0.3.7: docs/evidence/one-up-joining-2026-12-06.md, script_fixes.rs ONE_UP_JOIN_SOURCE, verbatim, and this game's wrappers
 // that run it where that port's runtime.rs does: one_up_join, capture_one_up, one_up_table). While a player waits to join,
@@ -2115,6 +2191,7 @@ std::optional<ChallengeGraphCode> one_up_online_graph(const ChallengeGraphCode& 
     Skate2OnlineChallenge shell;
     shell.graph = graph;
     if (run) shell.wrappers.push_back({kOneUpEndRunSource, "one_up_end_run", "h_run_", {kSkate3OneUpEndRunTimer}});
+    if (run) shell.wrappers.push_back({kOneUpLeaverSource, "one_up_leaver", "h_turns_", {kOneUpPlayerDisconnected, kSkate3OneUpEndRunTimer, kSkate3OneUpSpecialDisconnected}}); // runs the one above inside
     if (lock) shell.wrappers.push_back({kRoundLockSource, "round_lock", "h_lock_", {kSkate3OneUpSetupRound}});
     // after the Round Lock: setup_round's handler becomes the join's wrapper, which runs the lock's inside
     if (joins) shell.wrappers.push_back({kOneUpJoinSource, "one_up_join", "h_join_", {kSkate3OneUpSetupRun, kSkate3OneUpNisOverview, kSkate3OneUpSetupRound}});
@@ -2141,6 +2218,55 @@ function pc_end_spot_battle_now(self, state, vars)
         vars.NumRounds = 0
     end
     return taken
+end
+
+-- ==== online turns kept ==== TU3's battle draws the player each round starts at (RandomStartIndex; Skate 2's starts at the
+-- first) and ends a round when every player's RunComplete is set (Skate 2's: past the last player). The state is handed over
+-- in the round's own order, so that Played counts the turns it has had; a battle that goes on from it starts its rounds there,
+-- and the players who had their turn keep it (Online.KeepTurns: every game of the round has this; else they go again, as before).
+local pc_spot_battle_capture_skate2 = pc_spot_battle_capture
+function pc_spot_battle_capture(vars)
+    local order, index, first, count = vars.PlayerOrderMap, vars.CurrentPlayerIndex, vars.RandomStartIndex, vars.NumPlayers
+    if type(order) ~= "table" or type(index) ~= "number" or type(first) ~= "number" or type(count) ~= "number" or first < 2 or first > count or (vars.ActivePlayerID == nil and not vars.RoundNumberChanged) then
+        return pc_spot_battle_capture_skate2(vars)
+    end
+    local turns = {}
+    for position = 1, count do
+        turns[position] = order[(first + position - 2) % count + 1]
+    end
+    vars.PlayerOrderMap = turns
+    vars.CurrentPlayerIndex = vars.ActivePlayerID == nil and 0 or (index - first) % count + 1
+    local carry = pc_spot_battle_capture_skate2(vars)
+    vars.PlayerOrderMap = order
+    vars.CurrentPlayerIndex = index
+    return carry
+end
+
+local pc_spot_battle_restore_skate2 = pc_spot_battle_restore
+function pc_spot_battle_restore(self, vars, carry)
+    local restored = pc_spot_battle_restore_skate2(self, vars, carry)
+    if restored and Online.KeepTurns() then
+        vars.RandomStartIndex = 1
+        for position = 1, carry.Played do
+            vars.PlayerData[vars.PlayerOrderMap[position]].RunComplete = true
+        end
+    end
+    return restored
+end
+
+-- (the countdown's stateenter, run by h_join_ above) TU3 looks for the battle's last run with the runner's place in the order
+-- where it means the player: the same until somebody joined. Missed, that run ends in the loading screen and without its 2 s.
+function h_skate3_51700D2879657162(self, message, vars)
+    h_51700D2879657162(self, message, vars)
+    if vars.LastRound and Online.KeepTurns() then
+        vars.LastRun = true
+        for player = 1, vars.NumPlayers do
+            local data = vars.PlayerData[player]
+            if player ~= vars.ActivePlayerID and not data.IsDisconnected and not data.RunComplete then
+                vars.LastRun = false
+            end
+        end
+    end
 end
 )lua";
 // ==== QOL: the last run's two seconds ==== (skate2_challenge.hpp set_last_run_window; research/PARTY_PLAY.md section 29) TU3's

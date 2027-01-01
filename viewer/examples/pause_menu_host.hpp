@@ -3,6 +3,7 @@
 // XInput button word and composited by a DebugViewer. Shared by the kinematic
 // playtest and the deck viewer; presentation and FE state only, never simulation.
 #include "skate3/viewer/debug_viewer.hpp"
+#include "host_points.hpp"
 #include "skate3/viewer/custom_map_world.hpp" // HOST: the custom maps the New Park screen lists (find_custom_maps)
 #include "skate3/io/long_path.hpp"
 #include "skate3/game_files.hpp"
@@ -1715,8 +1716,7 @@ public:
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 if(filtering){ // ==== game filter ==== the Game row (A: the next game), as the online map's Versus Options
-                    std::string games;for(std::size_t g=1;g<party_filter_games_.size();++g)games+=(g>1?", ":"")+game_name(party_filter_games_[g]);
-                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places ("+games+") or all of them. A changes it.");
+                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places, or all of them. A changes it.");
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 const std::size_t places_from=category.children.size();
@@ -3501,6 +3501,7 @@ public:
         }
         if(controller_only_){pause_vertices.clear();pause_batches.clear();draw_controller_cam();} // ==== controller cam ==== a video with no HUD
         render_video_picture(viewer,hud_vertices,hud_batches,editor_hud); // ==== render video ====
+        S3_HOST_UI(pause_vertices,pause_batches) // (host_points.hpp)
         viewer.set_ui_frame(pause_vertices,pause_batches);
         const auto& fe_blur=pause_fe->blur();
         render::ScreenBlur screen_blur;

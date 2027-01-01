@@ -51,6 +51,7 @@ struct UiBatch {
     std::uint32_t first_vertex{};
     std::uint32_t vertex_count{}; // triangle list; must be divisible by three
     bool wrapped{}; // APT GEO wrapped versus clamped sampler
+    bool additive{}; // HOST: its colour is added to the picture, not blended over it
 };
 
 // World-space textured triangles for the visual-indicator ribbons (follow trail), drawn in the scene pass after the

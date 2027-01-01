@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <future>
 #include <optional>
 #include <string>
@@ -129,6 +130,33 @@ private:
     bool stale_ = false;
     std::vector<Built> ready_;
     std::vector<Swapping> swapping_;
+};
+
+// ==== replay editor online ==== The looks as they were taken up while the game ran, for the Replay Editor: its recording holds the other
+// players' poses, and each look belongs to the ticks it was worn in.
+struct Worn {
+    std::uint64_t tick = 0;                // the game's tick from which the puppet has it
+    int puppet = -1;
+    std::uint64_t user_id = 0, look_serial = 0;
+    std::string name;
+    net::Bytes bytes;                      // the player's recipe
+};
+class WornLog {
+public:
+    void put(Worn worn) {
+        log_.push_back(std::move(worn));
+        if (log_.size() > 256) log_.pop_front(); // shortcut: a minute and a half with more changes than these shows the oldest kept, count by the recording's ticks if it ever does
+    }
+    // What the puppet had on at `tick`; before its first one that one (none: nobody was on it).
+    const Worn* at(int puppet, std::uint64_t tick) const {
+        const Worn* found = nullptr;
+        for (const auto& w : log_)
+            if (w.puppet == puppet && (!found || w.tick <= tick)) found = &w;
+        return found;
+    }
+
+private:
+    std::deque<Worn> log_;
 };
 
 } // namespace online_looks

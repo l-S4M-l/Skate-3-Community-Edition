@@ -107,6 +107,10 @@ User: "the smokey challenges, make em work online". HOST throughout (retail has 
 
 - **No 2 s after the timer (2026-12-14).** A pack's Spot Battles and Session Spots end each run when its timer runs out (a plain
   battle: when its line lands), with no 2.0 s window, in Party Play and online (research/PARTY_PLAY.md section 29, `cut_at_timer`).
+- **Ghost seconds (2027-01-01).** `"ghost_seconds": true` on a challenge gives it that window back (user: "make it so in the challenge
+  builder you can decide to add ghost seconds in or not on like session and manual revert"; GitHub issue 40). `custom_of` passes it as
+  the field `GhostSeconds`, so it is in the online key (`custom_rules_key`) and `Host::cut_at_timer` reads it for Party Play and online
+  alike. A pack without it keeps its key and its cut; an older build ignores the word and cuts.
 
 A 1-Up record has no volumes (no ChallengeBoundary): the area is only the custom path's placeholder. The watch cameras
 (CameraLocations) stay the retail ones: the Party Play host does not use them.
@@ -194,6 +198,8 @@ pressing escape do the same thing ... allow you to pack your challenges into a S
 - **Time Limit typed** (2026-12-20, user: "have it so i can type the in there alongside the arrows"): the box between < > takes
   digits and ":" ("90" or "1:30"; nothing typed keeps the time, 0 = the game's own, at most an hour); Enter or a click elsewhere takes
   it, Esc drops it. < > go to the listed time under / over the current one, so a typed time steps on from where it is.
+- **Ghost Seconds** (2027-01-01): a button under the time for the three kinds of type 53 (`ChallengeKind::ghost`), Off at first. A switch
+  to another type and back keeps it.
 - **No double-click fullscreen** (2026-12-20, user: "disable that while in the editor"): main.cpp's
   set_double_click_fullscreen is off while any Lamp Editor panel is up (the Challenge Editor, its Test button, the Lamp Editor, the
   Glow Painter), as it is under a menu.

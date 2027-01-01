@@ -7,7 +7,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // HOST (Community Edition; not TU3) ==== ray tracing ==== (research/RAY_TRACING.md) Path Tracing: the light that comes to a pixel of the world from
 // everywhere but the sun and the lamps themselves, followed along paths that bounce off what they meet: the open sky where a path leaves, else the
-// light on the surface it finds (the sun, and one of the lamps and glowing things round it, each by a shadow ray) in that surface's colour, and on from there. At half the picture's size;
+// light on the surface it finds (the sun, and one of the lamps and glowing things round it, each by a shadow ray) in that surface's colour, and on from there. At half the picture's size or less;
 // ray_history.frag and ray_smooth.frag make the few paths a pixel into an even light. Takes the place of host_dynamic_light's sky term (map.frag s3_ray_bounce).
 #include "frame_block.glsl"
 #include "host_lamp_reach.glsl"
@@ -22,9 +22,10 @@ layout(set = 2, binding = 1) uniform sampler2D scene_depth;
 layout(push_constant) uniform Push {
     mat4 clip_to_world;
     vec4 camera;
-    vec4 size;  // xy the picture in pixels
+    vec4 size;  // xy the picture in pixels, z each()
     uvec4 what; // x (from bit 16 on) which of the short cuts below (vk_renderer.cpp perf_ray_even ..), y the frame's number, z the paths a pixel (the upper half: where the frames before have plenty), w the bounces
 } pc;
+#include "ray_part.glsl"
 layout(location = 0) out vec4 result; // rgb the light, a the pixel's distance
 const uint EVEN = 0x10000u, REST = 0x20000u, CHANCE = 0x40000u, WEAK = 0x80000u;
 
@@ -95,15 +96,19 @@ vec3 near_light(vec3 p, vec3 n, float pick, float carried) {
     }
     const int first = glow_cell(p);
     const float points = glow_points();
-    for (int k = 0; first >= 0 && k < GLOW_KEPT; ++k) {
-        const uint i = glow_in_cell(first, k);
-        if (i == 0u) break;
-        const float w = glow_from(i - 1u, p, n, points);
-        if (w <= 0.0) continue;
-        total += w;
-        const float share = w / total;
-        if (pick < share) glow = int(i - 1u), its = w, pick /= share;
-        else pick = (pick - share) / (1.0 - share);
+    uint two = first >= 0 ? glow_two(first, 0) : 0u;
+    for (int k = 1; two != 0u; ++k) {
+        const uint now = two;
+        two = glow_two(first, k);
+        const vec2 both = glow_from_two(now, p, n, points);
+        for (int j = 0; j < 2; ++j) {
+            const float w = j == 0 ? both.x : both.y;
+            if (w <= 0.0) continue;
+            total += w;
+            const float share = w / total;
+            if (pick < share) glow = int(j == 0 ? now & 0xffffu : now >> 16) - 1, its = w, pick /= share;
+            else pick = (pick - share) / (1.0 - share);
+        }
     }
     if (total * carried <= glow_unseen()) return vec3(0.0);
     if (glow >= 0) chosen = glow_colour(uint(glow)) * its, goal = ray_emitters[glow].at.xyz, housing = 0.1;
@@ -130,12 +135,13 @@ vec3 light_on(RayHit hit, float pick, float carried) {
     vec3 light = near_light(hit.place, hit.normal, pick, carried);
     const vec3 sun = ray_sun_direction();
     const float facing = dot(hit.normal, sun);
-    if (facing > 0.0 && !ray_blocked(hit.place, sun, 0.0, 2000.0, sun_stops(hit), 2.0)) light += ray_sun_light() * facing;
+    const vec3 shines = ray_sun_light(); // (none under thick clouds: no ray)
+    if (facing > 0.0 && any(greaterThan(shines, vec3(0.0))) && !ray_blocked(hit.place, sun, 0.0, 2000.0, sun_stops(hit), 2.0)) light += shines * facing;
     return light;
 }
 
 void main() {
-    const ivec2 px = min(ivec2(gl_FragCoord.xy) * 2, ivec2(pc.size.xy) - 1);
+    const ivec2 px = whole_of(ivec2(gl_FragCoord.xy));
     result = vec4(0.0, 0.0, 0.0, 6e4); // (the sky: about as much as a half float holds)
     const float depth = texelFetch(scene_depth, px, 0).r;
     if (depth <= 1e-6) return;
@@ -145,19 +151,22 @@ void main() {
     const uint few = pc.what.z >> 16;
     const bool rests = (pc.what.x & REST) != 0u;
     const vec3 clip = vec3((vec2(px) + 0.5) / pc.size.xy * 2.0 - 1.0, depth);
-    const uint seen = paths > few || rests ? ray_seen(clip, distance, false) : 0u;
+    const uint seen = paths > few || rests ? ray_seen(clip, distance, false, pc.size.xy, each()) : 0u;
     if (seen >= RAY_PLENTY) paths = min(paths, few);
     // REST: once 24 frames' light is there every other tile of 8 x 8 rests, and gives back the light it has (ray_history.frag adds it to itself). Tiles, not single
     // pixels: the card works through whole groups of neighbours. Of two frames a tile traces one, by chance the first or the second: by strict turns a place that moves
-    // on by a tile a frame would never have been traced. Not round the skater (ray_known.zw), where the light changes as he moves.
+    // on by a tile a frame would never have been traced. Not round the skater (ray_known.zw), where the light changes as he moves. Where 60 frames' light is there (ray_history.frag
+    // counts on past the ones it holds) one frame of four: each new ray counts as much as before, so the light is as even, but follows a change in twice the frames. Hence not within 12 m of
+    // him: from 3 m on his own soft shadow stayed behind him for up to 2.6 % of the light more than by one of two; from 12 m on 0.8 %.
     const vec2 off = pc.camera.xz + p.xz - ray_known.zw;
     if (rests && seen >= 24u && dot(off, off) > 9.0) {
-        const ivec2 tile = ivec2(gl_FragCoord.xy) >> 3;
-        if (((uint(tile.x + tile.y) + turn + mixed(turn >> 1)) & 1u) != 0u) {
-            const vec4 h = ray_to_last * vec4(clip, 1.0), kept = texelFetch(history, ivec2((h.xy / h.w * 0.5 + 0.5) * vec2(textureSize(history, 0))), 0);
+        const uvec2 tile = uvec2(gl_FragCoord.xy) >> 3;
+        const uint s = seen >= 60u && dot(off, off) > 144.0 ? 2u : 1u, now = turn;
+        turn >>= s; // (its numbers go on one by one)
+        if (((((tile.x + tile.y) & 1u | (tile.y & 1u) << 1) ^ now ^ mixed(turn)) & ((1u << s) - 1u)) != 0u) {
+            const vec4 h = ray_to_last * vec4(clip, 1.0), kept = texelFetch(history, ivec2((h.xy / h.w * 0.5 + 0.5) * pc.size.xy) / each(), 0);
             if (abs(kept.a - h.w * distance) <= 0.015 * h.w * distance + 0.03) { result = vec4(kept.rgb, distance); return; } // (ray_history.frag's own test: it keeps this light)
         }
-        turn >>= 1; // (its numbers go on one by one)
     }
     const vec3 right = place_at(px + ivec2(1, 0), other) - p, left = p - place_at(px - ivec2(1, 0), other);
     const vec3 down = place_at(px + ivec2(0, 1), other) - p, up = p - place_at(px - ivec2(0, 1), other);

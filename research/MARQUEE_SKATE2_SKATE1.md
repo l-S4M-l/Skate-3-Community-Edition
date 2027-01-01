@@ -37,6 +37,9 @@ count within 10 %, box within 3 cm).
 | left out: looks wrong on another skater | 8 | 0 | 26 |
 | left out: broken in the file | 0 | 0 | 4 |
 
+Skate 1's Eric Shirt has a second style, worn open, on Skate 3's own open shirt (2026-12-29, `kOpenShirts`; research/CREATE_A_SKATER.md
+"The undershirt came through"). Counted once above.
+
 The lists of what was left out and why are `kSkate2LeftOut` / `kSkate1LeftOut` in `assets/src/marquee_repeats.hpp` (the game
 logs each one). Broken: the pants and shoes of Skate 1's Eric and Mike have only one side.
 

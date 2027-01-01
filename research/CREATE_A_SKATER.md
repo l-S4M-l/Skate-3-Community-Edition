@@ -778,9 +778,9 @@ the Props row (create_skater.cpp option 123). Test: `skate3_foreign_cosmetics_te
   `assets::marquee_deck_texture` lays the atlas out as Skate 3's deck map: each texel of Skate 3's deck "skateboard" takes the atlas at
   the same spot of the marquee deck (its points on SKATEBOARD_ROOT; s along, t across, each deck's own bounds), the grip from the top
   lying face there, the underside from the next one down (the decks are not wound one way, and a marquee deck carries its baseplates
-  under it), the edge from the nearest standing face; a deck whose underside's u runs the other way along the deck than Skate 3's is
-  read turned 180 degrees (ai_skater_02's ZERO came out upside down). The normal map is Skate 3's deck's. The trucks and wheels stay the
-  ones picked. SKATE3_DECK_DEBUG=1 prints the runs; the data test's INFO MARQUEE BOARD, SKATE3_MARQUEE_BOARD_DUMP=<folder> writes atlases
+  under it), the edge from the nearest standing face, always at the same end ("Skate 1's boards were upside down" below: until 2027-01-01
+  a deck whose underside's u runs the other way than Skate 3's was read turned 180 degrees, which was wrong). The normal map is Skate 3's
+  deck's. The trucks and wheels stay the ones picked. The data test's INFO MARQUEE BOARD, SKATE3_MARQUEE_BOARD_DUMP=<folder> writes atlases
   and laid maps as PPM.
 - H (pictures): Skate 3 has none for them. 128 px PNGs in `assets/art/marquee_cas_icons` (resources `MQ_<name>`, tools/deck_viewer/CMakeLists.txt),
   rendered by the game's own picture tool: `tools/render_skate1_icons.py --set marquee` with the names the data test writes
@@ -927,6 +927,36 @@ The picture's shirt: `tshirt_loose_slvl_nko`, the Alien Workshop owl. All 11 lon
 - How the stances were made without the game: the bone matrices of its own clips (cac_edit_male.abin CAS_STAND*, OnBoard / OffBoard.abin), the twist joints by the recovered formula
   (HAND_ANIMATION.md), a small drawing script. Left as rest-pose joints, the twists wreck even Skate 3's own arm: draw that first.
 - PROVISIONAL: the fades (50 to 100 % of the upper arm, 70 to 95 % of the forearm) and the test's limits.
+
+## The undershirt came through Skate 1's / Skate 2's tops; the Eric Shirt worn open (HOST, 2026-12-29; user, with two pictures: "fix this and make it openable pls")
+The pictures' shirt: `ip_eric__shirt`, the shirt of Skate 1's skater Eric (one mesh, 1138 points: it is not split by the bone limit as his trousers are). The black and red picture
+that came through is not his: it is Skate 3's undershirt with the T-shirt picked for it (Undershirt row). `kOpenTops` puts it under five of Skate 1's pros' tops, whose own tee
+was part of the outfit; ten of Skate 2's men's tops ask for it themselves.
+- Cause 1, the chest: `fit_garment_layered` moves each point by the mean of the moves round it, so beside a collar's folds the shirt ends a few mm short of clear of the undershirt.
+  Pushing it again crumples the collar (tried, left out). So the undershirt gives way: `tuck_undershirt` puts what is out through the top, or closer behind it than 6 mm, behind it, 12 mm
+  at most (without that end it followed the collar's deeper folds into the neck), at the middle and both ends of Body Shape; then the neck's skin behind both (`tuck_neck_flap`).
+- Cause 2, the hem: the undershirt is a loose tee that hangs lower and wider than the shirt. Under a top closed all round (Eric's, Fabio's jersey) only what shows at the neck is kept
+  (`trim_undershirt`). An open top's stays whole and hangs out below, as under Skate 3's own open shirts.
+- Cause 3, Body Shape: a Skate 1 pro's top took its shapes from the nearest of undershirt, arm and trousers (ledges at the waist and back), Skate 2's open tops swell less than Skate 3's
+  undershirt (the belly stood 5 cm out through their fronts). Both take Skate 3's long tee's now, as Skate 1's shop tops did (a Skate 2 top's thin end stays its own).
+  Not a pro's collar (`collar_as`): by the tee's, Eric's and Freeway's came off the back of a heavy neck (found by the sleeves' session); it keeps the undershirt's. The neck's skin goes behind a pro's top at both ends
+  too (`tuck_neck_flap`, as the shop tops': it lay over the backs of Boulala's blazer, Freeway's jacket and three more).
+- Bent, a Skate 1 pro's top over an undershirt takes the long tee's skin weights too: the undershirt's hem goes with the thighs, and the jeans came through the back. The
+  undershirt under it takes them as well, so both bend alike (by its own it came through Alex Chalmers' jacket on a heavy skater in a crouch, 72 cm2).
+- **Worn open:** a second wear style, `ip_eric__shirt_open` (`add_open_shirts`, `kOpenShirts`): Skate 3's own open shirt (`shirt_ls_buttonup_male_open`: its mesh, cloth, body shapes, the undershirt it
+  asks for) in Eric's pictures. The two games' maps are laid out alike, so nothing is remade: button line, chest logo, hem print, collar and sleeves land in place. No fit runs on it (`skate3_mesh`).
+  Its cuffs are Skate 3's buttoned ones, Eric's own are open. Left out: cutting Skate 1's mesh at its button line (it has a clean one): its cloth effect holds the front together.
+- Not for Skate 1's other 23 button shirts: tried on all, their maps are laid out a little differently (the collar's shadow on the shoulders, the short ones' prints on the wrong side). They
+  need their pictures laid out anew first. Skate 2's have open styles of their own.
+- A saved SKATER.P keeps the open style by its id; a player without Skate 1's files, or an older build, sees the slot's default, as for any item of that game.
+- Numbers, cm2 of undershirt through the top, the worst of 36 views, five stances and three body shapes, before -> after: Eric 53 -> 1, Fabio 57 -> 2, Alex Chalmers 111 -> 31 (heavy; standing 48 -> 1),
+  Jerry Hsu 10 -> 1.5, Seb 10 -> 9, Skate 2's ten: heavy, each one's worst, 98 .. 466 -> 13 .. 44, else as before or less. Skate 3's own open jackets read up to 47
+  standing (linings seen edge on) and 122 heavy. Trousers through Eric's back, sitting: 134 -> 0, heavy 35.
+- Every top of the game built with the old and the new code: Skate 3's 103 and its marquee characters' 53 are the same to the bit; changed are Skate 2's ten and Skate 1's pros' tops, no other.
+- ctest `undershirt_fit` (tools/deck_viewer/undershirt_fit_tests.cpp; needs SKATE1_DATA): 13 failures with the old code.
+- PROVISIONAL: 6 mm, 12 mm, the 5 cm kept round the neck, the test's limits.
+- Open: a woman in a man's open top gets no undershirt (as before, and in Skate 3's own men's ones); on the heaviest skater neck skin still lies over the back of Skate 1's
+  pros' plain T-shirts, as before (it is further out than `tuck_neck_flap` reaches).
 
 ## Marquee items of Skate 2 and Skate 1 (HOST, 2026-12-24; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items into the game pls")
 What is in the files, the counts and the per-character names: `research/MARQUEE_SKATE2_SKATE1.md`. The Skate 2 DLC packs hold no
@@ -1764,3 +1794,25 @@ nothing waits for it any more. The swap itself
 - H: the tops and pants grids open on the item worn also when it is worn in another style (they opened on Remove, whose preview took it off).
 - Checked: ctest `picked_first` (tests/rendering/picked_first_tests.cpp): props, rings, a top and a hat in another style, a brand graphic, a
   custom logo and a tattoo, pressed through on the real movie.
+
+## Skate 1's boards were upside down (2027-01-01)
+
+User: "the skate 1 boards are upside down".
+
+- R / MEASURED (the three discs' deck parts): all three games have the same deck on the same rig, nose (`Truck_Front`) at +z. Skate 1's
+  `skateboard_trim_LOD` has the 472 points of Skate 3's `skateboard` at the same places; 376 have the same UV too (grip, ply), the 96 of the
+  underside do not: u = 0.8943 - Skate 3's, v = 1.502 - Skate 3's. So the graphic lies half a turn round on Skate 1's map: an upright picture's
+  top is at the map's right, on Skate 3's at its left, and at the nose on both decks. Tangent and binormal there are the opposite too. All 158
+  Skate 1 decks (worn and clean) use that one mesh; Skate 2's decks are laid out as Skate 3's (the same UVs).
+- Cause: every skater rides Skate 3's deck mesh with the picked deck's maps, and nothing turned Skate 1's: its graphics were end for end in Edit
+  Skater, on the street, online and in replays. `turn_skate1_deck` turns the graphic's part of each of its four maps to the texel (a bump's two
+  directions with it), in `CasLiveSkater::material`, which all of those build from.
+- The same mistake in `marquee_deck_texture`: it turned a pro's board when its atlas ran the other way than Skate 3's map, so as to match by the map
+  and not by the board. Drawn from their own meshes, nose up, the upright pictures of all 145 pros' boards stand upright; the rule turned all 42 of Skate 1's
+  and the 30 of Skate 2's and Skate 3's that are laid out as Skate 1's. Every spot is now read at the same spot of the board's own mesh.
+- The picture tool (`cosmetic_thumbnail_image`) took decks tail top left; the game's own pictures have the nose there. Skate 1's menu pictures were right
+  by two wrongs, 63 of Skate 2's and Skate 3's pros' boards stood on their head in the grid: the tool is turned, and those 63 PNGs by half a turn.
+- Built skaters are made again (`foreign_cosmetics_build_version` 13). An HD pack finds a deck by the picture as Skate 1 has it
+  (`hd_skate1_deck`: looked up turned back, and turned as the map is), so packs made before stay good.
+- Tests: `puppet_board` compares each deck's built map with its own file at 138 spots of the underside, each on its own mesh; `foreign_cosmetics` and
+  `hd_textures` without game data.

@@ -1067,10 +1067,8 @@ public:
             const int filter=std::find(online_filter_games_.begin(),online_filter_games_.end(),online_game_filter)!=online_filter_games_.end()?online_game_filter:0;
             const bool filtering=online_filter_games_.size()>2; // two games or more: the Game row
             const auto shown=[&](int game){return filter==0||filter==game;};
-            const auto filter_row=[&]{
-                std::string games;
-                for(std::size_t g=1;g<online_filter_games_.size();++g)games+=(g>1?", ":"")+std::string(kOnlineGames[static_cast<std::size_t>(online_filter_games_[g])]);
-                return command("filter","Game: "+std::string(kOnlineGames[static_cast<std::size_t>(filter)]),"Lists one game's places ("+games+") or all of them. A changes it.");};
+            const auto filter_row=[&]{ // (the movie's help box holds four lines: every game's name in it ran out of it)
+                return command("filter","Game: "+std::string(kOnlineGames[static_cast<std::size_t>(filter)]),"Lists one game's places, or all of them. A changes it.");};
             const auto options_map=[&](std::vector<Item>& rows,std::size_t places_from){ // ==== old city maps ==== the options over one old game's places are on its map as well (as Party Play's)
                 const auto place=std::find_if(rows.begin()+static_cast<std::ptrdiff_t>(places_from),rows.end(),[](const Item& row){return !row.header;});
                 if(filter!=0&&place!=rows.end()&&place->map.texture.starts_with("skate"))for(std::size_t k=0;k<places_from;++k)rows[k].map.texture=place->map.texture;};
