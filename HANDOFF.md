@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 151344 (2027-01-01, CE main d81489da; user: "makesure everything upstream is in main and stuff is merged in, and then build playtest on highest priority").
+  Replaces 955708, which the user published as release V.0.5.6 on 2026-12-31.
+- Everything merged after 955708: the entries between this one and PLAYTEST 955708. Notes since V.0.5.6: build-dist\discord-151344.md.
+- Not in it: `skate1-2-physics`, `linux-support`, `quick-pop-research`, `direct-read-inputs`. Main is ahead of GitHub main adb53742. Not pushed. `other_version` has no line for 955708 = V.0.5.6 yet, and a new release needs one too.
+- Joins 0.3.9 servers only. build-dist\playtest refreshed in place, signed (build-dist\sce-release-151344.sig). Not zipped.
+- Checked: full build and 301 of 301 tests on this code (without world_query_candidate). The packed game started hidden and offline on University and on a big custom map: right picture, clean exit, 0 validation messages. NOT checked: by hand, online, RTX 50 and older Intel cards, the packed launcher.
+
 CUSTOM MAPS: FAR LEVELS ACROSS TEXTURE SEAMS, AND A PHOTO FOR EACH TELEPORT (2027-01-01, branch `prototype2-fixes` = `lod-seams` + `teleport-photos` on
   CE main 65309a66, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "Yes, fix the LODs", "setup a build so we can get
   screenshots of all spawns for teleports", "Merge both"; merged into CE main 2027-01-01, not pushed)
