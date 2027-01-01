@@ -17,6 +17,8 @@
 // "spot" (optional, {"position", "heading"}): the area's centre and facing when it is not round the start (the in-game Challenge Maker).
 // "waits" (optional, up to 4 spots): each waiting player's own spot, by seat (the Challenge Editor); "wait" is still written as the first,
 // for builds that read only it. Without it every waiting player stands beside "wait".
+// "ghost_seconds" (optional, true): a session_spot's, spot_battle's and manual_spot's turn keeps Skate 3's 2 s after its timer ("ghost
+// seconds", user 2027-01-01); without it the turn ends with the timer (user 2026-12-14).
 //
 // The launcher copies each enabled pack into gamedata\challenges\<id>; the playtest layout passes that folder as --challenges-dir (a
 // checkout's game: `challenges` beside the exe, where the build puts Smokey's Challenges, and local\challenges). The game reads every folder
@@ -59,6 +61,7 @@ struct Challenge {
     int type = 32;            // TU3 eChallengeTypes: 1-Up 32, Spot Battle and Session Spot 53, S.K.A.T.E. 4, Hall of Meat 33
     bool session = false;     // "session_spot": a Session Spot (type 53 with CumulativeScoring: every line of the turn adds up)
     bool manual = false;      // "manual_spot": a Spot Battle whose manuals keep the line going (SetManualAndWalkAsConnector true)
+    bool ghost_seconds = false; // "ghost_seconds": a turn of type 53 goes on for 2 s after its timer
     std::optional<double> time_limit; // seconds a turn (nullopt: the retail record's TimeLimit)
     Spot start, wait;
     std::vector<Spot> waits; // each waiting player's spot by seat ("waits", at most 4); empty: all beside `wait`
@@ -160,6 +163,7 @@ inline std::vector<Challenge> parse(const std::string& text, const std::string& 
             if (ch.type < 0) { why("type " + c.string("type") + " is not a Party Play game"); continue; }
             ch.session = c.string("type") == "session_spot";
             ch.manual = c.string("type") == "manual_spot";
+            ch.ghost_seconds = c.boolean("ghost_seconds", false);
             ch.world = c.string("world");
             if (!skate3::io::single_name(ch.world)) { why(ch.world.empty() ? "no world" : "its world is not a map's name"); continue; }
             const auto start = detail::spot(c.get("start"));

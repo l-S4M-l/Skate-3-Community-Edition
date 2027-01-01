@@ -1166,6 +1166,8 @@ thing at the end of a online challenge in the comp community its gets called cha
   Session Spot. Checks: `spot_battle_last_run_window` adds the cut graphs (ots_univ_01_ol 60 x6; by hand ots_dwtn_10_ol 1201 x6 against
   1322 x5 + 1201); hidden Party Play cc_s3cv_megapark (22 s, two players): six turns of 1321 frames each, results and leaderboard.
   Online: the lab's online graph only. A CE game of an older build in the same pack round still gives its own runs the 2 s.
+  Since 2027-01-01 a challenge can ask for the window (`"ghost_seconds": true`, the Challenge Maker's Ghost Seconds;
+  research/modding/CUSTOM_CHALLENGES.md): it then plays as the retail battles here, the last run included.
 - **Online.** Every game of the round runs the same graph, so every CE game of this build gives the last run its window; a game
   without it (an older CE build) would end the last turn 2 s sooner than this one. A Skate 2 port game runs Skate 2's script, which
   already has it.

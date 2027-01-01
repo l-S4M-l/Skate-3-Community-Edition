@@ -60,6 +60,7 @@ inline std::vector<ModChallenge> list(const std::filesystem::path& dir) {
         m.anywhere = c.area_half == cp::kAnywhere;
         if (!m.anywhere) m.area_half = c.area_half;
         m.time_limit = c.time_limit.value_or(0.0);
+        m.ghost_seconds = c.ghost_seconds;
         out.push_back(std::move(m));
     }
     return out;
@@ -96,6 +97,7 @@ inline std::string file_text(const std::vector<ModChallenge>& all) {
         c.set("type", m.type);
         c.set("world", m.world);
         if (m.time_limit >= 1.0) c.set("time_limit", m.time_limit);
+        if (m.ghost_seconds) c.set("ghost_seconds", true);
         c.set("start", detail::spot_json(*m.start));
         std::vector<std::array<float, 4>> waits; // the placed seats, in order
         for (const auto& w : m.waits) if (w) waits.push_back(*w);

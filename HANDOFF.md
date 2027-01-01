@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GHOST SECONDS IN THE CHALLENGE MAKER (2027-01-01, branch `ghost-seconds` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
+  "CE New Mods"; user: "make it so in the challenge builder you can decide to add ghost seconds in or not on like session and manual revert"; GitHub issue 40)
+- Ghost seconds = the 2 s Skate 3 gives a Spot Battle's turn after its timer. Pack challenges always cut them (user, 2026-12-14). The editor's Details now
+  have Ghost Seconds On / Off for a Session Spot, manual map and revert map; Off at first, so nothing made before changes.
+- In the pack file: `"ghost_seconds": true`. Party Play and online both read it (`Host::cut_at_timer`); it is in the online key, so players with and without it
+  do not meet. docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md.
+- Checks: `party_play_host_ready` plays 5 s pack challenges of the three types on the real graph: every run, the last too, is 5.0 s without and 7.0 s with.
+- State: NOT merged.
+
 OLDER INTEL CHIPS CRASHED AT EVERY START (2026-12-31, branch `intel-old-driver` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
   session bug shi; user sent GitHub issue 41; same crash as issue 30; merged into CE main 2027-01-01; not pushed)
 - HD 530, Intel driver 101.2115 (the last one for 6th to 10th generation chips): the driver reads a null pointer in vkCmdBeginRendering, in the first

@@ -63,6 +63,7 @@ struct ModChallenge {
     std::array<float, 3> area_half{8.f, 6.f, 8.f};         // the spot's half sizes in metres
     bool anywhere = false;       // the spot is everywhere (as Smokey's sessions)
     double time_limit = 0.0;     // seconds a turn, 0: the retail game's own
+    bool ghost_seconds = false;  // a Session Spot's, manual map's and revert map's turn goes on for 2 s after its timer
 };
 
 struct ModHost {

@@ -115,7 +115,7 @@ if(BUILD_TESTING)
     set_tests_properties(party_play_tweaks PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED" FAIL_REGULAR_EXPRESSION "FAIL ")
     # ... and "Press A to Start" in a 1-Up on the game's own host: before every run, after a round reset too (research/PARTY_PLAY.md 30)
     add_executable(skate3_party_host_tests ../tools/deck_viewer/party_play_host_tests.cpp)
-    target_link_libraries(skate3_party_host_tests PRIVATE skate3_missions skate3_assets skate3_core)
+    target_link_libraries(skate3_party_host_tests PRIVATE skate3_missions skate3_assets skate3_core skate3_replay_studio_model)
     add_test(NAME party_play_host_ready COMMAND skate3_party_host_tests "${_party_db}")
     set_tests_properties(party_play_host_ready PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED" FAIL_REGULAR_EXPRESSION "FAIL ")
     # ==== online 1-Up turn ==== an online 1-Up's graph (the Rust port's end_run correction and Round Lock over Skate 3's own
