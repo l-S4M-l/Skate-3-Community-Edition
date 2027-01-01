@@ -427,6 +427,7 @@ struct CasSession {
     // ==== foreign cosmetics ==== (HOST) a skater's profile text (a demo's) as this game can draw it: an item it has not (a game or a pack
     // that is not set up) changed for its slot's default part, corrected as a saved skater is. The text itself when it has them all.
     std::string profile_text_here(const std::string& text) const;
+    void colours_from_body(cac::Record& r) const; // a record without its skin, hair or eye colour or body name: those its body parts were made in
     std::string saved_host_text() const; // the host lines of record_path (empty before ensure_loaded or without a record)
     // ==== foreign cosmetics ==== (HOST) the skater as a game without some of the other games draws it: profile_text(true) (or a
     // record's text) with every part of the sources in `missing` (foreign_source_bit: 1 Skate 2, 2 Skate 1) changed for its slot's

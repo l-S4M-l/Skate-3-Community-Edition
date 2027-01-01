@@ -321,6 +321,9 @@ struct FrameParams {
     // cut. has_motion_previous false: the previous drawn frame's view_projection (HOST fallback for hosts without a camera sim).
     bool has_motion_previous = false;
     Mat4 motion_previous_view_projection{};
+    // ==== motion blur ==== (HOST; motion_blur.frag) Video Settings > Motion Blur: the share of the way from that camera to this one that is
+    // smeared (viewer/classic_view.hpp motion_blur_share); 0 = none
+    float motion_blur = 0.f;
     // ==== mirrored world ==== (HOST) the finished 3D picture is flipped left to right, before the lens, the replay looks and `ui`.
     bool mirrored = false;
     // ==== map bend ==== (HOST; map_bend.hpp, research/MAP_BEND.md) the picture's world bent round; off: curve 0
@@ -409,6 +412,7 @@ struct FrameParams {
     // triangle lists, font technique 0x77D60133 (depth 8307DDA8 LESSEQUAL + z write, blend 8307DEBC SRC_ALPHA / INV_SRC_ALPHA, raster
     // 830782E4 none, font_FontVS / font_FontPS). Needs upload_ui_textures.
     std::span<const LabelVertex> park_labels;
+    std::span<const LabelVertex> skater_labels; // ==== skater tags ==== the same over the player: his, so in the skater layers too
 };
 
 struct VisualMapStats {
@@ -587,6 +591,7 @@ public:
     bool vsync() const;
     // Takes effect on the next frame; render targets are rebuilt as needed.
     void set_resolution(const RenderResolution&);
+    void set_max_anisotropy(float); // Options::max_anisotropy, of the map that is up too (it waits for the frames in flight)
     UpscaleFilter upscale() const;
     // Returns false when nothing was presented (zero-size or out-of-date
     // swapchain). With `capture`, the INTERNAL render image (unscaled, before

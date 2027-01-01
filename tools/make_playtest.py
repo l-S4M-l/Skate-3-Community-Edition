@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import hashlib
 import os
 import random
@@ -367,6 +368,7 @@ def make_zip(folder: Path) -> Path:
     partial = zip_path.with_name(zip_path.name + ".partial")
     top = Path(folder.name)
     skip_dirs = {("gamedata", "profile"), ("gamedata", "cache"), ("gamedata", "input_configs"),
+                 ("gamedata", "crash-reports"),  # ==== crash report ==== this PC's own
                  ("gamedata", "launcher"),  # the launcher's own state on this PC (settings, profiles, logs, installed mods)
                  ("gamedata", "demos"), ("gamedata", "videos"),  # this PC's own recordings and renders (docs/DEMOS.md)
                  ("gamedata", "cosmetics"),  # the launcher's copies of this PC's enabled cosmetics mods
@@ -377,7 +379,7 @@ def make_zip(folder: Path) -> Path:
         count += 1
         for p in sorted(folder.rglob("*")):
             rel = p.relative_to(folder)
-            if not p.is_file() or rel.parts[:2] in skip_dirs or rel.name in ("last_run.log",) or rel.suffix in (".partial", ".zip") \
+            if not p.is_file() or rel.parts[:2] in skip_dirs or (rel.name.startswith("last_run") and rel.suffix == ".log") or rel.suffix in (".partial", ".zip") \
                     or rel.parts[:1] in (("demos",), ("videos",)) \
                     or rel.as_posix().lower() in ("config.ini", "gamedata/config.ini", "pak.bat"):
                 continue
@@ -432,6 +434,10 @@ def main() -> int:
         say(f"warning: no controller settings window at {a.controller_config} (F8 in the game will do nothing)")
     say(f"packing {len(files)} files into skate 3.exe (build {build_id}) ...")
     n, total = write_exe(a.exe, files, build_id, out / "skate 3.exe")
+    if (names := a.exe.with_suffix(".map")).is_file():  # ==== crash report ==== what a crash report's addresses mean in this build (tools/crash_names.py)
+        kept = REPO / "local/crash-maps" / f"{build_id}.map.gz"
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        with names.open("rb") as i, gzip.open(kept, "wb") as o: shutil.copyfileobj(i, o)
     say(f"  skate 3.exe: {a.exe.stat().st_size / 1e6:.1f} MB program + {total / 1e6:.0f} MB packed ({n} files)")
 
     for line in migrate_layout(out):
@@ -442,7 +448,7 @@ def main() -> int:
         say("  gamedata\\config.ini: the defaults")
     else:
         added = add_missing_keys(config, "dev", ["startup_sequence"])
-        added += add_missing_keys(config, "mods", ["clean_replays", "media_controls", "weather", "christmas", "movable_hud", "custom_font", "hud_style", "custom_challenges", "pb_leaderboard", "classic_look"])
+        added += add_missing_keys(config, "mods", ["clean_replays", "media_controls", "weather", "christmas", "movable_hud", "custom_font", "custom_challenges", "pb_leaderboard", "classic_look"])
         added += add_missing_keys(config, "maps", ["skaterxl_maps"])
         say("  config.ini: kept" + (f", added {', '.join(added)}" if added else ""))
 

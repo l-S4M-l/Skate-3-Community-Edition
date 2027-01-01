@@ -56,3 +56,10 @@ bool ray_blocked(vec3 from, vec3 direction, float nearest, float farthest, uint 
                       rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false), lod)) return true;
     return rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 }
+float ray_turn(ivec2 px) { // 0 .. 15, each once in a block of 4 x 4 pixels: 0 8 2 10, 12 4 14 6, 3 11 1 9, 15 7 13 5
+    return float(((px.x ^ px.y) & 1) << 3 | (px.y & 1) << 2 | ((px.x ^ px.y) & 2) | (px.y & 2) >> 1);
+}
+void frame_of(vec3 n, out vec3 t, out vec3 b) {
+    t = normalize(cross(abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), n));
+    b = cross(n, t);
+}

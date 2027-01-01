@@ -659,9 +659,7 @@ public:
             // user 2026-12-04: "custom maps need the infinite rounds thing too", "add infinite rounds to skate 3 maps too"): the
             // same end and join, the Rust port's sources over TU3's handlers of the same keys (sm::spot_battle_online_graph).
             if (!skate2_graph_ && challenge_.type == 53) {
-                // ==== challenge packs end at the timer ==== (Smokey's sessions); Skate It's score attacks keep Skate 3's 2 s after it (user
-                // 2026-12-19: "add the 2 second thing skate 3 has at the end of challenges")
-                const bool cut_at_timer = challenge_.name.starts_with("cc_") && !challenge_.name.starts_with("cc_skateit_");
+                const bool cut_at_timer = party_play::Host::cut_at_timer(challenge_.name, *self_);
                 if (auto joined = sm::spot_battle_online_graph(graph_, cut_at_timer)) {
                     runtime_graph = std::move(*joined);
                     spot_battle_join_ = true;
@@ -674,7 +672,7 @@ public:
                                            : std::string("ONLINE_CHALLENGE the last run's 2 s after the timer: ") + (sm::last_run_window() ? "on" : "off ([dev] last_run_window)"));
             }
             infinite_rounds_ = spot_battle_join_ && option_infinite_rounds_ && !team_game_; // (==== team mode ==== TU3's rounds)
-            ended_ = end_pending_ = end_due_ = end_taken_ = parked_ = false;
+            ended_ = end_pending_ = end_due_ = end_taken_ = parked_ = keep_turns_ = false;
             carry_out_.reset();
             restore_.reset();
             round_lock_ = 0;
@@ -741,6 +739,7 @@ public:
                 restore_.reset();
                 return out;
             });
+            runtime_->add_native("Online", "KeepTurns", [this](sm::ChallengeRuntime&, std::span<const V>) -> std::vector<V> { return {V::boolean(keep_turns_)}; }); // ==== online turns kept ====
             runtime_->add_native("Online", "RoundLock", [this](sm::ChallengeRuntime&, std::span<const V>) -> std::vector<V> { return {V::number(round_lock_)}; });
             // ==== online 0.3.7 1-Up join ==== (kOneUpJoinSource's setup_run wrapper) 1 the 1-Up holds until the server loads it
             // again, 2 a player waits to join (hand the state over), 0 go on; the state: true when it was one and is taken.
@@ -849,7 +848,7 @@ public:
         if (!seat.order.next(stint, tick, notes.syncing)) return;
         if (notes.syncing) seat.syncing = std::make_pair(stint, tick);
         Facts& facts = seat.frames[{stint, tick}] = Facts{std::move(*frame), notes};
-        if (team_game_) std::erase_if(facts.notes.votes, [&](const auto& vote) { return vote.first != index; }); // ==== team mode ==== a player picks a team for themself alone
+        if (!skate2_graph_) std::erase_if(facts.notes.votes, [&](const auto& vote) { return vote.first != index; }); // ==== team mode, online turns kept ==== a player speaks for themself alone
         while (seat.frames.size() > 1800) seat.frames.erase(std::prev(seat.frames.end())); // the furthest ahead goes first
     }
 
@@ -959,6 +958,11 @@ public:
     // the Rust port follows it (online_challenge.rs online_switch_camera). This game's own skater until then. When it is
     // another player, the game shows that player's own camera (the frames carry it): spectating.
     int view_player() const { return view_player_ < 0 ? local_ : view_player_; }
+    // ==== Hall of Meat ==== the score so far of a bail of the player the view is on (none: no bail; this game's own has its own meters)
+    std::optional<int> watched_bail() const {
+        const Seat* s = view_player() == local_ ? nullptr : seat(view_player());
+        return s && s->bailing ? std::optional<int>(s->hom) : std::nullopt;
+    }
     // ==== run end at real time ==== whether the turn in play is this game's own (main.cpp's game clock: the end of a run)
     bool local_turn() const { return (turn_players() >> local_) & 1; }
     // ==== online pose rate ==== (Wispp, SKATE3_ONLINE_POSE_RATE_FIX.md) the Rust port's Round::local_plays: this game's skater plays the
@@ -1452,7 +1456,8 @@ private:
         // What the natives read of the player.
         int hom = 0, spins = 0, air_first = -1, bones = -1;
         double sequence = 0.0, line_start = 0.0; // line_start: Time.GetVisualGameTick as the line began (sequencecomplete's StartTick)
-        bool in_air = false, almost_over = false;
+        bool in_air = false, almost_over = false, bailing = false;
+        int bail_rest = 0; // ticks after a bail in which the next one does not begin
         std::optional<net::MissionFrame> now; // ==== online ==== its frame of the tick being run (Skate 2 natives, S.K.A.T.E.)
         std::optional<Spots> spots;           // ==== team mode ==== Domination
         std::array<std::uint8_t, 14> line_types{}; // ==== team mode ==== its last line's tricks by Trick.eTrickType, and its last air (contests)
@@ -1676,6 +1681,7 @@ private:
         for (const auto& [voter, score] : pending_votes_) // ==== online ==== every pending vote, ascending voter
             if (out.notes.votes.size() < 8) out.notes.votes.emplace_back(voter, score);
         if (team_game_ && produced_ == 0) out.notes.votes.emplace_back(static_cast<std::uint8_t>(local_), online_teams::kVote + team_pick_); // ==== team mode ====
+        if (keeps_turns() && produced_ == 0) out.notes.votes.emplace_back(static_cast<std::uint8_t>(local_), kKeepTurnsNote); // ==== online turns kept ====
         out.notes.ended = end_pending_; // ==== online 0.3.6 ==== the host's end, until a tick counts it
         out.data = local_coder_.encode(shared);
         local_notes_[produced_] = out.notes;
@@ -1794,6 +1800,14 @@ private:
             for (std::size_t i = 0; i < teams_.size(); ++i) line += " " + std::to_string(i + 1) + (teams_[i] ? " blue" : " red") + (picks[i] ? " (picked)" : "");
             log.push_back(std::move(line));
         }
+        if (keeps_turns() && tick == 0) { // ==== online turns kept ==== every player paces tick 0, so its notes hold every game's mark
+            keep_turns_ = true;
+            for (int i = 0; i < player_count(); ++i)
+                if (!seats_[static_cast<std::size_t>(i)].disconnected && std::find(disconnects.begin(), disconnects.end(), i) == disconnects.end() &&
+                    std::none_of(notes.begin(), notes.end(), [i](const net::FactsNotes& n) { return std::find(n.votes.begin(), n.votes.end(), std::make_pair(static_cast<std::uint8_t>(i), kKeepTurnsNote)) != n.votes.end(); }))
+                    keep_turns_ = false;
+            log.push_back(std::string("ONLINE_CHALLENGE turns after a leave or a join: ") + (keep_turns_ ? "kept" : "the game's own (an older game is in the round)"));
+        }
         // ==== online 0.3.6 ==== the host's end of an Infinite Rounds battle: every console takes it at the tick of the first facts
         // that name it (Round::next_tick)
         for (const auto& n : notes)
@@ -1806,6 +1820,7 @@ private:
             seats_[static_cast<std::size_t>(p)].disconnected = true;
             pending_left_.erase(std::remove(pending_left_.begin(), pending_left_.end(), static_cast<std::uint8_t>(p)), pending_left_.end());
             post_now("playerdisconnected", {{"PlayerIndex", V::number(p)}, {"PlayerID", V::number(p)}});
+            if (keep_turns_) runtime_->pump(); // ==== online turns kept ==== before the tick's timers: one that runs out now would take the state the leave asked for
             log.push_back("ONLINE_CHALLENGE player " + std::to_string(p + 1) + " disconnected at tick " + std::to_string(tick));
         }
         // ==== online 0.3.6 ==== (OC:2019-2025, after the leaves, before the tick's presentation events and flush) the turn in play
@@ -2106,6 +2121,8 @@ private:
             post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}, {"UsedSessionMarker", marker}, {"StartTick", V::number(s.line_start)}});
         }
         s.hom = static_cast<int>(f.hom_score);
+        s.bail_rest = s.bailing && !f.hom_bail_in_progress ? 30 : std::max(0, s.bail_rest - 1); // (the flag is back for two ticks as the skater is put on its feet: no new bail)
+        s.bailing = f.hom_bail_in_progress && !s.bail_rest;
         if (skate2_graph_) { // ==== online ==== Rust MF:401-415: once per bail, under 0.5 s to go, re-armed by wipeoutover
             if (!s.almost_over && f.is_wipeout_teleport_pending && f.time_until_wipeout_teleport < 0.5f) {
                 post_now("wipeoutalmostover", {{"PlayerID", pid}, {"TimeToTeleport", V::number(f.time_until_wipeout_teleport)}});
@@ -2142,6 +2159,12 @@ private:
     // ==== team mode ==== (set_team_game) the players' teams (0 red, 1 blue), resolved at tick 0, and the team on turn in a 1-Up
     bool team_game_ = false;
     int team_pick_ = 0;
+    // ==== online turns kept ==== (missions/skate2_challenge.cpp kOneUpLeaverSource, kTu3SpotBattleEndSource) The corrections of TU3's own
+    // turns change whose turn it is, so a round has them only when every game in it does: each says so in its tick 0 notes, as a vote (a
+    // round on TU3's graph has none, and older games and the Rust port pass it over).
+    static constexpr std::int32_t kKeepTurnsNote = 0x7EA50;
+    bool keep_turns_ = false;
+    bool keeps_turns() const { return !skate2_graph_ && !team_game_ && (challenge_.type == 32 || challenge_.type == 53); }
     std::array<std::string, 2> team_names_{"Red Team", "Blue Team"};
     std::vector<int> teams_;
     std::uint8_t team_turn_ = 0;

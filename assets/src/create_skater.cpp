@@ -2278,22 +2278,7 @@ bool CasSession::ensure_loaded() {
             }
         if (filled) std::cout << "CAS_SAVE " << filled << " empty body slot(s) filled from the default skater\n";
     }
-    // A record without colours (the profile's default skater): the colours its parts were authored in (INFERRED - CACRecord::Init's
-    // own defaults are not recovered): skin from the head's SkinTone, hair from its hairline colour, eyes from the eye part; the
-    // body name from the arms (SetSkinNormal's string, "average" by default).
-    const auto pick = [&](int colour_slot, int part_index, Field f) {
-        auto& c = record.colours[static_cast<std::size_t>(colour_slot)];
-        if (!c.empty() || part_index < 0) return;
-        const auto& want = parts.text(parts.parts[static_cast<std::size_t>(part_index)], f);
-        for (const auto& col : colours_for_zone(colour_slot)) if (!want.empty() && col.value == want) { c = col.name; return; }
-    };
-    pick(2, record.installed[rostral], skin_tone);
-    pick(1, record.installed[rostral], hairline_shadow_colour);
-    pick(6, record.installed[organ], eye_colour);
-    if (record.installed[arm] >= 0) {
-        const auto& body = parts.text(parts.parts[static_cast<std::size_t>(record.installed[arm])], skin_normal);
-        if (!body.empty() && record.body == "average") record.body = body;
-    }
+    colours_from_body(record);
     // ==== closet ==== (HOST) the other gender's outfit an earlier run kept (save_closet): the first switch wears it, as TU3's closet in
     // the save does
     load_closet();
@@ -2301,6 +2286,24 @@ bool CasSession::ensure_loaded() {
     morph_undo = record.morphs;
     loaded = true;
     return true;
+}
+// A record without colours (the profile's default skater): the colours its parts were authored in (INFERRED - CACRecord::Init's
+// own defaults are not recovered): skin from the head's SkinTone, hair from its hairline colour, eyes from the eye part; the
+// body name from the arms (SetSkinNormal's string, "average" by default).
+void CasSession::colours_from_body(Record& r) const {
+    const auto pick = [&](int colour_slot, int part_index, Field f) {
+        auto& c = r.colours[static_cast<std::size_t>(colour_slot)];
+        if (!c.empty() || part_index < 0) return;
+        const auto& want = parts.text(parts.parts[static_cast<std::size_t>(part_index)], f);
+        for (const auto& col : colours_for_zone(colour_slot)) if (!want.empty() && col.value == want) { c = col.name; return; }
+    };
+    pick(2, r.installed[rostral], skin_tone);
+    pick(1, r.installed[rostral], hairline_shadow_colour);
+    pick(6, r.installed[organ], eye_colour);
+    if (r.installed[arm] >= 0) {
+        const auto& body = parts.text(parts.parts[static_cast<std::size_t>(r.installed[arm])], skin_normal);
+        if (!body.empty() && r.body == "average") r.body = body;
+    }
 }
 std::string CasSession::colour_value(int colour_slot) const {
     if (colour_slot < 0 || static_cast<std::size_t>(colour_slot) >= record.colours.size()) return {};
@@ -2617,6 +2620,8 @@ std::string CasSession::profile_text_here(const std::string& text) const {
     for (std::string line; std::getline(in, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         const auto c = split(line, '\t');
+        if (c.size() == 3 && c[0] == "colour") // (Correct finds arms, legs and head by the skin's and the hair's colour)
+            if (const auto z = static_cast<std::size_t>(std::atoi(c[1].c_str())); z < r.colours.size()) r.colours[z] = c[2];
         if (c.size() != 4 || c[0] != "select") continue;
         const auto* p = parts.find(c[2], c[3]);
         const auto under = c[1].find('_'); // "Accessory_1": worn beside the slot's first
@@ -2629,6 +2634,7 @@ std::string CasSession::profile_text_here(const std::string& text) const {
         else if (under == std::string::npos && !multi_slot(static_cast<int>(s))) first = Assembler{parts}.default_part(static_cast<int>(s), r.male);
     }
     if (!missing) return text;
+    colours_from_body(r);
     r = corrected_record(parts, attrib, std::move(r), true);
     std::string out;
     for (int s = 0; s < slot_count; ++s) {

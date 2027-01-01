@@ -99,6 +99,9 @@ skate 3.exe -demo-verify clip.s3demo
 
 Nothing to watch: it runs as fast as the PC can, says what it found, and ends with exit code 0 (the run reproduces the
 recording bit for bit) or 2 (it does not; the first tick that differs is in the message and in `gamedata\last_run.log`).
+A demo replays exactly only in a game that skates the same way, so an honest one from an older version can come out differently in
+a newer one. The message then names the version that recorded it ("it was recorded on an older version, V.0.3.4 (build 372339)"):
+check it on that version. It still counts as not verified.
 With `--hidden` it shows nothing at all, for scripts.
 
 **Seals.** An official Community Edition build seals every clip of a run you play on your pad: a line at the end of the
@@ -151,26 +154,21 @@ Every Replay Editor's menu (a demo's or your own game's) also has **HUD: On / Of
 moment on screen (scrubbing too): the trick display with its score, and in a challenge the score bar (a Session Spot's
 cumulative score), timer, leaderboard and the rest. On by default; Off for clean footage. It is the HUD of the run the editor
 shows: a demo's from its file, your own game's from this map's run (with a Party Play or online round still going on, that
-round's HUD stays as it is now). A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
+round's HUD stays as it is now). In an online free skate the other players' names are never in the editor's
+picture. A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
 Render Video has its own choice (Show, below).
 
 A demo or saved replay of another skater also has **Skater: Replay / Mine**: the skater it was recorded with, or your own as you
 have him on now, doing the same moves. It changes at once and the replay stays where it is. In the Advanced Editor it is at the top
-of the **Look** tab. Quick Export, Render Video and Export to Blender use the skater you picked, and the next demo you open in the
+of the **Look** tab. Render Video and Export to Blender use the skater you picked, and the next demo you open in the
 same game starts with him too. Each skater brings the deck, trucks and wheels he has on. Your own skater is back when you leave the
 editor, and nothing in the file changes.
 - No row: the replay was recorded with the skater you have on.
 - "Mine (Replay's not available)": the replay's skater cannot be shown, so yours is. Left or right says why: the demo was recorded
   with a pro and does not say which, online play is off in your settings, or a Party Play game is running.
 
-Every Replay Editor's menu also has **Quick Export** (under **Export...** when there is more to export to): the clip between the two heads, played once inside the game and written
-into `videos\` as an .mp4, as you see it when you play it (your cameras, speeds, shake and effects; the HUD and the controller
-as their switches say; no menus), with the ride's sound. Left and right change **Frame Rate** (24, 30, 60, 120, 144 or 240 frames a
-second) and **Quality** (Normal or High); **Export** starts it. The screen shows how far it is, and **B** / **Esc** cancels. At the
-end **Name Video** opens on the file's name (the date and time): type your own and press **Enter** or **A**, or keep it with
-**Esc** or **B**; then the editor says where the video is. The Advanced Editor's Quick Export (**Ctrl+E**) has the same rates and
-asks for a name too. Slow motion is real extra frames. A replay loaded from a file may still be making its sound: the editor says
-so, and picking again exports without it.
+Every Replay Editor's menu also has **Render Video** (under **Export...** when there is more to export to), and so has the Advanced Editor
+(**Ctrl+R**): the clip between the two heads as a video, as described under "Render Video" below.
 
 Every Replay Editor's menu also has **Controller: Off / Xbox / PlayStation**, the controller cam: a
 controller in the bottom right corner showing what was pressed at the moment on screen (buttons and bumpers light up,
@@ -182,17 +180,22 @@ names and places are in replay/editor/src/controller_cam.cpp). `python tools\mak
 makes that folder from the repository's SVGs.
 
 When a played demo ends, the Replay Editor opens on its clip: scrub it, move the start and end heads to trim it (LB with
-the left stick / the right stick), place cameras as in the editor in the game. Open the editor's menu and pick **Export...**, then **Render Video**:
+the left stick / the right stick), place cameras as in the editor in the game.
 
-- the export settings: Resolution, Frame Rate, Quality, Show (what the video shows, below), Sound on / off, the File Name (typed
-  in the game's text popup; empty = the demo's name), and where the video goes: `videos\` beside `skate 3.exe`;
-- **Render**: a copy of the game, out of sight, plays the demo into the video: the part between the heads, through the
-  editor's cameras, with the game's sound. The screen is black meanwhile, with a progress bar and a list of what it is doing
-  (loading the map, playing up to the clip, drawing the video, saving it) and when each step began; your game waits, quiet,
-  exactly as it is. **Esc**, or **B** / **Back** on the pad, cancels: nothing is kept. Then you are back in the editor where
-  you were and it says "Video saved: <name>.mp4". A clip from deep in a session does not play the whole session first: it starts at
-  the last teleport at least 5 seconds before the clip (your session marker, a Party Play retry). In Party Play that needs a game on
-  your own that is not 1-Up; the others, and demos from before teleports were marked (December 2026), play up to the clip from the start.
+**Render Video** writes the clip between the heads into a video, from the frames the editor holds: your own game's recording, a demo or a
+saved replay. The ride is not played again for it, so it takes about as long as your PC needs to draw the frames, and it is the ride you
+see. Open the editor's menu and pick it:
+
+- the settings: Resolution, Frame Rate, Quality, Show (what the video shows, below), Sound on / off, the File Name (typed
+  in the game's text popup; empty = the demo's name, or the date and time for your own game's recording), and where the video goes:
+  `videos\` beside `skate 3.exe`;
+- **Render**: the clip plays once as the editor plays it (your cameras, speeds, shake, colours and effects; the controller as its switch
+  says; no menus), each frame drawn at the video's size, with the ride's sound: slow motion is real extra frames. The screen shows how far
+  it is, and **Esc**, or **B** on the pad, cancels: nothing is kept. Then you are back in the editor where you were and it says "Video
+  saved: <name>.mp4". A replay loaded from a file may still be making its sound: the editor says so, and Render again makes the video
+  without it.
+
+The sound is the ride's own (board, skater, voices); music and the city's ambience are not in it.
 
 **Show** has Everything, No HUD, World Only, Skater Only and HUD Only. The last three are for video editors: the video holds that part
 alone, and two mask videos of the same frames are written beside it, one of the skater and one of the HUD: white where it is, black
@@ -214,8 +217,7 @@ To put them together again: the world, over it the skater (its edges are already
 the matte, over that the HUD with the HUD mask. A mask render takes longer than a plain one, about one more drawing of each frame per
 file. Render several parts of one clip under the same name and each keeps its own files (` (2)`, ` (3)`).
 
-Not yet: the editor's speed (slow motion) and colour channels are not in the video (it plays the clip at game speed with
-the game's look); a long clip takes its own length to play before the editor opens.
+A played demo's long clip takes its own length to play before the editor opens (Load Demo opens it at once).
 
 ## skate.Reel and the launcher's Reel page
 

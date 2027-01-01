@@ -599,6 +599,7 @@ std::shared_ptr<const CustomMapWorld> load_custom_map(const fs::path& blend_in, 
             std::to_string(world->file.vertices.size()) + " vertices, " + std::to_string(world->file.textures.size()) + " textures)");
         if (world->file.vertices.empty()) throw CustomMapError("The map " + world->name + " has nothing to draw.");
         if (world->file.collision.empty()) throw CustomMapError("The map " + world->name + " has nothing to skate on (no solid mesh).");
+        if (env("SKATE3_FAR_BLOCKS") != "0") assets::custom_map::merge_far_cells(world->file); // (0: A / B)
         return world;
     }
     if (is_skaterxl_map(blend)) { // ==== Skater XL maps ==== read in place every load (no Blender, no cache)

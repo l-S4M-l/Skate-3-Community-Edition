@@ -41,19 +41,11 @@ struct EditorModel {
     // from -> to in ICE axes.
     std::function<std::optional<SweepHit>(V3 from, V3 to, float radius)> sweep;
     std::function<void()> exit_editor;                        // Flow message 145: leave the editor and resume the game
-    // HOST (Community Edition): set while the editor shows a played demo: the editor menu offers "Render Video" (the export
-    // settings, then the clip rendered into a video with the take's trim and cameras).
+    // HOST (Community Edition): "Render Video" opens its settings; its Render row writes the clip as this editor plays it into a
+    // video (EditorHost::render_video).
     std::function<void()> render_video;
-    // HOST (user, 2026-12-24: "add quick export to the regular replay editor"): "Quick Export" writes the clip as this editor
-    // plays it into a video. quick_export starts it at `fps` / `quality` ("" = it starts, else why not); sound_pending: a loaded
-    // ride's sound is still being made (an export now would be silent).
-    std::function<std::string(int fps, int quality)> quick_export;
-    std::function<bool()> sound_pending;
-    // HOST (user, 2026-12-29: "allow to quick export to rename it"): Name Video opens on the finished video's name (end_export), and this
-    // gives the file the name typed (the line back for the player).
-    std::function<std::string(const std::string& typed)> rename_video;
-    // HOST (Community Edition): "Export to Blender" (set with render_video): the clip rendered as Render Video's settings say, with its
-    // Blender scene (research/DEMO_BLEND_EXPORT.md: the camera, the drawn world, the skater) beside the video.
+    // HOST (Community Edition): "Export to Blender" (set while the editor shows a demo file): the clip rendered as Render Video's settings
+    // say, with its Blender scene (research/DEMO_BLEND_EXPORT.md: the camera, the drawn world, the skater) beside the video.
     std::function<void()> export_blend;
     // HOST (Community Edition): "Load Demo" in the editor menu: the demo files to offer (their labels, newest first) and the one
     // picked (its index in that list): the game plays it, and its editor opens at its end.
@@ -127,7 +119,7 @@ public:
     const bool skate_create;
     bool mirrored = false; // ==== mirrored world ==== the picture is turned over: the camera moves the way the stick is seen to push
     assets::ConfirmPopup* popup_screen = nullptr; // popup/sk8popup (OpenPopup)
-    assets::TextEntryPopup* name_popup = nullptr; // HOST: Name Replay / Demo / Video, popup/sk8popup's keyboard stand-in (PauseMenuHost::typing)
+    assets::TextEntryPopup* name_popup = nullptr; // HOST: Name Replay / Demo, popup/sk8popup's keyboard stand-in (PauseMenuHost::typing)
     assets::RetailScreen* help_screen = nullptr;  // replay2/replay_help (FE state 13), replay_help2 with Skate.Create
     std::function<const assets::AptTextureBinding*(std::string_view)> marker_textures; // marker_default / _glow, key_default / _glow
 
@@ -141,11 +133,8 @@ public:
     void clear_pending_take() { pending_take_.reset(); }
     void set_show_prompt_hidden(bool hidden) { show_prompt_hidden_ = hidden; } // the Clean Replays mod
     // ==== replay studio ==== the Advanced Editor is over it: the movie is not drawn (the editor stays the FE screen; the host stops
-    // handing it the pad meanwhile). Only the naming box still works, after that editor's own Quick Export (name_video), and its line
-    // goes to that editor (take_name_line: "" while the box is up).
+    // handing it the pad meanwhile).
     void set_suppressed(bool on) { suppressed_ = on; }
-    void name_video(const std::string& line, const std::string& saved);
-    std::string take_name_line();
     bool suppressed() const { return suppressed_; }
     bool clean_overlay_hidden() const { return show_prompt_hidden_ && !ui_visible_; }
     void update(double seconds) override;
@@ -157,20 +146,21 @@ public:
     const Take& take() const { return take_; }
     int mode() const { return mode_; }
     double play_speed() const; // how fast it plays now (1 = as recorded, the take's slow motion less); 0 = it does not
-    // ==== quick export ==== (HOST) the clip as RB plays it, trim start to trim end, one video frame at a time: take().param is
-    // the frame to show. The host draws and writes them (editor_host.hpp). While it runs the pad only cancels (B) and this
-    // screen is not drawn.
-    bool exporting() const { return export_fps_ > 0; }
+    // ==== render video ==== (HOST) the clip as RB plays it, trim start to trim end, one drawn frame at a time (`rate` of them for a
+    // second of video): take().param is the frame to show. The host draws and writes them (editor_host.hpp). While it runs the pad
+    // only cancels (B) and this screen is not drawn.
+    bool can_export() const; // there is a clip to write
+    void start_export(int rate, int lead); // `lead`: passes at the first frame before the video's
+    bool export_hold = false; // the host: the frame shown is not in the video yet (a minimised window draws none): stay on it
+    bool exporting() const { return export_rate_ > 0; }
+    int export_lead() const { return export_lead_; }
     bool export_ready() const { return exporting() && !export_lead_; } // this frame goes into the video
     bool export_complete() const { return export_complete_; }
     bool export_cancelled() const { return export_cancelled_; }
-    double export_next_param() const; // the playhead one video frame on
+    double export_next_param() const; // the playhead one drawn frame on
     double export_progress() const;   // 0..1 of the trim
-    double export_step() const { return exporting() ? 1.0 / export_fps_ : 0.0; } // a video frame's seconds
-    // The host closed the file (or gave up): the playhead goes back where it was, `line` in a popup ("" = none). `saved`: the video's name
-    // when there is one, which Name Video opens on first.
-    void end_export(const std::string& line, const std::string& saved = {});
-    bool told_sound_pending() const { return export_silent_ok_; }
+    // The host closed the file (or gave up): the playhead goes back where it was, `line` in a popup ("" = none).
+    void end_export(const std::string& line);
     int channel_tab() const { return tab_; }                           // BE+620 (Skate.Create; 0 = Camera otherwise)
     // Replay Mode (menu id 4, popup callback 0x82615728): [0] green screen, [1] player visible, [2] skaters visible. Each pick posts
     // the flag flipped (Hermes 0x6BD9CB5A / 0xF81BE84E / 0x02217C9B, handlers 0x8279EBD8 / 0x8279EC38 / 0x8279EC98 store it in RenderMan).
@@ -201,13 +191,9 @@ private:
     void demo_list_popup(int page);           // HOST: Load Demo, the demo files a page at a time
     void replay_list_popup(int page);         // HOST: Load Replay, the saved replays a page at a time
     std::vector<std::pair<std::string, std::function<void(int step)>>> value_rows(); // HOST: the menu's rows with a value (Controller, HUD, ...)
+    // HOST: saves, then the naming box on the new file (`rename`: a member of model_, called when the box is answered), else the save's line alone
     void save_and_name(const char* prompt, const std::function<std::string()>& save, std::string& saved,
                        const std::function<std::string(const std::string&)>& rename);
-    // HOST: the naming box on a file just saved (`rename`: a member of model_, called when the box is answered), else its line alone
-    void name_saved(const char* prompt, const std::string& line, const std::string& saved, const std::function<std::string(const std::string&)>& rename);
-    void export_popup();                      // HOST: Quick Export (Export / Frame Rate / Quality / Cancel)
-    void start_export(int fps);
-    bool can_export() const;                  // there is a clip to write
     double speed_at(double param) const;      // the take's speed there as playback goes (0.01..1)
     void reset_channels(bool all);            // 0x82C7F728: every key deleted, one fresh interval (the current channel / all)
     void apply_channel(bool soft);            // 0x82507438 Skate.Create branch: the current channel's value at the cursor
@@ -304,12 +290,11 @@ private:
     const CameraSelectors& edit_selectors() const;
     void show_marker_limit();
     std::string name_line_; // HOST: the line shown once Name Replay closes (the save's, else the rename's)
-    // ==== quick export ==== the last frame rate and quality picked, for as long as the game runs
-    inline static int export_last_fps_ = 60, export_quality_ = 0;
-    int export_fps_ = 0; // > 0 while exporting
-    bool export_lead_ = false, export_complete_ = false, export_cancelled_ = false;
-    bool export_silent_ok_ = false; // told that the sound is still being made: the next pick exports without it
-    double export_back_ = 0.0;      // the playhead to go back to
+    // ==== render video ====
+    int export_rate_ = 0; // > 0 while exporting
+    int export_lead_ = 0;
+    bool export_complete_ = false, export_cancelled_ = false;
+    double export_back_ = 0.0; // the playhead to go back to
     // pad
     Pad previous_{};
     double tick_clock_ = 0.0, camera_clock_ = 0.0;

@@ -70,8 +70,8 @@ Splitting the map takes one to three seconds. With `MapBend::live` it is a job (
 step a frame on the drawing thread, and swapped in when it is whole. The map shows unbent until the first split is there
 (`DebugViewer::map_bend_ready`), then `map_bend_play` lets the city curl up. Without `live` a frame waits for the split.
 
-A recording in the Replay Editors is shown with the same bend (`studio_play::replay_bend`, round the recorded skater), so Quick Export has it. Render Video's
-copy of the game is told it (`--map-bend "SHAPE AMOUNT DIRECTION START SIZE SCROLL"`) and bends round the skater it runs again.
+A recording in the Replay Editors is shown with the same bend (`studio_play::replay_bend`, round the recorded skater), so Render Video has it. Export to
+Blender's copy of the game is told it (`--map-bend "SHAPE AMOUNT DIRECTION START SIZE SCROLL"`) and bends round the skater it runs again.
 
 HOST diagnostic: `SKATE3_MAP_BEND=<shape 0 roll / 1 fold>,<amount>,<direction>,<start>,<size>,<scroll>` bends every frame round the skater.
 Several of them, `;` between, with `SKATE3_MAP_BEND_SHOTS=<folder>`: a picture of each in one hidden run.

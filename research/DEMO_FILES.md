@@ -475,6 +475,8 @@ rendered video. `SKATE3_REC_MARKER_XY=dot_x,dot_y,time_x,time_y,dot_scale` moves
   played demo (`EditorModel::render_video`; stock editor: Render Video / Exit, Skate.Create: first in its menu).
 - Render Video opens the export settings over the editor (Game Settings' host screen `core:demo/render`, opened straight on
   it: `OptionsScreen::open_on`; B closes it back to the editor; the editor gets no pad meanwhile).
+- SINCE 2026-12-31 Render draws the editor's recorded frames in the running game, for any recording (REPLAY_STUDIO.md section 8); the render by
+  a hidden copy below is Export to Blender's, the command line's and the launcher's.
 - Render: the run ends and the main loop runs the demo again IN THIS PROCESS with `--render WxH --fps N --quality Q --output
   <videos>\<name>.mp4 --render-in-game --render-trim FROM,TO [--no-hud] [--no-sound]` (the CLI render, unchanged), then
   plays the demo again (the editor at its end, the result as a notice). The trim = the editor's heads mapped onto the clip's
@@ -813,6 +815,10 @@ was skated. The file said nothing about either switch.
   the file's. A TAS run keeps its start's too, and a new run made from inside it takes them along.
 - "Verified" names the ones that were on during the clip ("DEMO VERIFIED: ..., with Skate Out of Bounds, No Invisible Walls on"; also
   in Validate, the message box and the end notice): a run that had help is not shown as a plain one.
+- An option can have a tag (`Entry::tag`, 2027-01-01): its name stands over the skater while it is on. A round event `tags
+  <whom>:<option bits>,...` (`-` none; whom = an extra actor's instance, or 4294967295 for the player) says who had one from that
+  tick on, the online players included. The Replay Editor's frames take them from there (`Sample::tags`), so they are drawn whatever
+  this game's own options are. None of the three above has a tag.
 - A file without the line (an older build's, or the export of a TAS project made with one) plays with all three off, as it always
   did. At its first difference the game looks which of the three rules decided something in the last 600 ticks: an invisible wall
   within 3 m of the skater, of his way in the next 2 s or of the board; an out-of-bounds or grass surface that asks for something
@@ -922,6 +928,14 @@ a run cost ten minutes of simulation before its first frame.
   Mark 1 files: t7-marker, t7-long and t8-online from their mark, ewtstest from the load after its mark missed (58 s). With every teleport taken as a mark 2, six
   sessions (1,250 to 62,800 ticks after it) were the same on every tick. A spoiled file (t7-online) is still refused.
 
+## Validate names an older version (2026-12-31, branch demo-older-version; user: "if its on a older build say was on older build version x")
+- A demo of V.0.3.4 (build 372339, sealed) was "not verified" from tick 53718 of 61080 on 825969. V.0.3.4's own exe verifies all 61,080 ticks. The bodies are the same
+  up to tick 28 and differ on tick 29, the landing after the spawn's drop: the physics corrections since (PHYSICS_PARITY.md, v.0.4.0 and v.0.5.0).
+- `replay::demo::other_version` (demo_file.hpp) names the version: the releases by build number, "an older version (build N)" for a build from before
+  `set scoring` (2026-12-30), "another version (build N)" for any other number, nothing for this build's own. **A new release needs its line there.**
+- Words only: the verdict stays "DEMO NOT VERIFIED" and the exit code 2. With no seal it says "its file says it was recorded on ..."; with a broken seal nothing.
+- Shown in the editor's Validate, the exit box of `--demo-verify`, the end notice of a re-run and the score verdict.
+
 ## Validate checks the score (2026-12-26, branch validate-score; user: "Add it")
 - Why: the checksums hold the skater, not the score. Tried on copies: a 1-Up score changed from 505 to 905 in the HUD notes with the seal line cut
   still said VERIFIED (with the "not sealed" warning). A sealed file with the same edit was "not verifiable" already.
@@ -934,6 +948,10 @@ a run cost ten minutes of simulation before its first frame.
 - From a mark the re-run does not know the combo finished before it, so finished combos count from the first one it lands itself (without that every such
   file started again from the map load). Anything else not equal when started at a mark: once more from the map load, as for a checksum.
 - Not compared: `hud_board`, `hud_central`, Hall of Meat, S.K.A.T.E. The verdict names the score the check stands for, so a board that says otherwise shows.
+- `set scoring 2` in the header (2026-12-30): the run was scored with the real game's rule for reverts, which count as they end (SCORING_1TO1.md "A revert in a
+  manual"). A file without the line, and a TAS project from before with its exports, is scored as it was recorded, a revert counting on every tick of it
+  (main.cpp `demo_old_revert_score`): with the new rule its combos could come out longer than recorded and an honest run would be refused. Any later change to
+  what the scoring gives needs the next number and the same kind of branch.
 
 ## The beat line (2027-01-01)
 - One more event, about one a second of a run: `e <tick> beat <ms> <ms> [1]`, the frame's time in ms, every 60 ticks. ` 1`: the count

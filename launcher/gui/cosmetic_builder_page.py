@@ -2,35 +2,54 @@
 the launcher checks any pack, exported as an .sce or installed here, and previewed by the game itself (backend/cosmetic_builder.py)."""
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
 import shutil
 import tempfile
 from pathlib import Path
 from typing import Callable
 
 from PyQt5.QtCore import QProcess, QRect, QSize, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QPixmap
+from PyQt5.QtGui import QImage, QPixmap
 from PyQt5.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QTabWidget, QVBoxLayout,
                              QWidget)
 
 from backend import cosmetic_builder as cb
+from backend.console_texture import CONSOLE_SUFFIXES, read_console_texture
 from backend.cosmetics import IMAGE_SUFFIXES
-from backend.errors import LauncherError
+from backend.errors import LauncherError, ValidationError
 from .controllers_page import _flow  # boxes that wrap onto the next line (the Controllers page's FlowLayout)
 from .widgets import read_picture, start_hidden_game
 
-IMAGE_FILTER = "Images (*.png *.jpg *.jpeg)"
+IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.psg *.rx2)"
 log = logging.getLogger(__name__)
 
 
+def console_png(source: Path, folder: Path) -> Path:
+    """A .psg / .rx2 as a PNG without alpha in `folder`, never beside `source`. The same picture always gets the same path and none is
+    ever removed: a saved project names it."""
+    width, height, rgb = read_console_texture(source)
+    target = folder / hashlib.sha256(b"%d " % width + rgb).hexdigest()[:16] / f"{source.stem}.png"
+    if not target.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_suffix(".tmp")
+        if not QImage(rgb, width, height, width * 3, QImage.Format_RGB888).save(str(partial), "PNG"):
+            partial.unlink(missing_ok=True)
+            raise ValidationError(f"{source.name}: its PNG could not be written in {target.parent}.")
+        os.replace(partial, target)
+    return target
+
+
 class ImageSlot(QFrame):
-    """One picture of the pack: drop a file on it or click it to pick one; right click (or the x) clears it."""
+    """One picture of the pack: drop a file on it or click it to pick one; right click (or the x) clears it. A .psg / .rx2 becomes a
+    PNG in `converted` at once."""
     changed = pyqtSignal(str)
 
-    def __init__(self, label: str, hint: str = "", png_only: bool = False):
+    def __init__(self, label: str, converted: Path, hint: str = "", png_only: bool = False):
         super().__init__()
-        self.path = ""; self.png_only = png_only; self.setObjectName("imageSlot"); self.setAcceptDrops(True)
+        self.path = ""; self.converted = converted; self.png_only = png_only; self.setObjectName("imageSlot"); self.setAcceptDrops(True)
         self.setCursor(Qt.PointingHandCursor); self.setToolTip(hint or f"Drop an image here or click to pick one: {label}")
         layout = QVBoxLayout(self); layout.setContentsMargins(6, 6, 6, 6); layout.setSpacing(4)
         self.picture = QLabel("drop image"); self.picture.setAlignment(Qt.AlignCenter); self.picture.setFixedSize(QSize(104, 104))
@@ -58,14 +77,23 @@ class ImageSlot(QFrame):
 
     def _accepts(self, path: str) -> bool:
         suffix = Path(path).suffix.casefold()
-        return suffix == ".png" if self.png_only else suffix in IMAGE_SUFFIXES
+        return suffix in CONSOLE_SUFFIXES or (suffix == ".png" if self.png_only else suffix in IMAGE_SUFFIXES)
+
+    def take(self, path: str) -> None:
+        """A file picked or dropped by the user. One that cannot be read leaves the slot as it was."""
+        if Path(path).suffix.casefold() in CONSOLE_SUFFIXES:
+            try: path = str(console_png(Path(path), self.converted))
+            except (LauncherError, OSError) as exc:
+                message = str(exc)  # shown once the drop is over: until then the window the file came from is held up
+                QTimer.singleShot(0, lambda: QMessageBox.warning(self.window(), "Add Picture", message)); return
+        self.set_path(path, emit=True)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.RightButton:
             self.set_path("", emit=True); return
         path, _ = QFileDialog.getOpenFileName(self, "Pick an image", str(Path(self.path).parent) if self.path else "",
-                                              "PNG (*.png)" if self.png_only else IMAGE_FILTER)
-        if path: self.set_path(path, emit=True)
+                                              "Images (*.png *.psg *.rx2)" if self.png_only else IMAGE_FILTER)
+        if path: self.take(path)
 
     def dragEnterEvent(self, event) -> None:
         urls = event.mimeData().urls()
@@ -73,7 +101,7 @@ class ImageSlot(QFrame):
         else: event.ignore()
 
     def dropEvent(self, event) -> None:
-        self.set_path(event.mimeData().urls()[0].toLocalFile(), emit=True); event.acceptProposedAction()
+        self.take(event.mimeData().urls()[0].toLocalFile()); event.acceptProposedAction()
 
 
 class CosmeticBuilderPage(QWidget):
@@ -133,7 +161,9 @@ class CosmeticBuilderPage(QWidget):
                               ("Tags", self.pack_tags), ("Description", self.pack_description)):
             pack_form.addRow(label, widget)
         left.addLayout(pack_form)
-        self.pack_thumb = ImageSlot("Pack picture", "thumb.png: the launcher's picture of the pack (and a one-item pack's in Edit Skater)", png_only=True)
+        converted = self.work_root / "converted"  # kept, as the thumbnails are
+        self.pack_thumb = ImageSlot("Pack picture", converted, "thumb.png: the launcher's picture of the pack (and a one-item pack's in Edit Skater)",
+                                    png_only=True)
         left.addWidget(self.pack_thumb, 0, Qt.AlignLeft)
         left.addWidget(QLabel("Items"))
         self.item_list = QListWidget(); self.item_list.setMinimumHeight(110); left.addWidget(self.item_list, 1)
@@ -170,7 +200,7 @@ class CosmeticBuilderPage(QWidget):
         self.slots: dict[str, ImageSlot] = {}
         slots = []
         for kind in cb.IMAGE_KINDS:
-            slot = ImageSlot(cb.IMAGE_LABELS[kind]); slot.changed.connect(lambda path, k=kind: self.image_changed(k, path))
+            slot = ImageSlot(cb.IMAGE_LABELS[kind], converted); slot.changed.connect(lambda path, k=kind: self.image_changed(k, path))
             self.slots[kind] = slot; slots.append(slot)
         middle.addWidget(_flow(*slots))  # as many across as fit
         self.check_label = QLabel(""); self.check_label.setWordWrap(True); self.check_label.setTextFormat(Qt.PlainText)

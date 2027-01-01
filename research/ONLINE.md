@@ -333,6 +333,10 @@ checked against the user's video.
   `_1UP_TITLE`, `_HALLOFMEAT_TITLE`), in a free skate the location's own Title. Port: `main.cpp` "the lobby HUD"
   (`Session::lobby_players`, `game_place`), `HudLeaderboardScreen::Data::online` = setup block [5]; the round's own
   block drives the same movie while a round runs. This panel replaces the "waiting for skaters" line the port printed.
+  HOST (user 2026-12-30, "make online map when online still show leaderboard thing"): the box stays up on the Online Challenge Map
+  (`PauseMenuHost::frame`, after the pause menu's own drawing), 80 units right of its retail place: there it hid six of the Industrial
+  District's places with three players or more (free skate Spillway and East, two Spot Battles, two Death Races). Every other menu
+  hides it with the rest of the HUD.
 - **Coach Frank Says is the tutorial callout movie** (`hud2/hudtutorial`, component TutorialInstructionHUD; the title is
   the movie's own static text `ID_TIPS_COACHFRANKSAYS`, the portrait its bitmap). RECOVERED (component update 82667A70 /
   82667B58): a new text id (`GetTutorialHalText` 826611D8) sends SetState 12 (visible, SizePanel, "intro"; 11 when the
@@ -2215,7 +2219,7 @@ this game plays as before.
   - Limit: the game has to open an item to draw it, so someone who takes the running game's memory apart on their own PC can still get at it.
 - **Sending** (`online_items_wear` / `online_items_frame`, main.cpp): the created skater's select lines name its pack items;
   each is made once on a worker (`make_item`: its images scaled to at most 1024, the maps 512, BC-compressed; its meshes as
-  `read_custom_cosmetic_mesh` reads them; smaller pictures until it fits 8 MiB) and announced after the look (`Session`, never within
+  `read_custom_cosmetic_mesh` reads them; smaller pictures until it fits the server's limit, see "Bigger custom items") and announced after the look (`Session`, never within
   2 s of the last manifest). Uploads are paced at 1 MiB/s and only while under 96 reliable fragments are in flight
   (`ClientCore::send_uploads`), so the game's own messages never wait behind item data. Only this game's installed packs go.
 - **Receiving.** A manifest's item this game lacks (`known`: its database, own packs or received) is read from `<gamedata or
@@ -2248,6 +2252,22 @@ this game plays as before.
   read back exactly; `custom_items_client`: the connect without / with the ask, no grant from an older server, item messages only
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
+
+### Bigger custom items (2026-12-30, branch online-item-limits; the Rust port's branch item-limits)
+
+User: "up the limit to 30mb and like 200k tris and make it so the user can modify that in the launcher". DESIGN, this port's own.
+- **Limits** (`ce_items.hpp`): an item 30 MiB (was 8), a player's items 64 MiB (32), a mesh 200,000 triangles (65,536) and 300,000 points
+  (65,535), its 2 cm cubes 1,000,000 (300,000). The old ones are `SMALL_LIMITS`. A picture of the player's stays within them (6 MiB).
+- **Older games and servers.** A game from before leaves the server at a manifest past `SMALL_LIMITS`, and a server from before drops the
+  player who sends one (and silences one who uploads a mesh past them). So the connect asks for feature bit 4 (`FEATURE_BIG_ITEMS`, 16), a
+  new server grants it with the new sizes, and `Grant::limits()` is what this game's items are made for: `SMALL_LIMITS` without the bit.
+  The new server leaves the items past the old sizes out of what it tells a connection without the bit.
+- **Another server than the last** with other limits: `Exchange::set_limits` drops what is announced and main.cpp makes the items again.
+- **Full characters** go up to 200,000 triangles on every server (their parts are split at the server's mesh limits); a game from before
+  shows the default skater past 50,000 points.
+- **The player's own limits** (`online_custom_item_mb`, `online_custom_mesh_triangles`; `Exchange::Wanted`): what is bigger is not asked
+  for (its size is in the manifest, a character's summed), and one with more triangles is kept in the cache but not used. Both count as
+  missing, so the game's own version shows, or the default skater.
 
 ### Custom items shadowban (2026-12-23, branch item-shadowban)
 
@@ -2297,7 +2317,7 @@ takes down with the mods:
 
 User: "add a way to set yourself to afk so when you set it you never join the challenge, and if you sit still for like 10 mins it marks you as afk
 and leaves the challenge only". DESIGN, this port's own (`online_play::Afk`):
-- **By hand.** The Player List's row under the other players, "Go AFK" / "Come Back from AFK" (action code 23, `PlayerListScreen::own_row`). It closes
+- **By hand.** The Player List's row under the other players, "Go AFK" / "Come Back from AFK" (action code 23, `PlayerListScreen::own_rows`). It closes
   the menu; in a round it asks first, as Leave Challenge does. It stays, whatever the player does, until that row, Enter Challenge or another session
   ends it (and Start Challenge when the player is alone, where the list does not open). Not a row of the Multiplayer column: a host's challenge lobby
   fills the movie's eight.
@@ -2313,6 +2333,30 @@ and leaves the challenge only". DESIGN, this port's own (`online_play::Afk`):
 - A load given up before its round began (called off, gone on without this game, the session left) now ends as a round does, in `end_round` for every
   way out: the round made ready used to stay, and hid the lobby panel until the next one.
 - Test aid: `SKATE3_ONLINE_TEST_AFK=<seconds>` in place of the ten minutes.
+
+### Spectators (2026-12-30, branch online-spectator)
+
+User: "add the ability online, to set yourself as spectator like you can with tournys so you can do like 1v1 tourneys if that makes sense". Two play, the
+rest of the lobby watches, and who plays next is a row in the Player List away: no bracket and no `Tournaments.sce`. DESIGN, this port's own:
+- **The switch.** The Player List's second row of the player's own, under Go AFK: "Be a Spectator" / "Back to Playing" (action code 24). In a round it asks
+  first, as Leave Challenge does. It stays until that row, Go AFK, Enter Challenge or another session ends it. Not in a tournament: its host picks the commentators.
+- **Out of the challenges as an AFK player is.** A spectator is an `online_play::Afk` with one bit more, so what AFK does above holds for them, on the same
+  servers. A host can be one: Start Challenge, the Online Challenge Map and an Infinite Rounds battle's End Challenge are theirs as ever.
+- **What they see.** While the others play (`Session::watches`), the tournament commentator's view: LB / RB the player, Y the free camera, X back to the
+  player, their own skater out of sight. In between they skate in the lobby. `Session::playing` is who plays: `GameReset`'s list as the challenge starts,
+  less who leaves it. Who joins in the middle of one is not told who is in it, so there anyone of the lobby may be shown.
+- **The view goes along when another's turn begins** (a commentator's too). No message says whose turn it is, but who plays sends their pose at least every
+  second tick, who waits every third (`Session::set_local_round`): nine or more poses in 18 ticks against seven at most, at 30 frames a second and up
+  (`plays_at`). One such player is the one whose turn it is. Races, contests and Domination have no turns: the view stays where it is. Who picks another player
+  keeps them until the next turn. The samples of every tick are no sign of it: only a 1-Up's script sets the view that asks for them (`Online.SwitchCamera`), a
+  Spot Battle's does not.
+- **What the others see.** Bit 0x0080 of the frames' flags word (`Afk::SPECTATOR`), always beside AFK's 0x0400: "(Spectator)" after the name in the lobby panel
+  and the Player List, "X is spectating." in the chat box. An older build shows "(AFK)" and leaves them out all the same. While they watch, the turn wait's 0x0800
+  goes with it, so nobody in the lobby sees or hears their skater stand there.
+- **Not for a spectator**: the round's scores and boxes. The server sends a round's facts to its players only. Everyone gets the final results, so the chat box
+  says who won ("X won the challenge.", "X's team won the challenge.").
+- FOUND on the way: a host in the lobby while a round plays on (left it, or AFK) was told "Starting the challenge" by Start Challenge, had Challenge Options, and
+  was told "The session is already there" on a move. The server takes none of the three then; the game says so now (`Session::challenge_on`).
 
 ## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
 
@@ -2487,6 +2531,50 @@ round.
 - Seen in that run and left: while a round waits at a tick for a player who sends none (here 72 s), a game that paces goes
   on sending its facts, and when the round runs again it works through them four a tick (4476 ticks here, about 18 s); the
   Rust port does the same.
+
+## Turns kept when somebody leaves, joins or comes back (2027-01-01, branch online-turn-skips)
+
+User: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running".
+
+Found by disassembling the handlers in db.big and by playing both games headless with a leave, a join and a leave + join swept
+over every part of a run. **Only TU3's own graphs do it:** the 1-Up, and the Spot Battle where it runs on Skate 3's script.
+Skate 2's scripts (Spot Battle, 1-Up, S.K.A.T.E.) go by position, only flag a player who left, and have none of this.
+
+**Spot Battle** (after somebody joined or came back; the join's state is Skate 2's, which starts every round at the first player):
+- TU3 draws the player a round starts at (`RandomStartIndex`, in `reset`) and ends the round when every player's `RunComplete` is
+  set. The state handed over counted the turns from the first place, and a loaded battle had nobody's `RunComplete`: players who
+  had gone went again and others' turns moved.
+- `LastRun` compares the runner's place in the order with the players' numbers, which are the same only until somebody joins: the
+  last run had no 2 s after its timer and ended in the loading screen.
+
+**1-Up** (`global.playerdisconnected` takes the leaver out of `PlayersInRound` and sets `RoundOrderIndex` to the last run's player):
+- the runner leaves: `end_run` takes `PlayersInRound[RoundOrderIndex]` out once more. That is the next player: no turn this round,
+  and as the leaver has every letter, out of the whole 1-Up. It may then step on once more, over another player.
+- somebody leaves while the next run is set up: the last run's player goes again.
+- the round's leader leaves: the round starts again at a place in the order read as a player, and when the last run was the
+  leader's the next run is thrown away (`CurrentCompetitorDisconnected` stays set).
+- the last runner leaves with the round decided: it ends twice and loses who starts the next one.
+- only the round's leader is left in it: the leader goes on alone against their own score.
+
+**Here** (`missions/src/skate2_challenge.cpp`): `kOneUpLeaverSource` (`h_turns_`, over playerdisconnected, end_run's timer and
+special_disconnected) and, in `kTu3SpotBattleEndSource`, its own `pc_spot_battle_capture` / `pc_spot_battle_restore` and the
+countdown's `h_skate3_51700D2879657162`. The turn stays with whose it was, or goes to the player behind the leaver; players who
+had their turn in a battle's round keep it. The round also delivers a leave before that tick's timers (`next_tick`): a timer
+that ran out in the same tick took the state the leave asked for.
+
+**Every game of the round, or none.** Whose turn it is comes from every game running the same script, so one corrected game
+beside one that is not would be worse than a skipped turn. Each game says so in its tick 0 notes, as a vote of score 0x7EA50
+(`kKeepTurnsNote`; a round on TU3's graph has no votes, older games and the Rust port pass it over, as they do team mode's).
+`Online.KeepTurns()` is true only when every player who is there at tick 0 sent it. The log says which: "turns after a leave or a
+join: kept" / "the game's own (an older game is in the round)". A player who joins in play brings a new load and a new tick 0.
+The state's bytes are as before. So with a V.0.5.5 game or the Rust port in the round the old skips stay.
+
+Left as they are: a joiner runs just before the round's leader, then in their own place (the 0.3.7 rule), so their second turn
+can come early or late; after the leader leaves, `RoundRestarted` stays set (the start spots stop changing, TU3's own).
+
+Tests: `online_turns` (tools/challenge_lab/online_turns.cpp: who goes when, both games, and that the same sweep finds faults
+with the rule off), `online_round_load_retail` (three games' 1-Up over their own facts, the runner leaving, with and without
+an older game).
 
 ## Not done / open
 
@@ -2837,7 +2925,8 @@ modifyibg wispps server".
   (512 px at 24 fps for up to 1 s; 256 px at 12+ fps up to 8 s; else 128 px at 8+ fps, cut at 384 frames), laid out in rows on up
   to six 1024 x 1024 pages, the six texture roles in turn (the server only checks that roles are distinct and below 6);
   material = the frame count, base_under_material = frame_ms | side << 16 | pages << 32. At most 6 MiB an item. The manifest's
-  limits (24 items, 32 MiB a player) are kept by the sender: the character's and pack items first, pictures while they fit.
+  limits (24 items, 64 MiB a player, an older server's 32) are kept by the sender: pack items first, then the character, then pictures,
+  each while it fits.
 - **Sending.** `online_items_wear` reads the look's `stamp_png` lines (`worn_pictures`, the player's own `local-png:` names only),
   the make job builds each picture once (`make_picture_item`: `load_local_cas_graphic` at 1024, or `local_cas_movie_ms` +
   `sample_local_cas_movie`), `set_local` announces them after the look.
@@ -3333,8 +3422,8 @@ Tournament row is not in the menu and nothing of it is sent. A Skate 2 game, or 
   the match loads, so the round host needs nothing new. Another place picked starts at All Rounds. A tournament opened in a 1-Up's lobby keeps its lock.
 - Who waits skates on the match's map. In a game of more than 8 a member is sent the two players of the match and at most five others (the server's
   blocks of six slots), so a skater's model is made at the first frame of a player and goes after 3 s without one (`give_puppet`), not at the join.
-- A commentator has no skater: watches one of the match's two (RB / LB: the other; between the matches anyone), Y flies free from there with the debug
-  camera's controls (`manual_cam_*`), X goes back to the player. The world streams around the camera.
+- A commentator has no skater: watches one of the match's two (RB / LB: the other; between the matches anyone; since 2026-12-30 the one whose turn begins,
+  "Spectators" above), Y flies free from there with the debug camera's controls (`manual_cam_*`), X goes back to the player. The world streams around the camera.
   - FOUND on the way: with no posed player skater nobody's body is drawn, only the boards (`params.board_stream_includes_actor`). So the commentator's own
     is posed and put far under the world (`DebugViewer::set_player_hidden`), not left out.
 
@@ -3358,6 +3447,9 @@ team and to give the scripts the calls they make there.
 - The name over a player's head takes the team's colour, dark red or blue (0x827840E8 draws it, 0x824FF8A8 picks the colour: the player's team, else its
   number).
 - Skate 1 battles, custom map games and challenge packs have their team games too.
+
+**Tags over the skaters** (2027-01-01). Bits 0x0018 of the frames' flags word (`Session::RIDE_OPTIONS`, `RemoteView::options`): the mod options of that
+player's which have a tag (replay/demo mod_options.hpp), by the same two bits. Older builds do not read them.
 
 **Teams without the servers' help** (`tools/deck_viewer/online_teams.hpp`). The Skate 2 port's servers know no teams.
 - A team game is a challenge of its own, `<game>~team` under the key `hash("skate3-native/team/" + the game's key)`: only builds that have it meet in it.

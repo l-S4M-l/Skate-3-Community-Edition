@@ -93,6 +93,17 @@ int main() {
             pc::save_setting(on, "online_custom_textures", "off", "Custom textures online"); // ==== custom textures ====
             require(pc::load(on).online_custom_textures == false, "online_custom_textures = off is kept");
         }
+        // ==== item limits ==== the default file has the most a server passes on; what is outside the range is ignored
+        require(config.online_custom_item_mb == pc::default_online_custom_item_mb && config.online_custom_mesh_triangles == pc::default_online_custom_mesh_triangles, "default file has the item limits at their defaults");
+        {
+            const auto file = dir / "items.ini";
+            write_bytes(file, "online_custom_item_mb = 12\nonline_custom_mesh_triangles = 50000\n");
+            const auto r = pc::load(file);
+            require(r.online_custom_item_mb == 12 && r.online_custom_mesh_triangles == 50000, "the item limits read");
+            write_bytes(file, "online_custom_item_mb = 31\nonline_custom_mesh_triangles = 999\n");
+            const auto bad = pc::load(file);
+            require(!bad.online_custom_item_mb && !bad.online_custom_mesh_triangles, "item limits out of range are ignored");
+        }
         // ==== road camera ==== off in the default file; on reads; a bad value is ignored; an older file without the key leaves it
         // unset (main.cpp: off)
         require(config.road_camera && !*config.road_camera, "default file has road_camera = off");
@@ -339,8 +350,10 @@ int main() {
         { // ==== mods list ==== the retired mods' switches (and their comments) leave a player's file; the rest stays as it was
             const auto old_file = dir / "retired.ini";
             write_bytes(old_file, "max_fps = 60\r\n[mods]\r\n# HUD Colours: recolour.\r\nhud_colours = on\r\n# Regular Board Catch: in regular\r\n"
-                                  "# stance ...\r\nregular_board_catch = off\r\n# Skater Trail: a trail.\r\nskater_trail = on\r\nweather = on\r\n"
-                                  "[dev]\r\ndebug_camera = off\r\n");
+                                  "# stance ...\r\nregular_board_catch = off\r\n# Skater Trail: a trail.\r\nskater_trail = on\r\n# HUD Style: a HUD.\r\n"
+                                  "hud_style = off\r\nweather = on\r\n[dev]\r\ndebug_camera = off\r\n");
+            const auto older = pc::load(old_file);
+            require(older.hud_style && !*older.hud_style && older.mods.size() == 2, "HUD Style's switch is read, not as a mod");
             require(pc::remove_retired_keys(old_file), "the retired [mods] keys are removed");
             std::ifstream in(old_file, std::ios::binary);
             const std::string after((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());

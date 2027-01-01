@@ -187,26 +187,40 @@ void test_player_list(std::shared_ptr<AptMovieContext> movie) {
     press(FeInput::select);
     const auto action = list.take_action();
     check(action && action->code == 21 && action->id == 8, "Spawn on Player above it is not chosen any more");
-    // ==== AFK ==== this player's own row, between the others and the Custom Textures row; an AFK player is marked
+    // ==== AFK ====, ==== spectator ==== this player's own rows, between the others and the Custom Textures row; an AFK player is marked
     list.close();
     settle();
     std::string own = "#Go AFK";
-    list.own_row = [&] { return own; };
-    list.players = [] { return std::vector<PlayerListScreen::Player>{{"Ann", 7, true}, {"Bo", 8}}; };
+    list.own_rows = [&] { return std::vector<PlayerListScreen::OwnRow>{{23, own}, {24, "#Be a Spectator"}}; };
+    list.players = [] { return std::vector<PlayerListScreen::Player>{{"Ann", 7, " (AFK)"}, {"Bo", 8}}; };
     list.open();
     settle();
-    check(shows(u"Ann (AFK)") && !shows(u"Bo (AFK)") && shows(u"Go AFK") && shows(u"All Custom Textures: On"), "the Player List lacks the AFK mark or its own row");
+    check(shows(u"Ann (AFK)") && !shows(u"Bo (AFK)") && shows(u"Go AFK") && shows(u"Be a Spectator") && shows(u"All Custom Textures: On"), "the Player List lacks the AFK mark or its own rows");
     press(FeInput::down);
     press(FeInput::down);
     press(FeInput::select);
     const auto own_action = list.take_action();
     check(own_action && own_action->code == 23 && on.at(0), "A on the player's own row is not its action");
     press(FeInput::down);
+    press(FeInput::select);
+    const auto next_action = list.take_action();
+    check(next_action && next_action->code == 24 && on.at(0), "A on the second own row is not its action");
+    press(FeInput::down);
     press(FeInput::left);
-    check(!on.at(0) && shows(u"All Custom Textures: Off") && !list.take_action(), "the Custom Textures row under it does not switch");
+    check(!on.at(0) && shows(u"All Custom Textures: Off") && !list.take_action(), "the Custom Textures row under them does not switch");
     own = "#Come Back from AFK";
     settle();
     check(shows(u"Come Back from AFK") && !shows(u"Go AFK"), "the row's words do not follow");
+    // a full lobby: seven others over the three rows, the last one still in reach
+    list.close();
+    settle();
+    list.players = [] { std::vector<PlayerListScreen::Player> all; for (int i = 1; i <= 7; ++i) all.push_back({"Skater " + std::to_string(i), static_cast<std::uint64_t>(i)}); return all; };
+    list.open();
+    settle();
+    for (int row = 0; row < 8; ++row) press(FeInput::down);
+    press(FeInput::select);
+    const auto full_action = list.take_action();
+    check(full_action && full_action->code == 24 && shows(u"Be a Spectator"), "the ninth row of a full lobby's list is out of reach or out of sight");
 }
 
 void test_frontend(const RetailFrontendFiles& frontend, const std::filesystem::path& db_path, const StatsDefinitions& definitions) {

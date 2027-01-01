@@ -210,6 +210,13 @@ inline Mat4 turn_about(const Vec3& c, const Vec3& a, float angle) {
     return m;
 }
 
+// The deck's matrix in a palette palette() made, or a replay recorded of one (none: no board).
+inline const Mat4* deck_of(const Rig& rig, const std::vector<Mat4>& palette) {
+    for (std::size_t k = 0; k < palette.size(); ++k)
+        if (std::find(rig.wheel.begin(), rig.wheel.end(), k) == rig.wheel.end() && std::find(rig.truck.begin(), rig.truck.end(), k) == rig.truck.end()) return &palette[k];
+    return nullptr;
+}
+
 // The board bundle's palette (`slots` entries): the deck on `board`, the trucks leaned in its space by `trucks` (front, back), the four
 // wheels on their truck, turned by the roll since the last call. A jump of more than `teleport` (world units: a respawn, a new player on
 // the slot) turns nothing. Without a valid rig: `board` for all.

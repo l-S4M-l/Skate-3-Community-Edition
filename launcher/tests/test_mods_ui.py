@@ -5,6 +5,7 @@ import html
 import threading
 from dataclasses import replace
 
+import pytest
 from PyQt5.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PyQt5.QtGui import QDragEnterEvent, QDropEvent, QImage
 from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QToolTip
@@ -14,20 +15,34 @@ from gui.main_window import MainWindow
 from gui.widgets import WheelGuard, read_picture
 
 
+def _answer(monkeypatch, *answers: bool) -> list[tuple[str, str]]:
+    """The window's questions (title, text), answered in turn; one it was not told of fails."""
+    asked, left = [], list(answers)
+    monkeypatch.setattr(MainWindow, "_ask", lambda self, title, text, *buttons: asked.append((title, text)) or left.pop(0))
+    return asked
+
+
+def _on(services) -> set[str]:
+    return set(services.profiles.get("default").enabled_mods)
+
+
 def test_import_takes_several_packages_at_once(qtbot, services, tmp_path, monkeypatch) -> None:
     window = MainWindow(services); qtbot.addWidget(window)
+    asked = _answer(monkeypatch, True)
     files = [make_sce(tmp_path / f"pick{i}.sce", mod_id=f"pick_{i}") for i in range(2)]
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a, **k: ([str(f) for f in files], ""))
     window.import_mod()
     qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
     assert {"pick_0", "pick_1"} <= set(services.mods.list())
+    assert len(asked) == 1 and "Pick 0" in asked[0][1] and "Pick 1" in asked[0][1] and _on(services) == {"pick_0", "pick_1"}
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a, **k: ([], ""))
     window.import_mod()  # cancelled: nothing queued
     assert window.ui.importModButton.isEnabled()
 
 
-def test_dropping_packages_shows_the_overlay_and_installs_each(qtbot, services, tmp_path) -> None:
+def test_dropping_packages_shows_the_overlay_and_installs_each(qtbot, services, tmp_path, monkeypatch) -> None:
     window = MainWindow(services); qtbot.addWidget(window)
+    asked = _answer(monkeypatch, False)
     files = [make_sce(tmp_path / f"drop{i}.sce", mod_id=f"drop_{i}") for i in range(3)]
     mime = QMimeData(); mime.setUrls([QUrl.fromLocalFile(str(f)) for f in files] + [QUrl.fromLocalFile(str(tmp_path / "notes.txt"))])
     window.dragEnterEvent(QDragEnterEvent(QPoint(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
@@ -36,6 +51,29 @@ def test_dropping_packages_shows_the_overlay_and_installs_each(qtbot, services, 
     assert not window.drop_overlay.isVisibleTo(window)
     qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
     assert {"drop_0", "drop_1", "drop_2"} <= set(services.mods.list())
+    assert len(asked) == 1 and not _on(services)  # "Leave off"
+
+
+@pytest.mark.parametrize("version, title, yes", [("2.0.0", "Update mod", True), ("2.0.0", "Update mod", False), ("1.5.0", "Same version", False),
+                                                 ("1.5.0", "Same version", True), ("1.0.0", "Older version", False), ("1.0.0", "Older version", True)])
+def test_an_installed_mod_is_asked_about_by_its_versions(qtbot, services, tmp_path, monkeypatch, version, title, yes) -> None:
+    services.mods.install(make_sce(tmp_path / "had.sce", version="1.5.0")); services.mods.set_enabled("test_mod", "default", True)
+    window = MainWindow(services); qtbot.addWidget(window)
+    asked = _answer(monkeypatch, yes)
+    window._install_mods([make_sce(tmp_path / "file.sce", version=version)])
+    qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
+    assert [a[0] for a in asked] == [title] and "Test Mod" in asked[0][1] and "1.5.0" in asked[0][1] and version in asked[0][1]
+    assert services.mods.get("test_mod").version == (version if yes else "1.5.0") and _on(services) == {"test_mod"}
+    if yes: assert window.ui.pages.currentIndex() == window.MODS_PAGE and f"v{version}" in window.ui.detailMeta.text()
+
+
+def test_play_waits_for_an_import(qtbot, services, tmp_path, monkeypatch) -> None:
+    window = MainWindow(services); qtbot.addWidget(window)
+    told, started = [], []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[1])); monkeypatch.setattr(services.launcher, "launch", lambda *a, **k: started.append(a))
+    window._install_queue.append(tmp_path / "big.sce")
+    window.launch_game()
+    assert told == ["Still importing"] and not started and window.ui.playButton.isEnabled()
 
 
 def test_a_long_import_shows_its_progress(qtbot, services, tmp_path, monkeypatch) -> None:
@@ -262,12 +300,14 @@ def test_grid_cards_share_out_the_row_and_list_rows_fill_it(qtbot, services, tmp
 
 
 def test_hud_options_is_one_card_with_a_switch_for_each(qtbot, services, tmp_path, monkeypatch) -> None:
-    # the game lists HUD Colours, HUD Style and Movable HUD as one card, HUD Options (user, 2026-12-09: "Group them")
+    # the game lists HUD Colours, Movable HUD and Classic Look as one card, HUD Options (user, 2026-12-09: "Group them"; 2026-12-31).
+    # HUD Style is a row of Classic Look: its switch, still in an older config.ini, is not listed
     from gui.main_window import HUD_OPTIONS_ID
     from gui.mod_cards import ROLE_SUBTITLE
     from gui.widgets import ToggleSwitch
     monkeypatch.setitem(globals(), "CONFIG", CONFIG + "# HUD Colours: recolour the HUD.\nhud_colours = on\n"
-                        "# HUD Style: Skate 3's, 2's or 1's HUD.\nhud_style = on\n# Movable HUD: move the HUD.\nmovable_hud = off\n")
+                        "# HUD Style: Skate 3's, 2's or 1's HUD.\nhud_style = on\n# Movable HUD: move the HUD.\nmovable_hud = off\n"
+                        "# Classic Look: the look of the map's game.\nclassic_look = on\n")
     window = _game_window(qtbot, services, tmp_path, monkeypatch)
     view = window.ui.modList
     assert _ids(window) == ["builtin:graphics_overhaul", "builtin:media_controls", HUD_OPTIONS_ID, "quick_toggle"]
@@ -278,7 +318,7 @@ def test_hud_options_is_one_card_with_a_switch_for_each(qtbot, services, tmp_pat
     assert window.selected_mod == HUD_OPTIONS_ID and window.ui.detailTitle.text() == "HUD Options"
     assert not window.hud_options_box.isHidden() and window.ui.toggleModButton.isHidden() and window.ui.removeModButton.isHidden()
     switches = {s.objectName(): s for s in window.hud_options_box.findChildren(ToggleSwitch) if not s.isHidden()}
-    assert sorted(switches) == ["hudOptionsSwitch_hud_colours", "hudOptionsSwitch_hud_style", "hudOptionsSwitch_movable_hud"]
+    assert sorted(switches) == ["hudOptionsSwitch_classic_look", "hudOptionsSwitch_hud_colours", "hudOptionsSwitch_movable_hud"]
     assert switches["hudOptionsSwitch_hud_colours"].isChecked() and not switches["hudOptionsSwitch_movable_hud"].isChecked()
     switches["hudOptionsSwitch_movable_hud"].click()
     config = tmp_path / "game" / "gamedata" / "config.ini"
@@ -348,3 +388,16 @@ def test_the_home_photo_can_be_changed_and_put_back(qtbot, services, tmp_path, m
     assert len(warned) == 1 and kept.read_bytes() == before  # a file that is no picture changes nothing
     window.reset_home_photo()
     assert not kept.exists()
+
+
+def test_a_folder_change_told_after_the_window_is_gone_does_no_harm(qtbot, services, monkeypatch) -> None:
+    """A mod folder put in by hand shows by itself; told just after the window was thrown away, the change crashed the launcher."""
+    import gc
+    told, refresh = [], MainWindow.refresh
+    monkeypatch.setattr(MainWindow, "refresh", lambda self: told.append(True) or refresh(self))
+    window = MainWindow(services); qtbot.addWidget(window); told.clear()
+    window._install_queue.append("a.sce"); (services.paths.mods / "one").mkdir(); qtbot.wait(300); assert not told  # a mod goes in
+    window._install_queue.clear(); (services.paths.mods / "two").mkdir(); qtbot.waitUntil(lambda: bool(told))
+    for n in range(3):
+        gone = MainWindow(services); QApplication.processEvents(); (services.paths.mods / f"late{n}").mkdir()
+        gone.deleteLater(); del gone; gc.collect(); QApplication.processEvents()

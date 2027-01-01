@@ -90,9 +90,9 @@ User, 2026-12-29: "make sure the things that are designed to be emissive like th
 
 User, 2026-12-29: "also make it work with the weather effects". All from the frame block's `host_weather_*`; nothing of it is in a dry frame's shader.
 
-- **Wet ground and puddles**: the screen trace goes first (it has the skater, the fairy lights, the snow in it), the rays' picture takes the probe's and the clouds' place where the trace
-  finds nothing. It is moved with the rain's rings and softened on ground that is only damp. With Reflections on a puddle is nearer to water's own Fresnel share (0.08 + 0.72 F, for
-  0.32 .. 0.85 without; user: "the reflections are too strong").
+- **Wet ground and puddles** (reworked 2026-12-30, section 11): with Reflections on, the rays alone, the sky's too (section 10). No screen trace: that is the last picture as one
+  sharp mirror. (So the fairy lights and falling snow, which no ray meets, are not in a puddle then.) Damp ground keeps six tenths of its bumps and spreads over 12 x 12 pixels; in standing
+  water the ray goes off the rain's rings and small waves. Strength: damp 0.05 + 0.4 F, a puddle 0.08 + 0.75 F (0.32 .. 0.85 without rays; user: "the reflections are too strong").
 - **What a ray hits** is wet or under snow as the picture has it (`ray_weathered`, by the weather's own map of what stands over a place), and veiled by the fog and the haze (`veiled`).
 - **Clouds**: the sun and the sky's light as `host_weather_overcast` has them; the sun's shadow up to six times softer.
 - **Lying snow** takes the live light with the rays in it; on the lightmap's light, the occlusion. Nobody is in the depth pre-pass then, so characters keep the ordinary light.
@@ -166,9 +166,9 @@ User, 2026-12-29, in a San Vanelona tunnel at night with Path Tracing: "yo this 
   level begins the light over the frames anew: `SKATE3_PERF_WINDOW=90` and `SKATE3_PERF_SETTLE=42`.
 
 Rough surfaces (user's screenshot, 2026-12-29: the kerb and the asphalt of San Vanelona showed the cafe's awning and the street lamps as clear as glass, weather off): one exact mirror ray for
-every material with a reflection, where the game's cube maps were soft by themselves. Now only glass and wet ground get that ray. Everything else gets one of 16 directions in a cone of 0.12
-round it, a different one for each pixel of 4 x 4 (`ray_mirror.frag`; distance written negative), and `s3_read_rays` takes the mean of 4 x 4, which has all 16 in it: no noise, no history,
-the same one ray a pixel (below Ultra, since 2026-12-31, one for 2 x 2 pixels and the mean of 8 x 8: 2000000000 in section 9). What finds nothing shows the sky (section 10). The one width for all materials is HOST: nothing in the game says how rough one is.
+every material with a reflection, where the game's cube maps were soft by themselves. The first answer, one cone of 0.12 for all but glass and wet ground, gave way to each surface's own bumps and
+grain (section 11) when the two came together on 2026-12-31. What finds nothing shows the sky (section 10).
+Below Ultra a rough surface's rays go out at half size or less (section 6), by the same bumps and grain.
 
 Skate 1's and Skate 2's own shaders: every build of this branch before 2026-12-30 was configured without `SKATE1_RENDER_BIG` / `SKATE2_RENDER_BIG` (SHADER_LEAN.md 38), so San Vanelona and the
 Skate 1 maps were judged and measured with map.frag's stand-in, not as players see them. University and DownTown are not touched by it. To look at again there: the reflections' brightness (0.45),
@@ -177,8 +177,8 @@ the tunnel, the presets. A right build says `WORLD_PROGRAMS ... without one: non
 ## 7. Rendered videos
 
 User, 2026-12-29: "get it in the render video thing". Render Video (the Replay Editor's, the Advanced Editor's too) has a row Ray Tracing: As in Game (what the game or the edit has), Off, Low, Medium,
-High, Ultra; any but the first two is all of it with Path Tracing, whatever the game has on. The headless copy gets `--render-rays off|low|medium|high|ultra` (`render::host_video_rays`, taken
-over the settings in host_graphics.cpp). Ultra is the videos' alone: 4 shadow rays, 8 paths x 4 bounces, 4 glowing things a pixel; over 9 million pixels (4K with supersampling) High takes
+High, Ultra; any but the first two is all of it with Path Tracing, whatever the game has on. The running game draws the video (REPLAY_STUDIO.md 8): it sets `render::host_video_rays` for the
+render's length (taken over the settings in host_graphics.cpp); the command line and Export to Blender's headless copy have `--render-rays off|low|medium|high|ultra` for it. Ultra is the videos' alone: 4 shadow rays, 8 paths x 4 bounces, 4 glowing things a pixel; over 9 million pixels (4K with supersampling) High takes
 its place, for one draw of two seconds is a lost card to Windows. Path Tracing still needs Dynamic Lighting. A captured frame waits for its own shaders (`wait_for_ray_set`), so the rays are
 there from the first frame. Test hook: SKATE3_TEST_DEMO_RENDER_RAYS=0..4 beside SKATE3_TEST_DEMO_RENDER.
 
@@ -196,6 +196,10 @@ ray tracing: god_rays.frag and lamp_rays.frag with their shadow maps, as before 
   "the fuzzing when moving was insane arround the lights"; with it gone: "its gone good shit"). To bring it back it would need its own light over the frames.
   Measured with the camera moving at University (the picture with shafts minus the one without, the top sixth of it): brightness 25.8 with the signs' light, 7.3 without, 6.9 by the shadow maps;
   roughness (its distance from its own smooth self) 7.2, 4.7 and 7.4. A mean over the whole picture does NOT show this fuzz: compare that layer, or a piece round the lights.
+- **No white veil** (2027-01-01, user: "re work all the current presets in order to make them look good with rtx on and off"): down a long street toward the sun the light in the air added up to
+  half the picture, and DownTown's far houses went in Spring Morning, Misty Dawn, Summer Haze, Overcast, Big Sky, Harvest Gold and Golden Hour. It now covers at most 0.2 of the picture (`most`);
+  a beam that covered 0.1 covers 0.086. The far houses' contrast / brightness, without rays, before, now: Spring Morning 49 / 141, 34 / 204, 43 / 168; Misty Dawn 20 / 158, 23 / 214, 19 / 184.
+  At 0.12 little more came back (46 / 157). Lamps and lightning are added after it, as before. Pictures of these two only: the other presets have none with the limit yet.
 - **How fine**: steps to the sun 4 / 6 / 8 / 16 and rays a lamp 1 / 2 / 2 / 6 at Low / Medium / High / Ultra (`begin_traced_shafts`).
 - **Weather**: thicker air (`thickness`: the Fog row's, and the rain's and snow's own haze) takes more light. Under closed cloud there is no sun to cut (as before); a lightning flash
   sends its own shafts from the strike.
@@ -245,6 +249,9 @@ The last two switches together, same camera path before and after, 7 frames each
 
 The commit of the last two switches says 33.2 ms for all off: that was read from the unfinished run; 36.0 is the whole run's.
 
+**Tried later and dropped** (2026-12-31, PERFORMANCE.md section 26): opacity micromaps for the leaves (slower in full sun), the sun at a hit by the world's shadow map, no copy for the wet ground with
+rays on, the rays' sky cube at 60 faces a second.
+
 **Measured again** (2026-12-31, build 74575864, City Dusk, everything on, 2560 x 1440, no anti-aliasing, still camera; ms a frame, tries in pairs within one run; all of them on driifty's PC):
 
 | Place, Ray Quality | then | all new ways off (BEFF87FD000) | WITH 2000000000 | without 40000 |
@@ -284,3 +291,25 @@ another place; soft surfaces took it by share. Now a ray that meets nothing show
   A ride at 4 m/s in San Vanelona, 25 frames: second difference 42.01 before, 42.03 after. Rays off, before against after: Industrial 0.002 of 255 apart, University 0.00 where nothing moves, San Vanelona 0.9 to 1.4
   (at most a step or two everywhere; the same build twice is 0.7 apart there).
 - `ray_mirror.frag` marks nothing any more: a pixel with a distance has its whole reflection. An old `ray_mirror.spv` in a sweep folder still writes -1 and shows black.
+
+## 11. Reflections follow the surface
+
+User, 2026-12-30: "issues lighting reflections are innacurate too shiny, its like it doesnt take the normal into account so its just like a perfect mirror, it looks super unrealistic".
+Branch `ray-reflection-bumps`.
+
+- **Causes.** `ray_mirror.frag` sent one ray off the triangle's flat normal: no normal map, no gloss map, the same sharp picture on tiles, brushed metal and glass. Skate 3's and Skate 2's
+  programs reflect as strongly square on as at a glancing angle (RECOVERED; only Skate 1's have a `fresnel_exponent`): over a small blurred cube nobody sees it, a sharp picture makes a chrome
+  plate of every window. On wet ground the screen trace went first, one sharp mirror again, and grass was wet ground like any other.
+- **The bumps** (RECOVERED, `surface_of`): N' = normalize(T x + B y + N z) with (x, y) = 2 (normal.xy + detail.xy) - 2, z = 2 normal.z - 1, T = cross(B, N) w. No detail map in Skate 1's and
+  the `_simple` programs.
+- **The grain**: the power of the sun's highlight on that surface, 290 x the gloss map's green + 10 (Skate 2 keeps half of it there), one number a material in Skate 1 (bank word 62), as facets
+  that lean sqrt(2 / (2 + power)). The sixteen pixels of a 4 x 4 block each take another of them, the world pass takes the block's mean (`s3_ray_block`): the same picture every frame. Glass too; with 2000000000 on, dry ground
+  and walls by one ray for 2 x 2 pixels and their mean over 8 x 8.
+- **Strength** (HOST): 0.4 of the game's own square on, all of it at a glancing angle (Schlick's fifth power). Not on Skate 1's programs.
+- **Street lamps on wet ground** (`lamps_in`, HOST): sixteen rays would meet a lamp by chance, and a wet street at night without their glints looks dry. Their light off the grain toward the
+  eye (Beckmann), a shadow ray each where it is worth one, at a fiftieth and never above white: at its true strength every glint stood in a white pool. On dry ground, as in the game, none.
+- **Grass and earth** (`visual_material_flags::soft_ground`, by the diffuse map's name): darker when wet, no puddles, no mirror. With and without rays.
+- **Foliage Season**: what a ray meets has the season's leaves, without the snow on them. `host_outdoors.glsl` holds them and the puddle field for map.frag and the rays.
+- Not done: a pane of glass has no normal map in the game and stays flat; the skater's and the board's own shiny parts keep the live cube.
+- **Joined with sections 9 and 10** (2026-12-31): the surface is found by the 2 x 2's shared search (`Under`), then `surface_of` reads its corners and its maps; a ray that meets nothing shows the sky.
+  In the picture a distance below 0 is the water on wet ground (it was a rough surface for a day): a shiny surface under water shows what the water does.

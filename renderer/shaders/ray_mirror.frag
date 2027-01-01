@@ -9,9 +9,11 @@
 // HOST (Community Edition; not TU3) ==== ray tracing ==== (research/RAY_TRACING.md) Reflections: what the shiny surface at a pixel reflects, for the
 // world pass's own look-ups of a reflection (map.frag s3_host_cube, the wet ground). First which surface that is: a pane of glass in front of the
 // pre-pass's surface (in no depth: the glass is drawn later), else that surface itself where its material has a reflection in the game, or where it
-// is wet ground. Then one mirror ray, and what it finds as the game would draw it; where it finds nothing, the sky (ray_sky), never a cube map under it.
+// is wet ground. Then one mirror ray off its bumps, a little to the side by its grain, and what it finds as the game would draw it; where it finds nothing, the sky (ray_sky), never a
+// cube map under it.
 #include "frame_block.glsl"
 #include "host_lamp_reach.glsl"
+#include "host_outdoors.glsl"
 #include "ray_scene.glsl"
 #include "ray_shade.glsl"
 layout(set = 2, binding = 1) uniform sampler2D scene_depth;
@@ -25,7 +27,7 @@ layout(push_constant) uniform Push {
                 // y 2: at half the picture's size, 4: Low's mean of those, and what is clear. z 1: rough surfaces alone, 2: glass and wet ground alone (vk_renderer.cpp RayQuality::mirror)
 } pc;
 layout(set = 2, binding = 3) uniform sampler2D source; // RAY_LAST: the quarter-size picture of the rough surfaces' rays
-// ==== a quarter ==== A rough surface's 16 directions lie in a cone of 0.12: on a screen of 1440 lines 190 pixels to each side for what is as far behind the surface as the
+// ==== a quarter ==== A rough surface's 16 directions lie in a cone by its grain: for one of 0.12 on a screen of 1440 lines 190 pixels to each side for what is as far behind the surface as the
 // camera before it. One ray for 4 x 4 pixels, then, and the mean of 4 x 4 of those; the picture they meet is read as wide as a ray's share of the cone, so it is no rougher. They
 // are drawn into the corner of the half-size picture, a ray in every pixel of a 2 x 2 (the rest of the picture is left at once): one in four of a 2 x 2 would hold the other three
 // up. What is clear (panes, wet ground) is found at half size as before, in the last pass beside the mean (RAY_LAST), with a 2 x 2's own rays where less than OWN_UNDER
@@ -37,11 +39,9 @@ const float OWN_UNDER = 12.0;
 bool quartered() { return pc.what.z == 0u; } // (Low: all of them in these two passes)
 ivec2 half_place(ivec2 px) { return min(2 * px + ivec2((px.x ^ px.y) & 1, px.x & 1), ivec2(pc.size.xy) - 1); } // (another corner of its 2 x 2 for each neighbour: a post one pixel wide is met on every other line)
 ivec2 quarter_place(ivec2 px) { return min(4 * px + 3, ivec2(pc.size.xy) - 1); } // (the mean of px - 2 .. px + 1 lies in the middle of px then)
-// rgb the reflection (display values, as the cubes'), a the distance of the surface that shows it, 0 none. Negative: a rough surface, whose reflection is the
-// mean of 4 x 4 pixels of this pass (8 x 8 with 8192, map.frag s3_read_rays; at half size ray_blur.frag's, what.y 4)
+// rgb the reflection (display values, as the cubes'), a the distance of the surface that shows it, 0 none. A surface's reflection is the mean of 4 x 4 pixels of this pass (8 x 8 with
+// 8192; map.frag s3_ray_block, s3_read_rays). Negative at full size: the water on wet ground; at half size: a rough surface, whose mean ray_blur.frag makes (what.y 4) or the last pass here
 layout(location = 0) out vec4 result;
-
-const float RAY_SOFT = 0.03; // how wide a rough surface's ray reads the picture it meets, a metre a metre (0.002, a pixel's: as sharp as before, each of the 16 a speck of it)
 
 vec3 tone(vec3 x) { // map.frag tone_out
     const vec3 t = clamp(1.0 - x, 0.0, 1.0);
@@ -72,24 +72,13 @@ vec3 veiled(vec3 shown, vec3 direction, float distance) {
 
 layout(set = 0, binding = 6) uniform sampler shadow_point_sampler; // map.frag's
 
-float wx_hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // map.frag's three
-float wx_noise(vec2 p) {
-    const vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(wx_hash(i), wx_hash(i + vec2(1.0, 0.0)), u.x), mix(wx_hash(i + vec2(0.0, 1.0)), wx_hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float wx_fbm(vec2 p) {
-    float sum = 0.0, amplitude = 0.5;
-    for (int i = 0; i < 4; ++i) sum += amplitude * wx_noise(p), p = mat2(1.6, 1.2, -1.2, 1.6) * p + vec2(17.3, -9.1), amplitude *= 0.5;
-    return sum / 0.9375;
-}
 // Whether map.frag's wet ground can reflect at p (its `film`, a little wider: its normal is the smooth one, and it looks beside its own pixel)
 bool reflects_wet(vec3 p, vec3 n) {
     const float wet = s3_frame.host_weather_ground.y, amount = clamp(s3_frame.host_weather_extra.w, 0.0, 1.0);
     if (n.y <= 0.7 || (wet <= 0.35 && amount <= 0.0)) return false; // (a film under 0.35 does not reflect)
     if (wet <= 0.35) { // After Rain: puddles alone, in the high places of their field (map.frag `stands`, `margin`)
-        const float field = wx_fbm(p.xz * 0.16) + 0.25 * wx_noise(p.xz * 1.3);
         // (its margin's outer four tenths are damp and show nothing: they sent half of all these rays)
-        if (n.y < 0.9 || field < 0.75 + 0.2 * pow(1.0 - amount, 1.5) - 0.6 * (0.05 + 0.05 * amount)) return false;
+        if (n.y < 0.9 || host_puddle_field(p.xz) < host_puddle_stands() - 0.6 * (0.05 + 0.05 * amount)) return false;
     }
     const vec4 o = s3_frame.host_weather_occl; // under a roof it is dry: where nothing round p, as far as map.frag host_weather_open looks (3.25 cells), is open
     const vec2 uv = (p.xz - o.xy) * o.z;
@@ -105,7 +94,7 @@ bool reflects_wet(vec3 p, vec3 n) {
 
 // What is under a pixel, seen from the camera: 0 nothing the rays know, 1 a pane of glass, 2 a surface, 3 one with a reflection in the game, 4 the sky; which triangle, where
 // on it, and its corners round the camera
-struct Under { uint what, geometry, primitive; float distance; vec2 at; vec3 a, ab, ac, normal; };
+struct Under { uint what, geometry, primitive, material; float distance; vec2 at; vec3 a, ab, ac, normal; };
 bool looked(inout Under u, vec3 from, vec3 view, float farthest, uint mask) { // (ray_shade.glsl ray_find's search, without the look of it)
     rayQueryEXT q;
     rayQueryInitializeEXT(q, ray_world, gl_RayFlagsNoneEXT, mask, from, 0.0, view, farthest);
@@ -129,13 +118,14 @@ bool looked(inout Under u, vec3 from, vec3 view, float farthest, uint mask) { //
     const vec3 across = cross(u.ab, u.ac);
     u.normal = across / max(length(across), 1e-9);
     if (dot(u.normal, view) > 0.0) u.normal = -u.normal;
-    u.what = mask == RAY_GLASS ? 1u : materials[3u * vertices.w[v.z + 10u] + 2u].y != 0u ? 3u : 2u;
+    u.material = vertices.w[v.z + 10u];
+    u.what = mask == RAY_GLASS ? 1u : materials[3u * u.material + 2u].y != 0u ? 3u : 2u;
     return true;
 }
 bool wet_ground() { return s3_frame.host_weather_ground.y > 0.0 || s3_frame.host_weather_extra.w > 0.0; }
 Under under(vec3 view, float depth, float far, float slope, bool panes, bool solid) {
     Under u;
-    u.what = depth > 1e-6 ? 0u : 4u, u.geometry = u.primitive = 0u, u.distance = 0.0, u.at = vec2(0.0), u.a = u.ab = u.ac = u.normal = vec3(0.0);
+    u.what = depth > 1e-6 ? 0u : 4u, u.geometry = u.primitive = u.material = 0u, u.distance = 0.0, u.at = vec2(0.0), u.a = u.ab = u.ac = u.normal = vec3(0.0);
     // a pane, then the pre-pass's own surface, by a ray that starts just before it. (One search in the program for both: each has its own code and registers in every pixel's.)
     const float back = 0.02 + 0.004 * far + min(slope, 0.5 * far); // (4x: the depth is the pixel's first sample's)
     const int last = depth > 1e-6 && solid ? 2 : 1;
@@ -145,6 +135,70 @@ Under under(vec3 view, float depth, float far, float slope, bool panes, bool sol
     }
     return u;
 }
+
+vec3 map_there(uint id, vec2 uv, float per_pixel) {
+    const vec2 texels = vec2(textureSize(sampler2D(textures[nonuniformEXT(id)], samplers[0]), 0));
+    return textureLod(sampler2D(textures[nonuniformEXT(id)], samplers[0]), uv, log2(max(per_pixel * sqrt(texels.x * texels.y), 1.0))).rgb;
+}
+// How a surface lies there, as its own program in the game has it (RECOVERED: the generated s3_world_baseenvironmentreflective_defaultPS, Skate 2's baseenvironment, Skate 1's environmentmap):
+// the corners' normal (map.vert native_n, native_b, its handedness in w) turned by its normal map and the fine one over it, `bumps` of them. grain: how far its smallest facets lean (their
+// tangent), from the power of the sun's highlight on it: 10 .. 300 by its gloss map's green in Skate 3 (Skate 2 keeps half of it there), one number a material in Skate 1. A pane of glass has no
+// normal map there.
+vec3 surface_of(Under u, vec3 view, float pixel, float bumps, out float grain) {
+    const RayGeometry g = ray_geometry[u.geometry];
+    RayWords indices = RayWords(g.indices), vertices = RayWords(g.vertices);
+    const vec3 weight = vec3(1.0 - u.at.x - u.at.y, u.at);
+    vec3 corners = vec3(0.0);
+    vec4 binormal = vec4(0.0);
+    vec2 uv[3];
+    for (uint k = 0u; k < 3u; ++k) {
+        const uint v = indices.w[3u * u.primitive + k] * 14u;
+        corners += weight[k] * uintBitsToFloat(uvec3(vertices.w[v + 3u], vertices.w[v + 4u], vertices.w[v + 5u]));
+        binormal += weight[k] * unpackSnorm4x8(vertices.w[v + 13u]);
+        uv[k] = uintBitsToFloat(uvec2(vertices.w[v + 6u], vertices.w[v + 7u]));
+    }
+    vec3 n = dot(corners, corners) > 0.25 ? normalize(corners) : u.normal;
+    if (dot(n, u.normal) < 0.0) n = -n;
+    grain = 0.04; // (a surface without its own program: the smoothest there is with one)
+    const uint flags = materials[3u * u.material + 1u].w;
+    if ((flags & 64u) == 0u || materials[3u * u.material + 2u].w == 0u) return n;
+    const uint bank = (u.material - 1u) * 96u; // its program's words
+    const bool skate1 = (materials[3u * u.material + 2u].z & 536870912u) != 0u; // (map.frag SKATE1_RAMP_BIT)
+    const uint normal = ray_bank[bank + 34u], gloss = ray_bank[bank + 35u], fine = ray_bank[bank + 37u];
+    const vec2 at = weight.x * uv[0] + weight.y * uv[1] + weight.z * uv[2], a = uv[1] - uv[0], b = uv[2] - uv[0];
+    const float per_metre = sqrt(abs(a.x * b.y - a.y * b.x) / max(length(cross(u.ab, u.ac)), 1e-9)); // how much of its picture a metre holds
+    const float per_pixel = per_metre * pixel * u.distance / sqrt(max(-dot(n, view), 0.1)) * 0.25; // (two mips finer than one ray's: sixteen pixels add up)
+    const float shine = skate1 || gloss == 0u ? 1.0 : min(map_there(gloss, at, per_pixel).g * ((flags & 8192u) != 0u ? 2.0 : 1.0), 1.0);
+    grain = min(skate1 ? sqrt(2.0 / (2.0 + max(uintBitsToFloat(ray_bank[bank + 62u]), 0.0))) : 1.0 / sqrt(20.0 + 580.0 * shine), 0.25);
+    if (normal == 0u || bumps <= 0.0) return n;
+    vec3 bump = 2.0 * map_there(normal, at, per_pixel) - 1.0;
+    if (fine != 0u && !skate1) {
+        const float scale = uintBitsToFloat(ray_bank[bank + 21u]);
+        bump.xy += 2.0 * map_there(fine, vec2(0.0, 1.0) + (at - vec2(0.0, 1.0)) * scale, per_pixel * scale).xy - 1.0;
+    }
+    return normalize((cross(binormal.xyz, corners) * (binormal.w * bump.x) + binormal.xyz * bump.y) * bumps + n * max(bump.z, 0.1));
+}
+
+// The street lamps in wet ground: their own light off its grain toward the eye (Beckmann's facets, as the rays lean), each where nothing stands between. The few rays would meet one by chance.
+// HOST: a fiftieth of it, and never more than white. Truly a lamp is hundreds of times brighter than the ground it lights: a white pool round every glint.
+vec3 lamps_in(vec3 p, vec3 n, vec3 view, float grain) {
+    vec3 sum = vec3(0.0);
+    if (s3_frame.host_lamp_params.x <= 0.0) return sum;
+    const vec3 base = host_source_colour(vec3(1.0, 0.78, 0.52), s3_frame.host_lamp_temperature);
+    const float wide = 2.0 * grain * grain + 0.0003; // (the bumps the block cannot hold, and the lamp's own size)
+    uvec2 lamps = host_lamp_cell(p);
+    while ((lamps.x | lamps.y) != 0u) {
+        const int i = host_next_light(lamps);
+        vec3 l;
+        const float reach = host_lamp_reach(i, p, l), c = dot(n, normalize(l - view)), c2 = c * c, far = distance(s3_frame.host_lamps[i].xyz, p);
+        if (reach <= 0.0 || c <= 0.2 || l.y <= 0.0) continue;
+        const vec3 light = host_lamp_colour(i, base) * (0.02 * 15.0 * pc.size.w * s3_frame.host_lamp_params.z * reach * exp((c2 - 1.0) / (c2 * wide)) / (4.0 * wide * c2 * c2 * max(-dot(n, view), 0.1)));
+        if (max(light.r, light.g) > 0.02 && !(far > 0.8 && ray_blocked(p, l, 0.0, far - 0.7, RAY_ALL, 2.0))) sum += light; // (short of its own housing, as ray_light.frag)
+    }
+    return tone(sum / (1.0 + sum));
+}
+
+vec4 with_lamps(vec3 seen, vec3 lamps, float shows) { return vec4(seen + lamps * (1.0 - seen), shows); }
 
 // What a ray finds, in the screen's own numbers
 vec3 reflected(vec3 from, vec3 mirrored, float farthest, uint mask, float spread) {
@@ -229,14 +283,14 @@ void main() {
     const bool corner = ((px.x | px.y) & 1) == 0;
     bool lone = false; // (8192) the top left pixel's ray is not of this surface: a thing narrower than two pixels may have none, so this pixel sends its own (map.frag s3_read_rays)
     Under u;
-    u.what = u.geometry = u.primitive = 0u, u.distance = 0.0, u.at = vec2(0.0), u.a = u.ab = u.ac = u.normal = vec3(0.0);
+    u.what = u.geometry = u.primitive = u.material = 0u, u.distance = 0.0, u.at = vec2(0.0), u.a = u.ab = u.ac = u.normal = vec3(0.0);
     bool search = corner || !share;
     float beside = -1.0; // (8192) how far the top left pixel's rough surface is
     for (int turn = share ? 0 : 1; turn < 2; ++turn) {
         if (search) u = under(view, depth, far, slope, panes, solid);
         if (turn == 1) break;
         Under t;
-        t.what = subgroupQuadBroadcast(u.what, 0u), t.geometry = subgroupQuadBroadcast(u.geometry, 0u), t.primitive = subgroupQuadBroadcast(u.primitive, 0u);
+        t.what = subgroupQuadBroadcast(u.what, 0u), t.geometry = subgroupQuadBroadcast(u.geometry, 0u), t.primitive = subgroupQuadBroadcast(u.primitive, 0u), t.material = subgroupQuadBroadcast(u.material, 0u);
         t.a = subgroupQuadBroadcast(u.a, 0u), t.ab = subgroupQuadBroadcast(u.ab, 0u), t.ac = subgroupQuadBroadcast(u.ac, 0u), t.normal = subgroupQuadBroadcast(u.normal, 0u);
         search = false;
         if (corner) continue;
@@ -257,27 +311,47 @@ void main() {
     if (quarter && !corner && search) lone = beside < 0.0 || abs(beside - u.distance) > 0.02 * u.distance + 0.02;
     if (!RAY_LAST && (u.what == 0u || u.what == 4u)) return;
     const vec3 surface = pc.camera.xyz + view * u.distance;
-    const bool wet = (u.what & 2u) != 0u && ((pc.what.x & 2048u) != 0u ? reflects_wet(surface, u.normal) : u.normal.y > 0.7 && wet_ground());
+    const bool wet = (u.what & 2u) != 0u && (materials[3u * u.material + 1u].w & 262144u) == 0u && // (map.frag FLAG_SOFT_GROUND)
+                     ((pc.what.x & 2048u) != 0u ? reflects_wet(surface, u.normal) : u.normal.y > 0.7 && wet_ground() && ray_rained_on(surface) > 0.0);
     const bool rough = u.what == 3u && !wet && !itself;
     bool send = u.what == 1u || wet || rough || (itself && (u.what & 2u) != 0u);
     if (only == (rough ? 2u : 1u)) send = false; // (the other pass's)
     if (rough && (quarter && !corner && !lone)) send = false; // (map.frag s3_read_rays takes the mean of 4 x 4 of these)
     if (RAY_LAST && rough && !few) send = false; // (the mean has it)
     if (!RAY_LAST && !send) return;
-    vec3 mirrored = reflect(view, u.normal);
-    if (rough && !lone) { // (a lone one's stands for itself, by the middle of the cone: it must not change from pixel to pixel)
-        // Stone, asphalt, tiles are no mirrors (user, 2026-12-29: the kerb showed the cafe's awning as clear as glass): one of 16 directions in a cone of
-        // 0.12 round the mirror's, another for each pixel of 4 x 4 (each 2 x 2 of 8 x 8), so their mean has no noise. What touches the surface stays clear, what is far off is soft.
-        const uvec2 cell = (quarter ? uvec2(px) >> 1u : uvec2(px)) & 3u;
-        const float k = float(cell.x + 4u * cell.y), turn = 2.39996 * k, wide = 0.12 * sqrt((k + 0.5) / 16.0);
-        const vec3 side = normalize(cross(mirrored, abs(mirrored.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-        mirrored += (side * cos(turn) + cross(side, mirrored) * sin(turn)) * wide;
-        mirrored = normalize(mirrored + u.normal * max(0.01 - dot(mirrored, u.normal), 0.0)); // (never into the surface)
-    }
     vec4 seen = vec4(0.0);
-    if (send) seen = vec4(reflected(itself ? pc.camera.xyz : surface + u.normal * (0.004 + (u.what == 1u ? 0.001 * u.distance : 0.0)), itself ? view : mirrored,
-                                    itself ? 1.001 * u.distance + 0.01 : 300.0, !itself ? RAY_ALL : u.what == 1u ? RAY_GLASS : RAY_STILL, itself ? 0.0005 : rough ? RAY_SOFT : 0.002),
-                          (rough ? -1.0 : 1.0) * u.distance / length(h.xyz));
+    if (send) {
+        // how wide a pixel of this pass is, a metre away (not by dFdx: half_place's neighbours lie one or three pixels apart)
+        const float pixel = length(normalize(h.xyz + pc.clip_to_world[0].xyz * (2.0 / pc.size.x)) - view) / apart;
+        float grain, pool = 0.0;
+        if (wet) {
+            const float field = host_puddle_field(surface.xz), stands = host_puddle_stands();
+            pool = smoothstep(0.975, 0.995, u.normal.y) * max(host_puddle(field) * s3_frame.host_weather_ground.y, s3_frame.host_weather_extra.w > 0.0 ? smoothstep(stands - 0.015, stands + 0.015, field) : 0.0);
+        }
+        vec3 n = surface_of(u, view, pixel, wet ? 0.6 * (1.0 - pool) : 1.0, grain);
+        if (wet) {
+            // damp ground keeps most of its bumps; standing water lies flat over them, broken up by what falls into it: its rings, and small waves
+            const float rain = s3_frame.host_weather.x >= 2.0 ? s3_frame.host_weather_extra.x : 0.0;
+            if (pool > 0.0) {
+                const vec2 at = surface.xz * 7.0, drift = vec2(0.9, 0.4) * s3_frame.host_weather.z;
+                vec2 waves = (vec2(wx_noise(at + drift), wx_noise(at + 7.7 - drift)) - 0.5) * (0.01 + 0.05 * rain);
+                if (rain > 0.0) waves += host_rain_ripples(surface.xz, s3_frame.host_weather.z, 0.6 + 0.8 * s3_frame.host_weather_ground.w) * rain;
+                n = normalize(n - vec3(waves.x, 0.0, waves.y) * pool);
+            }
+            grain = mix(0.1, 0.005 + 0.02 * rain, pool);
+        }
+        // Each pixel of a 4 x 4 block (each 2 x 2 of 8 x 8) by another of the grain's facets, so their mean has no noise. What touches the surface stays clear, what is far off is soft.
+        // (A lone one's stands for itself, by the middle of them: it must not change from pixel to pixel.)
+        vec3 across, along_it;
+        frame_of(n, across, along_it);
+        const float turn = ray_turn(rough && quarter ? px >> 1 : px), lean = lone && rough ? 0.0 : grain * sqrt(-log(1.0 - (turn + 0.5) / 16.0)), spun = turn * 2.3999632;
+        vec3 mirrored = reflect(view, normalize(n + lean * (cos(spun) * across + sin(spun) * along_it)));
+        mirrored = normalize(mirrored + u.normal * max(0.02 - dot(mirrored, u.normal), 0.0)); // (never into the surface itself)
+        const vec3 from = surface + u.normal * (0.004 + (u.what == 1u ? 0.001 * u.distance : 0.0));
+        const vec3 lamps = wet && !itself ? lamps_in(from, n, view, grain) : vec3(0.0);
+        seen = with_lamps(reflected(itself ? pc.camera.xyz : from, itself ? view : mirrored, itself ? 1.001 * u.distance + 0.01 : 300.0, !itself ? RAY_ALL : u.what == 1u ? RAY_GLASS : RAY_STILL,
+                                    itself ? 0.0005 : max(0.002, grain)), lamps, ((way() == 1u ? wet : rough) ? -1.0 : 1.0) * u.distance / length(h.xyz));
+    }
     result = seen;
     if (!RAY_LAST) return;
     if (few) { // the 2 x 2's own rays beside what there is of the 16

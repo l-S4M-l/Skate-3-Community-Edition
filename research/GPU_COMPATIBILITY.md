@@ -39,6 +39,9 @@ A new size that depends on a map or a setting belongs there.
   - Integrated (Arc 140V too): one memory heap, half of the PC's, counted as the card's own: what the game keeps for later is the PC's memory (M4).
   - The Windows driver has neither device fault reports nor markers: a lost card is placed by the last pass whose time came back.
   - UHD 630 (8th to 10th generation) has Vulkan 1.3 with driver 101.3111 (its report) or later.
+  - 6th to 10th generation, driver 101.2115 (their last): a crash inside `vkCmdBeginRendering` at every start (GitHub issues 30 and 41, HD 530). Every
+    Intel Windows driver before 101.3000 gets render passes (`dynamic_rendering_crashes`). No owner has confirmed it yet; whether 101.3xxx on those
+    chips crashes too is not known.
 - **NVIDIA**: 65,536 bytes a uniform buffer is the smallest of all three (the frame block is 36,400). GTX 10 to RTX 30 without Resizable
   BAR: a 214 MB window. GTX 600 and most GTX 700 cards have no Vulkan 1.3: they are drawn with 1.2.
 

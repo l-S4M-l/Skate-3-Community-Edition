@@ -214,11 +214,12 @@ void steady_tests() {
     check(back_at > 220 && back_at < 250, "two seconds after it stops it is shown again (frame " + std::to_string(back_at) + ")");
 
     // a skater and its camera in play: the skater rides, and one thing at a time goes to and fro twenty times a second
-    int held = 0;
-    const auto watch = [&held](const auto& change) { // the frames of the last second of three with the skater, and with its camera
+    int held = 0, kept = 0; // the frames that are held, and those with their last steady picture, which does not move
+    const auto watch = [&held, &kept](const auto& change) { // the frames of the last second of three with the skater, and with its camera
         op::Remote remote;
         std::pair<int, int> seen;
-        held = 0;
+        held = kept = 0;
+        op::Mat4 last{};
         for (int frame = 0; frame < 180; ++frame) {
             op::RemoteView view;
             const float along = frame * .2f;
@@ -229,25 +230,46 @@ void steady_tests() {
             view.camera_fov = 60.f;
             change(view, frame / 3 % 2 == 1);
             op::keep_steady(remote, view, frame / 60.);
-            if (frame >= 120) { seen.first += !view.pose.empty(); seen.second += !view.pose.empty() && view.camera; held += view.held; }
+            const bool live = view.camera && (*view.camera)[12] > along - 4.f; // (the ride goes on: a picture kept is left behind)
+            if (frame >= 120) { seen.first += !view.pose.empty(); seen.second += live; held += view.held; kept += view.camera && !live && *view.camera == last; }
+            last = view.camera.value_or(op::identity());
         }
         return seen;
     };
     using Seen = std::pair<int, int>;
     check(watch([](op::RemoteView&, bool) {}) == Seen{60, 60} && !held, "a rider and their camera are shown");
-    check(watch([](op::RemoteView& v, bool) { v.pose.clear(); }) == Seen{0, 0} && !held, "one who is gone is not held");
-    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][9] = odd ? 2.f : 0.f; }) == Seen{0, 0} && held == 60, "a skater going up and down is not shown, but held");
-    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][10] = odd ? 1.f : 0.f; }) == Seen{0, 0}, "nor one going from side to side");
-    check(watch([](op::RemoteView& v, bool odd) { v.pose[25][9] = odd ? 2.f : 0.f; }) == Seen{0, 0}, "nor one whose board does");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose[2][8] = .5f; }) == Seen{0, 0}, "nor one whose upper body does");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) { v.pose[1][6] = 1.f; v.pose[1][7] = 0.f; } }) == Seen{0, 0}, "nor one turned over and back");
+    check(watch([](op::RemoteView& v, bool) { v.pose.clear(); }) == Seen{0, 0} && !held && !kept, "one who is gone is not held");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][9] = odd ? 2.f : 0.f; }) == Seen{0, 60} && held == 60, "a skater going up and down is not shown, but held: who watches stays with them");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][10] = odd ? 1.f : 0.f; }) == Seen{0, 60}, "nor one going from side to side");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[25][9] = odd ? 2.f : 0.f; }) == Seen{0, 60}, "nor one whose board does");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose[2][8] = .5f; }) == Seen{0, 60}, "nor one whose upper body does");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) { v.pose[1][6] = 1.f; v.pose[1][7] = 0.f; } }) == Seen{0, 60}, "nor one turned over and back");
     const auto no_board = [](op::RemoteView& v) { v.pose[25][0] = v.pose[25][1] = v.pose[25][2] = 0.f; };
-    check(watch([&](op::RemoteView& v, bool odd) { if (odd) no_board(v); }) == Seen{0, 0}, "nor one whose board blinks");
+    check(watch([&](op::RemoteView& v, bool odd) { if (odd) no_board(v); }) == Seen{0, 60}, "nor one whose board blinks");
     check(watch([&](op::RemoteView& v, bool) { no_board(v); }) == Seen{60, 60}, "one who has none is shown");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose.clear(); }) == Seen{0, 0} && watch([](op::RemoteView& v, bool odd) { v.turn_wait = odd; }) == Seen{0, 0}, "nor one who comes and goes");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) (*v.camera)[13] = 4.f; }) == Seen{60, 0} && held == 60, "a camera going up and down is not used, its skater is shown");
-    check(watch([](op::RemoteView& v, bool odd) { if (odd) *v.camera = op::rigid({0.f, 1.f, 0.f, 0.f}, (*v.camera)[12], 1.5f, 0.f); }) == Seen{60, 0}, "nor one looking to and fro");
-    check(watch([](op::RemoteView& v, bool) { v.pose.resize(1); }) == Seen{0, 0}, "and none of a skater without a skater's bones");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose.clear(); }) == Seen{0, 0} && kept == 60, "nor one who comes and goes, and the view on them does not go to and fro with it");
+    check(watch([](op::RemoteView& v, bool odd) { v.turn_wait = odd; }) == Seen{0, 60}, "nor one skating through another's turn and not");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) (*v.camera)[13] = 4.f; }) == Seen{60, 0} && held == 60 && kept == 60, "a camera going up and down is not used, its skater is shown from where it last was steady");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) *v.camera = op::rigid({0.f, 1.f, 0.f, 0.f}, (*v.camera)[12], 1.5f, 0.f); }) == Seen{60, 0} && kept == 60, "nor one looking to and fro");
+    check(watch([](op::RemoteView& v, bool) { v.pose.resize(1); }) == Seen{0, 0} && !kept, "and none of a skater without a skater's bones");
+    // a Hall of Meat bail (user 2027-01-01: "hall of meat spectate breaks")
+    const auto bail = [](double thrown, double rolls) { // frames of three seconds without the skater, and without a camera: off at `thrown` m/s after one second, over and over `rolls` times a second
+        op::Remote remote;
+        std::pair<int, int> gone;
+        for (int frame = 0; frame < 180; ++frame) {
+            op::RemoteView view;
+            const double t = std::max(0., frame / 60. - 1.), a = 6.283185 * rolls * t;
+            const float x = static_cast<float>(t * thrown), y = static_cast<float>(20. + .3 * std::cos(a)), z = static_cast<float>(.3 * std::sin(a));
+            view.root = op::rigid({}, x, y, z);
+            view.pose.assign(op::wire_bones, online::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});
+            view.camera = op::rigid({}, x - 3.f, 21.5f, 0.f);
+            op::keep_steady(remote, view, frame / 60.);
+            gone.first += view.pose.empty(), gone.second += !view.camera;
+        }
+        return gone;
+    };
+    check(bail(20., 4.) == Seen{0, 0}, "a skater tumbling four times a second is shown, through their camera");
+    check(bail(600., 1.) == Seen{0, 0}, "one thrown off at 600 m/s too, and the view on them does not fall back to who watches");
     op::Remote remote;
     op::RemoteView view;
     view.pose.assign(op::wire_bones, online::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});
@@ -325,6 +347,102 @@ void textures_off_tests() {
     check(exchange.take_requests().size() == 1, "switched on again: asked for now");
 }
 
+// ==== item limits ==== the most the player lets their game load: a bigger item is not asked for, one with more triangles not used.
+void item_limit_tests() {
+    namespace items = online::items;
+    const auto ref = [](std::uint64_t key, std::uint8_t hash, std::uint32_t size) { items::ItemRef r; r.key = key; r.hash.fill(hash); r.size = size; return r; };
+    const std::uint64_t skeleton = 0xCE61000000000001ull, part = 0xCE62000000000001ull;
+    check(online_items::is_character_item_key(skeleton) && online_items::is_character_item_key(part) && !online_items::is_character_item_key(0xCE5C000000000001ull), "a character's items");
+    {
+        online_items::Exchange game;
+        game.set_wanted({100, 1});
+        game.manifest(7, {ref(1, 1, 100), ref(2, 2, 101)});
+        check(game.take_requests().size() == 1, "an item past the player's size is not asked for");
+        game.manifest(8, {ref(skeleton, 3, 10), ref(part, 4, 60), ref(part + 1, 5, 60)});
+        check(game.take_requests().empty(), "nor any of a character past it");
+        game.set_wanted({130, 1});
+        game.manifest(8, {ref(skeleton, 3, 10), ref(part, 4, 60), ref(part + 1, 5, 60)});
+        check(game.take_requests().size() == 3, "all of one within it");
+    }
+    items::Item item;
+    item.pack = "their_pack"; item.key = item.name = "Tee"; item.model = 1;
+    items::Item::Texture t;
+    t.width = t.height = 4;
+    t.data.assign(items::texture_bytes(t.format, 4, 4), 0);
+    item.textures.push_back(t);
+    items::Item::Shape m;
+    m.joints = {"Hips"};
+    m.positions = {{0.f, 1.f, 0.f}, {0.1f, 1.f, 0.f}, {0.f, 1.1f, 0.f}};
+    m.normals.assign(3, {0.f, 0.f, 1.f}); m.uvs.resize(3); m.joint_index.resize(3); m.weights.assign(3, {1.f, 0.f, 0.f, 0.f});
+    m.indices = {0, 1, 2, 0, 1, 2};
+    item.slot = "OuterTorso";
+    item.meshes.push_back(m);
+    const auto bytes = items::encode_item(item);
+    for (const std::size_t triangles : {1u, 2u}) {
+        online_items::Exchange game;
+        game.set_wanted({items::MAX_ITEM, triangles});
+        items::ServerItemMessage chunk;
+        chunk.kind = items::ServerItemMessage::Kind::Chunk;
+        chunk.hash = online::sha256(bytes); chunk.total = static_cast<std::uint32_t>(bytes.size()); chunk.data = bytes;
+        game.manifest(7, {{5, chunk.hash, chunk.total}});
+        game.chunk(chunk);
+        for (int k = 0; k < 5000 && game.checking(); ++k) { game.tick(0); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        check(game.take_ready().size() == (triangles == 2 ? 1u : 0u), "an item of 2 triangles is used up to the player's limit");
+    }
+}
+
+// A character cut into parts shares few points between them, whatever order its file lists its triangles in (scattered here).
+void character_parts_tests() {
+    namespace items = online::items;
+    constexpr std::uint32_t side = 60, line = side + 1;
+    std::vector<float> points, uvs;
+    std::vector<std::uint32_t> corners;
+    for (std::uint32_t y = 0; y < line; ++y)
+        for (std::uint32_t x = 0; x < line; ++x) {
+            points.insert(points.end(), {float(x) / side, 1.8f * float(y) / side, 0.f});
+            uvs.insert(uvs.end(), {float(x) / side, float(y) / side});
+        }
+    for (std::uint32_t i = 0; i < side * side; ++i) {
+        const auto q = i * 1009 % (side * side), a = q / side * line + q % side;
+        corners.insert(corners.end(), {a, a + 1, a + line, a + line, a + 1, a + line + 1});
+    }
+    const auto n = [](std::size_t v) { return std::to_string(v); };
+    std::string json = R"({"asset":{"version":"2.0"},"nodes":[{"name":"Hips","children":[1]},{"mesh":0}],"skins":[{"joints":[0]}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},"indices":2}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":)" + n(line * line) +
+        R"(,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":)" + n(line * line) + R"(,"type":"VEC2"},{"bufferView":2,"componentType":5125,"count":)" + n(corners.size()) +
+        R"(,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":)" + n(points.size() * 4) + R"(},{"buffer":0,"byteOffset":)" + n(points.size() * 4) +
+        R"(,"byteLength":)" + n(uvs.size() * 4) + R"(},{"buffer":0,"byteOffset":)" + n((points.size() + uvs.size()) * 4) + R"(,"byteLength":)" + n(corners.size() * 4) +
+        R"(}],"buffers":[{"byteLength":)" + n((points.size() + uvs.size() + corners.size()) * 4) + "}]}";
+    while (json.size() % 4) json += ' ';
+    const auto bytes = static_cast<std::uint32_t>((points.size() + uvs.size() + corners.size()) * 4), text = static_cast<std::uint32_t>(json.size());
+    const std::uint32_t head[] = {0x46546C67u, 2u, 28 + text + bytes, text, 0x4E4F534Au}, bin[] = {bytes, 0x004E4942u};
+    const auto file = std::filesystem::temp_directory_path() / "skate3_online_play_tests_character.glb";
+    {
+        skate3::io::ofstream out(file, std::ios::binary | std::ios::trunc);
+        const auto put = [&](const void* data, std::size_t size) { out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size)); };
+        put(head, sizeof head); put(json.data(), json.size()); put(bin, sizeof bin);
+        put(points.data(), points.size() * 4); put(uvs.data(), uvs.size() * 4); put(corners.data(), corners.size() * 4);
+    }
+    const auto id = assets::full_character_id("pack", "man");
+    assets::set_full_characters({{"pack", "Pack", "man", "Man", id, false, file, {}}});
+    items::Limits limits;
+    limits.indices = 6000; // 2000 triangles a part
+    std::string why;
+    const auto made = online_items::make_character_items(id, limits, why);
+    check(made && made->size() == 5, "7200 triangles go as a skeleton and four parts " + why);
+    if (made && made->size() == 5) {
+        std::vector<items::Item> got;
+        for (const auto& [key, item] : *made) got.push_back(items::decode_item(item));
+        const std::vector<const items::Item*> parts{&got[1], &got[2], &got[3], &got[4]};
+        const auto whole = online_items::assemble_character(got[0], parts);
+        std::size_t triangles = 0;
+        for (const auto& p : whole.primitives) triangles += p.indices.size() / 3;
+        check(triangles == 7200 && whole.vertex_count() < line * line * 5 / 4, "whole again, with " + n(whole.vertex_count()) + " points for its " + n(line * line));
+    }
+    assets::set_full_characters({});
+    std::filesystem::remove(file);
+}
+
 // ==== live rename ==== when the second connection, under the new name, takes over from the player's old self (user 7).
 void rename_tests() {
     using Next = op::Rename::Next;
@@ -378,6 +496,25 @@ void afk_tests() {
         if (const std::uint32_t flags = frame % 2 ? 0u : op::Afk::FLAG; other.takes(flags, frame / 60.0)) other.afk = flags != 0, ++taken;
     check(taken == 5, "a player's changes are told five times in ten seconds at most: " + std::to_string(taken));
     check(!other.takes(other.afk ? op::Afk::FLAG : 0u, 20.0) && other.takes((other.afk ? op::Afk::FLAG : 0u) | online_teams::pick_flags(1), 20.0), "one that stays is not told, the next one is");
+    // ==== spectator ==== by choice: never told as idle, no input ends it, and the others hear of it
+    op::Afk watcher;
+    watcher.spectator = true;
+    check(watcher.step(5000.0, false) == Event::none && watcher.step(5001.0, true) == Event::none && watcher.step(9000.0, false) == Event::none && watcher.on(), "a spectator stays one, input or not");
+    op::Remote seen;
+    seen.afk = true;
+    check(seen.takes(op::Afk::FLAG | op::Afk::SPECTATOR, 0.0), "an AFK player who turns spectator is told");
+    seen.spectator = true;
+    check(!seen.takes(op::Afk::FLAG | op::Afk::SPECTATOR, 9.0) && seen.takes(op::Afk::FLAG, 9.0), "and one who goes AFK again");
+    // whose turn it is: a player waits until tick 130, then plays, then waits again from 160, at 60 and at 30 frames a second (send_local's runs)
+    for (const std::uint32_t step : {1u, 2u}) {
+        std::map<std::uint32_t, op::net::NetFrame> frames;
+        for (std::uint32_t tick = 100, last = 99; tick < 190; last = tick, tick += step) {
+            const std::uint32_t interval = tick >= 130 && tick < 160 ? op::net::PLAYING_INTERVAL : op::net::INTERVAL;
+            if (auto& frame = frames[tick]; tick / interval != last / interval) frame.pose.emplace();
+        }
+        const auto plays = [&](std::uint32_t tick) { return op::plays_at(frames, frames.find(tick)); };
+        check(!plays(100) && !plays(128) && plays(148) && plays(158) && !plays(178) && !plays(188), "who plays is told by how close their poses are");
+    }
 }
 
 } // namespace
@@ -394,6 +531,8 @@ int main(int argc, char** argv) {
         steady_tests();
         round_pace_tests();
         textures_off_tests();
+    item_limit_tests();
+    character_parts_tests();
         afk_tests();
         rename_tests();
         auto bank = std::make_shared<anim::abin::Bank>(anim::abin::Bank::load(argv[1]));

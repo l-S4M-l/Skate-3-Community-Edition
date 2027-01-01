@@ -965,7 +965,7 @@ public:
     // the replay as it was at the tick on screen (main.cpp puts it on the movies from the run's notes, demo_hud.hpp). On by default; a
     // played demo's frames (before its editor opens) follow it too.
     void set_replay_hud(bool on){replay_hud_=on;}
-    bool replay_hud()const{return replay_hud_;}
+    bool replay_hud()const{return replay_editor_.rendering()?replay_editor_.render_shows_hud():replay_hud_;} // (a video: Render Video's Show)
     void set_demo_playing(bool on){demo_playing_=on;}
     // ==== demo render ==== (user 2026-12-15: "dont show fps or media player in demo rendering") a video is being rendered: no FPS
     // counter, no now-playing card in its frames
@@ -1716,8 +1716,7 @@ public:
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 if(filtering){ // ==== game filter ==== the Game row (A: the next game), as the online map's Versus Options
-                    std::string games;for(std::size_t g=1;g<party_filter_games_.size();++g)games+=(g>1?", ":"")+game_name(party_filter_games_[g]);
-                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places ("+games+") or all of them. A changes it.");
+                    Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places, or all of them. A changes it.");
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
                 }
                 const std::size_t places_from=category.children.size();
@@ -1941,6 +1940,7 @@ public:
         std::size_t group=0,cursor=0,scroll=0; // cursor: in the list shown (random_picker_shown); scroll: its first line shown
         std::string search; // (user: "add a search bar at the top thats clickable, and lets you type") typed in the menu search's entry
         GridLayout layout;  // last frame's card
+        assets::ListGlide glide;
         std::function<void(const std::string&,const std::vector<std::string>&)> pack; // ==== challenge maker ==== the Pack as .sce card (open_pack_picker)
     };
     // lines of two challenges on the card (it scrolls a line at a time), each a title alone: (user: "make the space between rows alot
@@ -2502,7 +2502,7 @@ public:
         replay_editor_.covered=render_over_editor_; // ==== replay studio ==== Render Video's settings over the Advanced Editor
         if(replay_editor_.frame(viewer,pad,seconds,replay_trace_)&&pause_fe->active())pause_fe->toggle(); // Flow 145
     }
-    // ==== quick export ==== the regular editor reads the pad only. Over its popups (and an export) the keyboard works too: Enter is A,
+    // ==== render video ==== the regular editor reads the pad only. Over its popups (and a render) the keyboard works too: Enter is A,
     // Esc is B, the arrows the D-pad; with no pad at all the same outside them, X opening its menu, and the mouse's presses come here.
     bool replay_popup_up()const{
         return (replay_editor_.popup&&replay_editor_.popup->is_open())||(replay_editor_.help&&replay_editor_.help->is_open())
@@ -2516,11 +2516,10 @@ public:
         for(const auto& [key,bit]:keys)if(viewer.key_down(key)||viewer.key_pressed(key))pad.buttons|=bit;
         if(!has_pad)pad.buttons|=take_mouse_pad();
     }
-    // What the screen and the video show while the regular editor exports: the video has what playing the clip shows (the HUD, the
+    // What the screen and the video show while either editor renders: the video has what playing the clip shows (the HUD, the
     // controller overlay), never a menu; how far it is goes over the window only, so it is on screen and not in the file.
-    void quick_export_picture(DebugViewer& viewer,std::size_t hud_vertices,std::size_t hud_batches,bool editor_hud){
-        const auto* const editor=replay_editor_.screen;
-        if(!editor||!editor->exporting()){if(std::exchange(export_overlay_,false))viewer.set_window_layout(std::nullopt,{},{},{});return;}
+    void render_video_picture(DebugViewer& viewer,std::size_t hud_vertices,std::size_t hud_batches,bool editor_hud){
+        if(!replay_editor_.rendering()){if(std::exchange(export_overlay_,false))viewer.set_window_layout(std::nullopt,{},{},{});return;}
         if(!controller_only_){ // (a controller-only video is that already)
             pause_vertices.resize(std::min(pause_vertices.size(),editor_hud?hud_vertices:0));
             pause_batches.resize(std::min(pause_batches.size(),editor_hud?hud_batches:0));
@@ -2530,8 +2529,9 @@ public:
         const auto first=pause_vertices.size(),first_batch=pause_batches.size();
         const float middle=360.f*screen.width/screen.height;
         const auto centred=[&](const std::string& text,float top,float height){draw_hud_label(text,middle-hud_label_width(text,height)*.5f,top,height,true);};
-        centred("Exporting video... "+std::to_string(static_cast<int>(editor->export_progress()*100.0))+" %",628.f,24.f);
-        draw_hud_bar(middle-160.f,660.f,320.f,6.f,static_cast<float>(editor->export_progress()));
+        const double done=replay_editor_.render_progress();
+        centred("Rendering video... "+std::to_string(static_cast<int>(done*100.0))+" %",628.f,24.f);
+        draw_hud_bar(middle-160.f,660.f,320.f,6.f,static_cast<float>(done));
         centred("B / Esc cancels",674.f,17.f);
         std::vector<render::UiVertex> v(pause_vertices.begin()+static_cast<std::ptrdiff_t>(first),pause_vertices.end());
         std::vector<render::UiBatch> b(pause_batches.begin()+static_cast<std::ptrdiff_t>(first_batch),pause_batches.end());
@@ -2950,7 +2950,7 @@ public:
     // ready screen and popups, Free Play's options): its clicks become pad presses (take_mouse_pad), one every other frame.
     void menu_mouse(std::optional<std::array<float,2>> at,bool left,bool right,float wheel,bool pad_menu=false){
         const bool fe=pause_fe->active();
-        // ==== quick export ==== the regular replay editor reads the pad: over its popups (and an export: right click cancels) the mouse
+        // ==== render video ==== the regular replay editor reads the pad: over its popups (and a render: right click cancels) the mouse
         // works them; otherwise only a click on a button prompt's picture counts (X: its menu)
         const bool editor=replay_active()&&!render_over_editor_&&replay_editor_.screen&&!replay_editor_.studio_active();
         const bool prompts_only=editor&&!replay_popup_up();
@@ -2965,10 +2965,12 @@ public:
         using A=MenuMouse::Act;using K=assets::FeInput;
         auto drawn=assets::apt_drawn();drawn.insert(drawn.end(),host_drawn_.begin(),host_drawn_.end()); // (the host's settings grid too)
         for(const auto& o:menu_mouse_.frame(drawn,clip,left,right,wheel,letter)){
+            if(o.act==A::scroll){menu_scroll_to(*o.bar,o.count,pad_menu);continue;}
             std::optional<K> in;
             switch(o.act){
             case A::up:in=K::up;break;case A::down:in=K::down;break;case A::left:in=K::left;break;case A::right:in=K::right;break;
             case A::select:in=K::select;break;case A::back:in=K::back;break;case A::tab_next:in=K::tab_next;break;case A::tab_previous:in=K::tab_previous;break;
+            case A::scroll:break;
             case A::button:{ // a prompt's picture: the pad button it names
                 static const std::map<std::string,K,std::less<>> by_name{{"A",K::select},{"B",K::back},{"X",K::option},{"Y",K::legend},
                     {"L_Bumper",K::tab_previous},{"R_Bumper",K::tab_next},{"L_Trigger",K::tab_previous},{"R_Trigger",K::tab_next},{"LT",K::tab_previous},{"RT",K::tab_next}};
@@ -2977,7 +2979,7 @@ public:
             }
             std::cout<<"MENU_MOUSE "<<static_cast<int>(o.act)<<(o.button.empty()?"":" "+o.button)<<" x"<<o.count<<(in?"":" (no pad button for it)")<<(pad_menu?" (pad)":"")<<'\n';
             if(!in||(prompts_only&&o.act!=A::button))continue;
-            if(editor&&!prompts_only&&!replay_editor_.screen->exporting()){ // ==== quick export ==== its popup / help takes the mouse as it is: taps sent as pad presses get lost between the pad's 60 Hz ticks
+            if(editor&&!prompts_only&&!replay_editor_.screen->exporting()){ // its popup / help takes the mouse as it is: taps sent as pad presses get lost between the pad's 60 Hz ticks
                 assets::FeScreen* const top=replay_editor_.popup&&replay_editor_.popup->is_open()?static_cast<assets::FeScreen*>(replay_editor_.popup.get()):replay_editor_.help.get();
                 for(int i=0;i<o.count&&top&&top->is_open();++i)if(top->input(*in)&&*in==K::back)top->close();
                 continue;}
@@ -2987,6 +2989,23 @@ public:
                 {K::legend,XINPUT_GAMEPAD_Y},{K::tab_next,XINPUT_GAMEPAD_RIGHT_SHOULDER},{K::tab_previous,XINPUT_GAMEPAD_LEFT_SHOULDER}};
             if(const auto b=pad.find(*in);b!=pad.end())for(int i=0;i<o.count&&mouse_pad_.size()<32;++i)mouse_pad_.push_back(b->second);
         }
+    }
+    // ==== smooth scroll ==== a list by its scroll bar or the wheel: up / down presses until its row `top` is at the top (a list of the
+    // host's: at once). At most 3 ms of them a frame, the rest in the next ones; MenuMouse ends it there.
+    void menu_scroll_to(const assets::AptObject& bar,int top,bool pad_menu){
+        using K=assets::FeInput;
+        const auto at=[&]{return MenuMouse::rows_of(bar).top;};
+        const int from=at();const bool down=from<top;
+        if(bar.native){const auto to=assets::AptValue::of(top);bar.native({},std::span(&to,1));return;}
+        if(pad_menu){if(mouse_pad_.empty())mouse_pad_.push_back(down?XINPUT_GAMEPAD_DPAD_DOWN:XINPUT_GAMEPAD_DPAD_UP);return;}
+        const auto start=std::chrono::steady_clock::now();
+        int presses=0;
+        for(int before=from;down?at()<top:at()>top;before=at()){
+            if(down?at()<before:at()>before){input(down?K::up:K::down);break;} // (it wrapped round its end: back)
+            if(presses>=500||std::chrono::steady_clock::now()-start>std::chrono::milliseconds(3))break;
+            input(down?K::down:K::up);++presses;}
+        bar_scrolled_=true;
+        std::cout<<"MENU_MOUSE scroll "<<from<<" -> "<<at()<<" (to "<<top<<", "<<presses<<" presses)\n";
     }
     // main.cpp, once a frame where it reads the pad: the next queued press (a frame down, a frame up), 0 none
     WORD take_mouse_pad(){
@@ -3010,6 +3029,8 @@ public:
     assets::ChallengeMapModel& mission_map_model(){return challenge_map_model;}
     assets::ChallengeMapScreen* mission_map_screen(){return challenge_map.get();}
     bool in_challenge_map() const { return pause_fe->in_challenge_map(); }
+    // The triggers turn a menu's tabs; not where they are something else's (Edit Skater turns the skater, the park and replay editors)
+    bool trigger_tabs() const { return pause_fe->active()&&!cas_open()&&!park_editor_on_top()&&(!replay_active()||render_over_editor_); }
     assets::PauseFrontEnd& pause_frontend(){return *pause_fe;} // test scripts (--menu-input challenge_map)
     std::string selected_crossbar_item()const{const auto* i=crossbar->selected_item();return i?i->name:std::string{};}
     bool in_free_skate_options()const{return pause_fe->in_free_skate_options();}
@@ -3019,7 +3040,7 @@ public:
     // are the FE input events the crossbar and challenge map states handle.
     void frame(DebugViewer& viewer, WORD buttons, double dt) {
         using assets::FeInput;
-        if(replay_editor_.screen&&replay_editor_.screen->exporting())dt=replay_editor_.screen->export_step(); // ==== quick export ==== the HUD at the video's pace
+        if(replay_editor_.rendering())dt=replay_editor_.render_step(); // ==== render video ==== the HUD at the video's pace
         log_crossbar_rows(); // ==== pause menu ==== test aid SKATE3_CROSSBAR_ROWS=1
         if(update_custom_fonts())upload(viewer); // ==== Custom Font ==== a new font's atlases into the UI texture table
         if(update_hud_style())upload(viewer); // ==== HUD Style ==== another game's HUD (its textures into the UI table)
@@ -3123,8 +3144,13 @@ public:
             const auto m0=mixmap_audio?mixmap_audio->level(viewer::audio::mixmap_keys::master,0):14568;
             const auto m1=mixmap_audio?mixmap_audio->level(viewer::audio::mixmap_keys::master,1):14568;
             engine.frame();fe_hud.update(engine,static_cast<float>(dt),m0,m1,audio_volume*settings_.sfx_volume);}
+        const bool bar_scrolled=std::exchange(bar_scrolled_,false);
         auto dispatch_sound=[&](const std::string& cue){
             if((!frontend_sound&&!fe_engine)||!sound_db||mute_audio)return;
+            if(bar_scrolled&&cue.starts_with("FE_SOUND_CORE_NAV_")){ // (a dragged scroll bar presses many times a frame: a click every 60 ms)
+                const auto now=std::chrono::steady_clock::now();
+                if(now-bar_sound_<std::chrono::milliseconds(60))return;
+                bar_sound_=now;}
             std::string record;const assets::AttribCollection* c=nullptr;
             if(cue.starts_with("FE_SOUND_")){
                 record=cue.substr(9);std::transform(record.begin(),record.end(),record.begin(),[](unsigned char ch){return static_cast<char>(std::tolower(ch));});
@@ -3183,22 +3209,25 @@ public:
         // ==== demo files v2 ==== the Replay Editor with its HUD row On: the HUD a demo keeps (demo_hud.hpp) over the replay, under the
         // editor's own screens; the HUD the run did not keep (career cards, the event log ...) stays off there. A played demo with the
         // row Off: no HUD.
-        const bool editor_hud=replay_active()&&replay_hud_&&!render_over_editor_;
+        const bool editor_hud=replay_active()&&replay_hud()&&!render_over_editor_;
         // ==== TAS HUD ==== a viewed tick's picture with its own HUD on the movies: drawn whatever is up over the held game (the end of
         // the event's cards, a menu), which is left off it (host_only below)
         const bool tas_hud=host_overlay_only&&host_overlay_only()&&host_overlay_hud&&host_overlay_hud()&&!loading_outro;
-        const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud_))&&!tas_hud;
+        const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud()))&&!tas_hud;
         if(!loading_outro&&!tas_hud)party_black(party_fade_[0]); // ==== Party Play ==== the challenge effect fade, under the HUD (set_party_fade)
         if(trick_display&&hud&&!hud_off&&!loading_outro&&!trick_display_hidden_){trick_display->update(dt);trick_display->render(pause_vertices,pause_batches);}
-        if(hud_central&&!hud_off&&!loading_outro){hud_central->update(dt);hud_central->render(pause_vertices,pause_batches);} // central challenge messages
+        // ==== online ==== no player names in the Replay Editor (user 2026-12-30): off go the session's player box and, over this game's own
+        // recording, the lines the session said ("X joined"); a loaded demo of a challenge keeps its own
+        const bool editor_names=editor_hud&&hud_leaderboard_&&hud_leaderboard_->showing()&&hud_leaderboard_->data().online&&hud_leaderboard_->data().layout==11;
+        if(hud_central&&!hud_off&&!(editor_names&&!replay_editor_.recorder.holds_loaded())&&!loading_outro){hud_central->update(dt);hud_central->render(pause_vertices,pause_batches);} // central challenge messages
         if(killed_it_&&!hud_off&&!editor_hud&&!loading_outro){killed_it_->update(dt);killed_it_->render(pause_vertices,pause_batches);} // ==== career chain ==== KILLED IT stamp
         if(owned_it_&&!hud_off&&!editor_hud&&!loading_outro){owned_it_->update(dt);owned_it_->render(pause_vertices,pause_batches);} // ==== career story ==== OWNED crest
         if(hud_objective&&!hud_off&&!editor_hud&&!loading_outro){hud_objective->update(dt);hud_objective->render(pause_vertices,pause_batches);} // original bottom-right challenge objective card
         if(hud_distance&&!hud_off&&!editor_hud&&!loading_outro){hud_distance->update(dt);hud_distance->render(pause_vertices,pause_batches);} // original distance meter movie
         if(hud_timer_&&!hud_off&&!loading_outro){hud_timer_->update(dt);hud_timer_->render(pause_vertices,pause_batches);} // original challenge timer movie
-        if(rec_dot_&&rec_time_&&!loading_outro&&!(replay_editor_.screen&&replay_editor_.screen->exporting())){ // ==== demo files v2 ==== the recording marker (over menus too: the recording goes on; not in a Quick Export)
+        if(rec_dot_&&rec_time_&&!loading_outro&&!replay_editor_.rendering()){ // ==== demo files v2 ==== the recording marker (over menus too: the recording goes on; not in a video)
             rec_dot_->update(dt);rec_dot_->render(pause_vertices,pause_batches);rec_time_->update(dt);rec_time_->render(pause_vertices,pause_batches);}
-        if(hud_leaderboard_&&!hud_off&&!loading_outro){hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);} // ==== Party Play ==== leaderboard
+        if(hud_leaderboard_&&!hud_off&&!editor_names&&!loading_outro){hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);} // ==== Party Play ==== leaderboard
         if(contest_leaderboard_&&!hud_off&&!editor_hud&&!loading_outro){contest_leaderboard_->update(dt);contest_leaderboard_->render(pause_vertices,pause_batches);} // ==== career story ==== the standings box
         if(contest_dpo_&&!hud_off&&!editor_hud&&!loading_outro){contest_dpo_->update(dt);contest_dpo_->render(pause_vertices,pause_batches);} // ==== career story ==== the DPO box
         if(hud_abd_&&hud_abd_->showing()&&!hud_off&&!editor_hud&&!loading_outro){hud_abd_->update(dt);hud_abd_->render(pause_vertices,pause_batches);} // ==== Party Play ==== S.K.A.T.E. column
@@ -3226,7 +3255,7 @@ public:
         if(hud_eventlog_){hud_eventlog_->update(dt);if(hud_eventlog_->lines()&&!hud_off&&!editor_hud&&!loading_outro&&!proposal_bar)hud_eventlog_->render(pause_vertices,pause_batches);} // ==== online ==== the event log (its lines time out under a pause too)
         if(hud_countdown_){if(!hud_off&&!loading_outro){hud_countdown_->update(dt);hud_countdown_->render(pause_vertices,pause_batches);} // ==== Party Play ==== 3-2-1-GO
             for(const auto& cue:std::exchange(hud_countdown_->sounds,{}))dispatch_sound(cue);}
-        if(hud_spotfound_){if((!pause_fe->active()||editor_hud)&&!(demo_playing_&&!replay_hud_)&&!loading_outro){hud_spotfound_->update(dt);hud_spotfound_->render(pause_vertices,pause_batches);} // ==== Party Play ==== spot intro banner
+        if(hud_spotfound_){if((!pause_fe->active()||editor_hud)&&!(demo_playing_&&!replay_hud())&&!loading_outro){hud_spotfound_->update(dt);hud_spotfound_->render(pause_vertices,pause_batches);} // ==== Party Play ==== spot intro banner
             for(const auto& cue:std::exchange(hud_spotfound_->sounds,{}))dispatch_sound(cue);}
         if(hud_tutorial_&&!hud_off&&!editor_hud&&!loading_outro&&!proposal_bar){hud_tutorial_->update(dt);hud_tutorial_->render(pause_vertices,pause_batches);} // ==== career chain ==== tutorial callout
         if(!hud_off&&!editor_hud&&!loading_outro)for(const auto& a:chase_arrows_){ // ==== peds ==== ChaseArrowMan: RenderOnScreenArrow 825E31F8 / RenderOffScreenArrow 825E2DF0
@@ -3329,6 +3358,12 @@ public:
                 map_tutorial_->hide();map_tutorial_on_=false;if(!pause_fe->active())pause_fe->release_pause_blur();}}
         if(!loading_outro)render_tabs(dt); // ==== settings tabs ==== (under a popup over it: "Keep this picture?")
         pause_fe->render(pause_vertices,pause_batches);assets::apt_record_drawn(false); // ==== mouse ==== (recording since the Party Play screens above)
+        if(hud_leaderboard_&&hud_off&&!loading_outro&&pause_fe->in_challenge_map()&&hud_leaderboard_->data().online){ // ==== online ==== the session's player box stays on
+            // the Online Challenge Map (user 2026-12-30): 80 units right of its retail place, where it hid places of the Industrial District with
+            // three players and more, and not where Movable HUD puts it, which could be over the lists
+            const auto first=pause_vertices.size();auto* const box=hud_leaderboard_->player();
+            box->hud_layout=false;hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);box->hud_layout=true;
+            for(auto i=first;i<pause_vertices.size();++i)pause_vertices[i].position[0]+=160.f/ui_width();}
         { // test aid (HOST): SKATE3_MENU_BOXES=1 logs the menus' named boxes (UI units) and frames when they change (at most every 30 frames)
             static const bool boxes_log=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_MENU_BOXES")==0&&e&&e[0]=='1';std::free(e);return on;}();
             static int boxes_wait=0;
@@ -3466,7 +3501,7 @@ public:
             if (!photo_label.empty()) draw_hud_label(photo_label, 22.f, options_ && options_->fps_counter() ? 54.f : 18.f, 24.f, true);
         }
         if(controller_only_){pause_vertices.clear();pause_batches.clear();draw_controller_cam();} // ==== controller cam ==== a video with no HUD
-        quick_export_picture(viewer,hud_vertices,hud_batches,editor_hud); // ==== quick export ====
+        render_video_picture(viewer,hud_vertices,hud_batches,editor_hud); // ==== render video ====
         S3_HOST_UI(pause_vertices,pause_batches) // (host_points.hpp)
         viewer.set_ui_frame(pause_vertices,pause_batches);
         const auto& fe_blur=pause_fe->blur();
@@ -4008,7 +4043,8 @@ private:
                         skate_feed_->page.render(kit,[this](std::string_view letter){return button_picture(letter);});
                         const auto back=skate_feed_->page.back_box(); // ==== mouse ==== a click on "B Back"
                         const auto picture=button_picture("B");
-                        note_host_drawn("skatefeed.mButton0",1,back[0],back[1],back[2],back[3],picture?picture->first.slot:0u);};
+                        note_host_drawn("skatefeed.mButton0",1,back[0],back[1],back[2],back[3],picture?picture->first.slot:0u);
+                        note_host_bar(feed_bar_,skate_feed_->page.bar(),[this](int row){skate_feed_->page.scroll_to(row);});};
                     screen=std::move(feed);}
                 else if(name=="Leaderboards"){auto records=std::make_unique<RecordsScreen>(context);records_=records.get(); // ==== Leaderboards ====
                     if(o.game_big_dir)try{ // the retail page's own pictures
@@ -4028,7 +4064,8 @@ private:
                             const auto at=records_art_.find(picture);return at==records_art_.end()?std::nullopt:std::optional(at->second);});
                         for(const auto& part:records_->page.parts()){ // ==== mouse ==== the rows, tabs, arrows and prompts
                             const auto picture=part.button.empty()?std::nullopt:button_picture(part.button);
-                            note_host_drawn("records."+part.path,part.frame,part.box[0],part.box[1],part.box[2],part.box[3],picture?picture->first.slot:0u);}};
+                            note_host_drawn("records."+part.path,part.frame,part.box[0],part.box[1],part.box[2],part.box[3],picture?picture->first.slot:0u);}
+                        note_host_bar(records_bar_,records_->page.bar(),[this](int row){records_->page.scroll_to(row);});};
                     screen=std::move(records);}
                 else if(name=="MyCareerTeam"){auto team=std::make_unique<assets::TeamManagementScreen>(context);team_=team.get();screen=std::move(team);}
                 else if(name=="ReplayEditor"){auto editor=std::make_unique<replay::EditorScreen>(context,replay_editor_.model,skate_create);replay_editor_.screen=editor.get();screen=std::move(editor);}
@@ -4060,7 +4097,6 @@ private:
                 auto& st=*replay_editor_.studio;
                 st.font=fe_font("Futura Std Medium");
                 st.links.edits_dir=o.replay_edits_dir.empty()?std::filesystem::path("local")/"replay-edits":o.replay_edits_dir;
-                st.links.videos_dir=std::filesystem::absolute(st.links.edits_dir.parent_path()/"videos"); // beside the edits (the playtest: gamedata\videos, as Render Video)
                 st.links.skies_dir=std::filesystem::absolute(std::filesystem::path("local")/"mod-data"/"graphics-overhaul"/"skies"); // the Graphics tab's skies (the Graphics Overhaul's folder: ModManager's data dir "local")
                 st.links.ray_tracing_missing=render::host_ray_tracing_missing(); // ==== ray tracing ====
                 wchar_t module[MAX_PATH]{};
@@ -5296,6 +5332,7 @@ private:
             const bool none=grid->search->empty();
             text(fitted(none?std::string("Search"):*grid->search,24.f,x1-x0-28.f),x0+14.f,y0+.5f*(y1-y0-24.f),24.f,none?ink:lit,false);
             if(layout)layout->search=std::array<float,4>{x0,y0,x1,y1};}
+        const std::size_t cells_vertex=pause_vertices.size(),cells_batch=pause_batches.size();
         for(int i=0;i<count;++i){
             const auto& cell=grid->cells[static_cast<std::size_t>(i)];
             const int column=placed?std::max(0,cell.column):i/per_column,line=placed?std::max(0,cell.line):i%per_column;
@@ -5345,6 +5382,10 @@ private:
                 }
             }
         }
+        if(layout){ // ==== smooth scroll ==== (a layout is asked for by the Custom Selection card, which scrolls)
+            auto& p=random_picker_;
+            p.glide.rows(pause_vertices,pause_batches,cells_vertex,cells_batch,cell_h*static_cast<float>(p.scroll)/360.f,{-1.f,body_top/360.f-1.f,1.f,(body_top+body_h+6.f)/360.f-1.f},
+                         std::hash<std::string>{}(p.search)+p.group*2+(p.presets_view?1:0));}
         for(int c=1;c<columns;++c){ // the faint line between the sides
             const float x=body_left+cell_w*static_cast<float>(c);
             fill(x-.75f,body_top+10.f,x+.75f,body_top+body_h+2.f,rule);}
@@ -5688,6 +5729,9 @@ private:
             const float dim=e.off||e.disabled?.45f:1.f;
             quad(x0,y0,x0+side,y0+side,{dim,dim,dim,alpha},it->second.slot);};
         constexpr Rgba box{.06f,.075f,.09f,.55f},box_lit{.07f,.11f,.15f,.8f},dim_ink{.22f,.333f,.44f,.45f},dim_value{.06f,.275f,.44f,.45f};
+        // ==== smooth scroll ==== the lines glide while the keyboard or the mouse scrolls (list_glide.hpp)
+        const std::size_t lines_vertex=pause_vertices.size(),lines_batch=pause_batches.size();
+        const auto glide=[&](float line_h,float y0,float y1){mods_glide_.rows(pause_vertices,pause_batches,lines_vertex,lines_batch,line_h*static_cast<float>(mods_scroll_)/360.f,{-1.f,y0/360.f-1.f,1.f,y1/360.f-1.f},icons?1:0);};
         if(!icons){
             const float x0=left+pad_x,x1=left+panel_w-pad_x;
             for(int line=0;line<list_shown;++line){
@@ -5715,6 +5759,7 @@ private:
                 if(sel)highlight_frame(x0-2.f,y0-2.f,x1+2.f,y1+2.f,9.f);
                 if(!e.disabled)layout.entries.push_back({i,{x0,y0,x1,y1}});
             }
+            glide(row_h+row_gap,body_top+2.f,body_top+2.f*pad_y+static_cast<float>(list_shown)*(row_h+row_gap)-row_gap-2.f);
         }else{
             const float grid_top=body_top+pad_y+4.f;
             for(int line=0;line<lines_shown;++line)for(int c=0;c<columns;++c){
@@ -5736,6 +5781,7 @@ private:
                 if(sel)highlight_frame(x0-2.f,cy0-2.f,x1+2.f,y1+2.f,9.f);
                 if(!e.disabled)layout.entries.push_back({i,{x0,cy0,x1,y1}});
             }
+            glide(cell_h+cell_gap,grid_top-4.f,grid_top+static_cast<float>(lines_shown)*(cell_h+cell_gap)-cell_gap+4.f);
             // the highlighted mod's description: Edit Skater's description box (a lighter inset on a darker band)
             const float dy1=body_bottom-pad_y,dy0=dy1-describe_h;
             card(left+pad_x,dy0,left+panel_w-pad_x,dy1,7.f,{.05f,.06f,.07f,.55f});
@@ -6816,6 +6862,7 @@ private:
     };
     ModListLayout mods_layout_;
     int mods_scroll_=0;
+    assets::ListGlide mods_glide_;
     bool mods_scroll_by_mouse_=false; // the wheel moved the view: leave it until the cursor moves
     std::optional<std::array<float,2>> mods_mouse_at_;
     bool mods_mouse_down_=false;
@@ -6824,7 +6871,17 @@ private:
     std::vector<assets::AptDrawn> host_drawn_; // ==== mouse ==== the host's own menus drawn this frame, as the movies' boxes (the settings grid)
     void note_host_drawn(std::string path,std::uint32_t frame,float x0,float y0,float x1,float y1,std::uint32_t texture=0){ // UI units -> clip
         const float w=ui_width();host_drawn_.push_back({"host",std::move(path),frame,{2.f*x0/w-1.f,y0/360.f-1.f,2.f*x1/w-1.f,y1/360.f-1.f},texture});}
+    // a page of ours' scroll bar, as the game's (controls/scrollbar.apt: AptDrawn::scrollbar); `go`: its list to a row (menu_scroll_to)
+    std::shared_ptr<assets::AptObject> feed_bar_,records_bar_;
+    void note_host_bar(std::shared_ptr<assets::AptObject>& bar,const ListBar& at,std::function<void(int)> go){
+        if(at.total<=at.shown)return;
+        if(!bar){bar=std::make_shared<assets::AptObject>();
+            bar->native=[go=std::move(go)](const assets::AptValue&,std::span<const assets::AptValue> row){go(static_cast<int>(row[0].to_number()));return assets::AptValue{};};}
+        bar->props["numRowsTotal"]=assets::AptValue::of(at.total);bar->props["numRowsVisible"]=assets::AptValue::of(at.shown);bar->props["visibleRowTop"]=assets::AptValue::of(at.top);
+        note_host_drawn("mScrollbar.mBacker",0,at.track[0],at.track[1],at.track[2],at.track[3]);host_drawn_.back().scrollbar=bar;
+        note_host_drawn("mScrollbar.mBar",0,at.thumb[0],at.thumb[1],at.thumb[2],at.thumb[3]);host_drawn_.back().scrollbar=bar;}
     std::deque<WORD> mouse_pad_; bool mouse_pad_gap_=false; // ==== mouse ==== presses for a screen that reads the pad (take_mouse_pad)
+    bool bar_scrolled_=false;std::chrono::steady_clock::time_point bar_sound_{}; // (menu_scroll_to: this frame, its last click)
     std::map<std::uint32_t,std::string> button_letters_; // a button picture's UI slot -> its name (menu_mouse's prompts)
     std::size_t button_letters_for_=~std::size_t{0};
     static constexpr std::uint32_t kModIconSize=176;

@@ -20,6 +20,7 @@ add_executable(skate3_deck_viewer main.cpp graph_skater.cpp air_trajectory.cpp g
                realistic_screen.cpp # ==== Realistic Mod ==== the mod's settings window (realistic_screen.hpp)
                weather_sounds.cpp # ==== weather ==== the thunder / rain recordings (weather_sounds.hpp)
                plugin_host.cpp # ==== plugins ==== loading plugin mods (code from a .sce: plugin_host.hpp)
+               crash_report.cpp # ==== crash report ==== what a crash leaves behind (crash_report.hpp)
                alloc_report.cpp) # ==== memory ==== SKATE3_ALLOC_REPORT_MB: the live big allocations by call stack
 if(MSVC)
   target_sources(skate3_deck_viewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../long_paths/long_path_aware.manifest") # research/LONG_PATHS.md
@@ -183,7 +184,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/local/host/host_local.hpp") # your own PC's addit
   target_include_directories(skate3_deck_viewer PRIVATE "${CMAKE_SOURCE_DIR}/local/host")
 endif()
 if(SKATE3_PLAYTEST_BUILD AND MSVC) # ==== iso playtest ==== no console window; Vulkan checked before it is needed (playtest_layout.hpp)
-  target_link_options(skate3_deck_viewer PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /DELAYLOAD:vulkan-1.dll)
+  target_link_options(skate3_deck_viewer PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /DELAYLOAD:vulkan-1.dll
+    "/MAP:$<TARGET_FILE_DIR:skate3_deck_viewer>/$<TARGET_FILE_BASE_NAME:skate3_deck_viewer>.map") # ==== crash report ==== the function at each address (tools/crash_names.py); the exe is the same
   target_link_libraries(skate3_deck_viewer PRIVATE delayimp)
   target_compile_definitions(skate3_deck_viewer PRIVATE SKATE3_PLAYTEST_BUILD=1)
 endif()
@@ -613,6 +615,10 @@ add_test(NAME pb_book_units COMMAND skate3_pb_book_tests "${CMAKE_CURRENT_BINARY
 add_executable(skate3_demo_score_tests demo_score_tests.cpp) # ==== demo score ==== Validate's score check (demo_score.hpp)
 target_link_libraries(skate3_demo_score_tests PRIVATE skate3_assets skate3_replay_demo)
 add_test(NAME demo_score_units COMMAND skate3_demo_score_tests)
+add_executable(skate3_code_watch_tests code_watch_tests.cpp)
+add_test(NAME code_watch_units COMMAND skate3_code_watch_tests)
+add_executable(skate3_frame_clock_tests frame_clock_tests.cpp)
+add_test(NAME frame_clock_units COMMAND skate3_frame_clock_tests)
 add_executable(skate3_record_demo_tests record_demo_tests.cpp) # ==== Leaderboards: demos ==== a site run as a PB rival (record_demo.hpp)
 target_include_directories(skate3_record_demo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../viewer/examples)
 target_link_libraries(skate3_record_demo_tests PRIVATE skate3_assets skate3_replay_demo)

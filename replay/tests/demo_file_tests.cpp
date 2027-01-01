@@ -3,9 +3,11 @@
 #include "skate3/replay/demo_file.hpp"
 #include "skate3/io/plain_name.hpp"
 #include "skate3/replay/history.hpp"
+#include "skate3/replay/live_stick.hpp"
 #include "skate3/replay/mod_options.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -28,6 +30,20 @@ bool throws(const std::filesystem::path& path) {
 int main() {
     namespace demo = skate3::replay::demo;
     namespace fs = std::filesystem;
+    { // live_stick: every value comes back, within 511 and on its own side; rest and full tilt are kept; another seed, tick or axis gives another
+        using skate3::replay::live_stick;
+        bool back = true, near = true, kept = true;
+        int moved = 0, same = 0;
+        for (int v = -32768; v <= 32767; ++v) {
+            const auto in = static_cast<std::int16_t>(v), out = live_stick(in, 77, 1234, 1);
+            back &= live_stick(out, 77, 1234, 1) == in;
+            near &= std::abs(out - v) < 512 && (v < 0) == (out < 0);
+            if (std::abs(v) < 512 || std::abs(v) >= 32256) kept &= out == in;
+            else { moved += out != in; same += (live_stick(in, 78, 1234, 1) == out) + (live_stick(in, 77, 1235, 1) == out) + (live_stick(in, 77, 1234, 0) == out); }
+            kept &= live_stick(in, 0, 1234, 1) == in;
+        }
+        check(back && near && kept && moved > 60000 && same < 1000, "live_stick");
+    }
     const fs::path dir = fs::temp_directory_path() / "skate3_demo_file_tests";
     std::error_code ec;
     fs::remove_all(dir, ec);
@@ -45,6 +61,19 @@ int main() {
         header.set("stance", "regular");
         header.set("stance", "goofy"); // a key set twice keeps its place and the last value
         header.profile = "select\tArm\te58daa03f74c4aa1\t000053f903e38817\nscalar\ttruck\t0.7\nmale\t1\n";
+
+        { // ==== older demos ==== the version a verdict names
+            const auto version = [](std::string build, bool scoring, std::string_view mine) {
+                demo::Header h;
+                h.build = std::move(build);
+                if (scoring) h.set("scoring", "2");
+                return demo::other_version(h, mine);
+            };
+            check(version("372339", false, "111111") == "an older version, V.0.3.4 (build 372339)", "an older release is named");
+            check(version("276649", false, "111111") == "an older version (build 276649)", "an older playtest build has its number");
+            check(version("222222", true, "111111") == "another version (build 222222)", "a build that may be newer is not called older");
+            check(version("111111", true, "111111").empty() && version("dev", true, "dev").empty(), "this build's own demo names none");
+        }
 
         // a demo can come from anybody: its map is a name in the maps folder
         for (const auto& [name, single] : {std::pair<std::string, bool>{"University.skate", true}, {"Zen Plaza.s3map", true}, {"..map", true}, {"\\\\server\\share\\x.s3map", false},
@@ -358,6 +387,10 @@ int main() {
             check(round_trip && mo::text(0) == "-" && mo::text(edge) == "skate_out_of_bounds,no_invisible_walls", "a set of options comes back from its text");
             check(mo::from_text("moon_gravity,no_board_magnetism") == mo::no_magnetism, "an option this build does not know is left out");
             check(mo::with_text(edge) == ", with Skate Out of Bounds, No Invisible Walls on" && mo::with_text(0).empty(), "the player reads the rows' names");
+            mo::list.push_back({64, "low_gravity", "Low Gravity", true}); // ==== skater tags ==== one with a tag, as a pack of the PC's own adds it
+            mo::list.push_back({128, "big_pop", "Big Pop", true});
+            check(mo::from_text(mo::text(64 | edge)) == (64 | edge) && mo::tagged(~0u) == 192 && mo::tagged(edge) == 0, "an added option is kept, and only it has a tag");
+            check(mo::tag_text(192 | edge) == "LOW GRAVITY + BIG POP" && mo::tag_text(edge).empty(), "the tag's words");
             demo::OptionSearch plain;
             check(plain.options() == 0 && !plain.again(500, 0) && plain.options() == 0, "a difference no option explains: no other play");
             demo::OptionSearch both;
@@ -440,13 +473,8 @@ int main() {
         const auto named = demo::History::rename_clip(one, "My Line");
         check(named == std::pair(dir / "My Line.s3demo", std::string()) && fs::exists(named.first) && !fs::exists(one), "renamed");
         check(demo::History::rename_clip(named.first, "my line").second.empty() && fs::exists(dir / "my line.s3demo"), "only the case changed");
-        // ==== quick export ==== a video by the same rules, its ending kept whether it is typed or not
-        const auto video = dir / "replay-1.mp4";
-        { skate3::io::ofstream(video) << "1"; skate3::io::ofstream(dir / "other.mp4") << "2"; }
-        check(demo::History::rename_clip(video, "other.MP4", "video") == std::pair(video, std::string("A video named other already exists")) && fs::exists(video),
-              "a name another video has is refused");
-        check(demo::History::rename_clip(video, "My Line.mp4", "video") == std::pair(dir / "My Line.mp4", std::string()) && fs::exists(dir / "My Line.mp4") &&
-                  !fs::exists(video) && fs::exists(dir / "my line.s3demo"), "a video renamed");
+        check(demo::History::rename_clip(two, "My Other.S3DEMO") == std::pair(dir / "My Other.s3demo", std::string()) && fs::exists(dir / "My Other.s3demo"),
+              "its ending kept, typed or not");
     } catch (const std::exception& e) {
         std::cout << "  FAIL exception: " << e.what() << '\n';
         ++failures;

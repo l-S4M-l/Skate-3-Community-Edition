@@ -332,7 +332,7 @@ AptValue PlayerListScreen::global(std::string_view name) {
 }
 void PlayerListScreen::on_prepare() {
     rows_ = players ? players() : std::vector<Player>{};
-    own_ = own_row ? own_row() : std::string();
+    own_ = own_rows ? own_rows() : std::vector<OwnRow>{};
     actions_.clear();
     level_ = selected_ = 0;
     textures_chosen_ = false;
@@ -353,7 +353,7 @@ void PlayerListScreen::update(double seconds) {
     if (refresh_ < 0.5) return;
     refresh_ = 0.0;
     auto now = players();
-    auto own = own_row ? own_row() : std::string();
+    auto own = own_rows ? own_rows() : std::vector<OwnRow>{};
     if (now == rows_ && own == own_) return;
     rows_ = std::move(now);
     own_ = std::move(own);
@@ -365,7 +365,7 @@ void PlayerListScreen::update(double seconds) {
 std::uint64_t PlayerListScreen::textures_of() const { return level_ && static_cast<std::size_t>(selected_) < rows_.size() ? rows_[static_cast<std::size_t>(selected_)].id : 0; }
 int PlayerListScreen::textures_row() const {
     if (!custom_textures || !set_custom_textures) return -1;
-    if (!level_) return static_cast<int>(rows_.size() + !own_.empty());
+    if (!level_) return static_cast<int>(rows_.size() + own_.size());
     const auto at = std::find(actions_.begin(), actions_.end(), kTextures);
     return at == actions_.end() ? -1 : static_cast<int>(at - actions_.begin());
 }
@@ -401,8 +401,8 @@ std::optional<AptValue> PlayerListScreen::native(std::string_view object, std::s
         if (method == "GetMenuItems") { // level 0: "#%s" a player; level 1: the action labels (table 0x83027B54 by action code)
             std::vector<AptValue> items;
             if (level_ == 0) {
-                for (const auto& p : rows_) items.push_back(AptValue::of("#" + p.name + (p.afk ? " (AFK)" : "")));
-                if (!own_.empty()) items.push_back(AptValue::of(own_));
+                for (const auto& p : rows_) items.push_back(AptValue::of("#" + p.name + p.mark));
+                for (const auto& own : own_) items.push_back(AptValue::of(own.text));
                 if (textures_row() >= 0) items.push_back(AptValue::of(textures_text()));
             } else for (const int code : actions_) items.push_back(AptValue::of(code == kTextures ? textures_text() : std::string(code == 5 ? "ID_ONLINE_HUB_KICK_PLAYER" : code == 20 ? "#Spectate" : code == 21 ? "#Spawn on Player" : "ID_PLAYER_LIST_MAKE_HOST")));
             return array(std::move(items));
@@ -413,7 +413,7 @@ std::optional<AptValue> PlayerListScreen::native(std::string_view object, std::s
             const int index = static_cast<int>(arg_number(args, 1));
             if (index == textures_row()) { textures_chosen_ = index >= 0; return AptValue{}; }
             if (level_ == 0) {
-                if (!own_.empty() && index == static_cast<int>(rows_.size())) action_ = Action{23, 0, {}}; // ==== AFK ====
+                if (const int own = index - static_cast<int>(rows_.size()); own >= 0 && own < static_cast<int>(own_.size())) action_ = Action{own_[static_cast<std::size_t>(own)].code, 0, {}}; // ==== AFK ====
                 if (index < 0 || static_cast<std::size_t>(index) >= rows_.size()) return AptValue{};
                 selected_ = index;
                 actions_.clear();
@@ -432,7 +432,7 @@ std::optional<AptValue> PlayerListScreen::native(std::string_view object, std::s
         }
     }
     if (object == "PlayerList") {
-        if (method == "PlayerListGetHeaderArray") return array(std::vector<AptValue>(rows_.size() + !own_.empty() + (textures_row() >= 0), AptValue::of(false)));
+        if (method == "PlayerListGetHeaderArray") return array(std::vector<AptValue>(rows_.size() + own_.size() + (textures_row() >= 0), AptValue::of(false)));
         if (method == "PlayerListTitle") return AptValue::of(std::string("ID_PLAYER_LIST_PLAYERS_TITLE"));
         if (method == "PlayerListSubMenuTitle") return AptValue::of("#" + (static_cast<std::size_t>(selected_) < rows_.size() ? rows_[static_cast<std::size_t>(selected_)].name : std::string()));
     }

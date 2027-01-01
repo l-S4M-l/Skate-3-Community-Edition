@@ -84,8 +84,9 @@ TU3 opened EA's leaderboard web page here. The port shows SKATE.RECORDS (easkate
 - From: on the site a spot's best run is the 1st in its Overall too, whichever board it is from (2026-12-27). "From Classic (3 tricking)"
   after the name says which: the spot's other boards with that player's same score (`RecordRun::from`, the rule of the site's own page).
   The page shows a run only on the boards `/api/game` lists it on, so the site lists such a run twice; without that Overall starts at 2nd.
-- A Skate 1 or 2 spot has only its Overall board on those games' physics and every board on Skate 3's three; Skate 3 and Skate It spots
-  have every board on every physics (`RecordsPage::categories`; the same as the site's `/api/maps?game=&physics=`, all 20 pairs 2026-12-27). The names are the site's; where they do not fit in even tabs each tab is as wide as its name, and seven
+- Which boards a spot has on which physics is the site's rule (`RecordsPage::categories`; the same as its `/api/maps?game=&physics=`, all 20
+  pairs 2026-12-29): Overall on every physics; the others not on Skate 3 Normal and Hardcore, and a Skate 1 or 2 spot's on Easy only, but for
+  Old School, which is on Skate 2's only. Rock Blocks has no Overall: its Revert and Manual are on every physics. The names are the site's; where they do not fit in even tabs each tab is as wide as its name, and seven
   boards (Megapark) get smaller words.
 - Data: `GET https://easkaterecords.com/api/game?id=<skate-3|skate-2|skate-1|skate-it>` answers a game's spots and runs with their
   ranks in one go (54 KB packed); nothing of the player's goes out. main.cpp `fill_records` asks on a worker while the page is up and

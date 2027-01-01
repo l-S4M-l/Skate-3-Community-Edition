@@ -93,7 +93,8 @@ def _safe_name(info: zipfile.ZipInfo) -> str:
     return name
 
 
-def inspect_package(path: Path, progress: Progress | None = None) -> PackageInspection:
+def inspect_package(path: Path, progress: Progress | None = None, named: Callable[[ModMetadata], None] | None = None) -> PackageInspection:
+    """`named` is called with what the package says it is before the rest of it is read: a pack can be gigabytes."""
     if not path.is_file() or path.suffix.lower() not in PACKAGE_SUFFIXES:
         raise ValidationError("Package must be an existing .sce (or .zip) file.")
     try:
@@ -113,6 +114,15 @@ def inspect_package(path: Path, progress: Progress | None = None) -> PackageInsp
                 raise ValidationError(f"Package exceeds the {'16 GiB' if hd else '1 GiB'} expanded size limit.")
             if "info.json" not in names or "thumb.png" not in names or not any(n.startswith("mod/") for n in names):
                 raise ValidationError("Package root must contain info.json, thumb.png and mod/.")
+            try:
+                raw = json.loads(archive.read("info.json").decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValidationError(f"Invalid info.json: {exc}") from exc
+            metadata = validate_metadata(raw)
+            if Version(metadata.min_launcher_version) > Version(__version__):
+                raise ValidationError(f"Package requires launcher {metadata.min_launcher_version} or newer.")
+            if named:
+                named(metadata)
             done = 0
             for info in infos:  # as testzip: reading a file to its end checks its CRC (BadZipFile)
                 with archive.open(info) as source:
@@ -123,15 +133,8 @@ def inspect_package(path: Path, progress: Progress | None = None) -> PackageInsp
             thumb = archive.read("thumb.png")
             if not thumb.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise ValidationError("thumb.png is not a valid PNG file.")
-            try:
-                raw = json.loads(archive.read("info.json").decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise ValidationError(f"Invalid info.json: {exc}") from exc
     except (zipfile.BadZipFile, OSError) as exc:
         raise ValidationError(f"Invalid SCE/ZIP archive: {exc}") from exc
-    metadata = validate_metadata(raw)
-    if Version(metadata.min_launcher_version) > Version(__version__):
-        raise ValidationError(f"Package requires launcher {metadata.min_launcher_version} or newer.")
     warnings = [] if metadata.type in KNOWN_TYPES else [f"Unknown mod type: {metadata.type}"]
     if metadata.type == "patch":
         # .cea memory patches were for the old recomp exe; the launcher no longer applies them (removed 2026-12-09)

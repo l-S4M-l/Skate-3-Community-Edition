@@ -178,7 +178,7 @@ Graphics graphics_from_json(const json::Value& root) {
         auto& q = g.quality;
         q.supersample = std::clamp(static_cast<int>(std::lround(r->number("supersample", 1.0))), 1, 4);
         const int msaa = static_cast<int>(std::lround(r->number("msaa", 0.0)));
-        q.msaa = msaa == 1 || msaa == 2 || msaa == 4 || msaa == 8 ? msaa : 0;
+        q.msaa = msaa == 2 || msaa == 4 || msaa == 8 ? msaa : 0;
         q.anisotropy = static_cast<int>(std::lround(r->number("anisotropy", 0.0))) >= 16 ? 16 : 0;
         const int blur = static_cast<int>(std::lround(r->number("blur_samples", 0.0)));
         q.blur_samples = blur < 2 ? 0 : std::min(blur, 64);
@@ -196,16 +196,16 @@ BlurPlan blur_plan(const RenderQuality& q) {
     return {renders, exposures};
 }
 
-RenderPlan render_plan(const RenderQuality& q, std::uint32_t width, std::uint32_t height, int game_msaa) {
-    RenderPlan plan{std::clamp(q.supersample, 1, 4), q.msaa};
-    const auto pixels = [&](int f) { return static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(f) * static_cast<std::uint64_t>(height) * static_cast<std::uint64_t>(f); };
-    while (plan.supersample > 1 && (width * static_cast<std::uint32_t>(plan.supersample) > 16384u || height * static_cast<std::uint32_t>(plan.supersample) > 16384u ||
-                                    pixels(plan.supersample) > 64ull * 1024 * 1024))
-        --plan.supersample;
-    int samples = plan.msaa == 0 ? std::max(game_msaa, 1) : plan.msaa;
-    while (samples > 1 && pixels(plan.supersample) * static_cast<std::uint64_t>(samples) > 134ull * 1024 * 1024) samples /= 2;
-    if (samples != (plan.msaa == 0 ? std::max(game_msaa, 1) : plan.msaa)) plan.msaa = samples;
-    return plan;
+int render_supersample(const RenderQuality& q, std::uint32_t width, std::uint32_t height, int game_msaa) {
+    const int samples = std::max(game_msaa, 1);
+    int factor = std::clamp(q.supersample, 1, 4);
+    while (factor < 4 && factor * factor * samples < q.msaa) ++factor;
+    const auto fits = [&](int f) {
+        const std::uint64_t w = std::uint64_t{width} * static_cast<std::uint64_t>(f), h = std::uint64_t{height} * static_cast<std::uint64_t>(f);
+        return w <= 16384 && h <= 16384 && w * h <= 64ull * 1024 * 1024 && w * h * static_cast<std::uint64_t>(samples) <= 134ull * 1024 * 1024;
+    };
+    while (factor > 1 && !fits(factor)) --factor;
+    return factor;
 }
 
 FrameBlender::FrameBlender(int factor, BlurPlan plan) : factor_(std::clamp(factor, 1, 8)), plan_(plan) {

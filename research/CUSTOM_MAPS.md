@@ -67,6 +67,12 @@ whose casters are the map's own triangles. A lightmap baked in Blender (the `Lig
 sun out of deep creases (under 0.35), where the shadow map cannot reach. The add-on's Bake Lighting makes it (Cycles
 ambient occlusion, one image per material and object).
 
+The live sun shadow ends 29 m from the camera, so a big map looks flat further off. A material with the custom property
+`s3_baked_light` on (and a `Lightmap` image) is lit like a retail district instead: the image is its whole light, sun and
+shadows too. It holds the square root of the light: 0.12 in open shade and 0.33 x N.L more in the sun, whose direction
+must be the one of the world `s3_sky` names (the log's `RETAIL_SHADOWS` line has it). Dynamic Lighting, weather and night
+read it as they read a district's.
+
 **Textures.** RGBA8 with a full mip chain made on the GPU. They are not block compressed (the repo has no encoder for the
 game's formats); a map's textures cost four bytes a texel.
 
@@ -434,7 +440,7 @@ A string is `u16 length` + UTF-8. Positions are in the game's axes.
 | --- | --- |
 | `INFO` | strings: title, sky, .blend path, Blender version |
 | `TEXS` | `u32 count`; each: name, `u32 width, height, kind (0 colour, 1 lightmap), packed size`, zlib(RGBA8, rows bottom-up) |
-| `MATS` | `u32 count`; each: name, `i32 albedo, lightmap` (texture index, -1 none), `f32 rgba[4]`, `u32 alpha mode (0 opaque, 1 clip, 2 blend)`, `f32 cutoff`, `u32 flags (1 two sided)`, surface name |
+| `MATS` | `u32 count`; each: name, `i32 albedo, lightmap` (texture index, -1 none), `f32 rgba[4]`, `u32 alpha mode (0 opaque, 1 clip, 2 blend)`, `f32 cutoff`, `u32 flags (1 two sided, 2 the lightmap is the whole light)`, surface name |
 | `MESH` | `u32 vertices, indices`; vertices 48 bytes: position 3f, normal 3f, uv 2f, lightmap uv 2f, `u32 material`, `u32 has lightmap uv`; then `u32` indices |
 | `COLL` | `u32 triangles`; 9 floats per triangle; then per triangle `u32 material`; `u32 object`; `u32 flags (1 out of bounds)` |
 | `RAIL` | `u32 count`; each: name, type, `u8 closed`, `u32 points`, 3 floats per point |
@@ -607,6 +613,28 @@ level. MESH holds every level's triangles in runs (cell, level, material); LODS 
   attach_island_clusters gives the clusters lod_near2 / lod_far2 and marks the simplified levels' triangles (lod_hidden). The
   scene cull (lod_select) keeps a cluster while its group's distance is in its band; every other cull (reflections, blended
   ranges) draws level 0 only; the world shadow casters leave the simplified levels out.
+- **The far level** (2026-12-30, custom_map::merge_far_cells): the processor pays per run, not per triangle, and on a big map the far
+  cells are most of the runs (one per 32 m cell and material). When a pack is loaded its cells are gathered in blocks (128 m cubes, by
+  the middle of the cell's box) and the last level of all a block's opaque runs is added once more to the map's triangles, as one run
+  per kind of material (opaque, cut-out, glowing, with surface detail: what one pipeline draws; the material itself is per vertex).
+  From 128 m of the block's box (or where its last level begins, if that is farther) the block's runs are drawn instead of its cells:
+  the same triangles, so the picture does not change. LodIsland::block / merged -> RetailIsland and DrawCluster::lod_block /
+  lod_merged -> render::lod_blocks (each block's box and distance), select_lod_blocks (each frame) and the scene cull. Not in it:
+  blended runs (sorted triangle by triangle), a cell wider than a block (a huge plane would hold the block's box near), a block with
+  nothing to merge. Nothing is written into the pack: maps packed before have it too. `SKATE3_FAR_BLOCKS=0` turns it off (A / B).
+  Measured 2026-12-31, hidden, 2560x1440, eight small cores, a made-up town of 2.8 million triangles in 4,678 cells (all boxes,
+  so its last level is as heavy as its first: the worst case). Block size, frames per second in a street / on a roof: off 357 /
+  376, 32 m 366 / 372, 64 m 448 / 449, 128 m 546 / 538, 128 m blocks from 256 m on 584 / 538. From high above: off 148-153, 128
+  m 287-303. Recording the frame falls from 2.4 to 0.5 ms (6.4 to 0.6 from high above).
+  The price: inside a block the cells are not drawn nearest first and are not culled one by one, so the graphics card does more
+  (street 1.1-1.5 -> 1.6-2.0 ms, 16 % more triangles). Where the card is the limit and the far cells cannot be simplified, that
+  can cost a little; 64 m blocks cost the card about nothing but win half as much.
+  On maps of ordinary size it makes no difference: Grind from up high (a copy, 1,687 cells) 377 frames per second with it and
+  370 without, snow sesh from above (a copy, 267 cells) 935 and 943 (medians of four runs each, in balanced order; other builds
+  were running beside it. Earlier runs that always started with it on showed it a little slower: that was the order).
+  A real town (1.4 million triangles, 2,072 cells, 1 x 1.5 km; twelve small cores, another session's hidden game beside it; off, on, on,
+  off, the median of the last half of 6,000 frames): from 220 m above 340 / 343 frames per second without it, 413 / 412 with it. On its
+  square 751 / 766 without, 737 / 740 with: 0.03 ms a frame lost where houses hide most of the far blocks.
 - snow sesh: 267 cells; 387,101 triangles, 69,566 at level 1, 32,416 at level 2; the pack 8.1 -> 8.5 MB, 5 s longer to pack. At the
   spawn (inside the tunnel) 104k -> 97k triangles drawn and the same picture (difference 0.0002); 927 clusters (the runs) instead
   of 4,286 HOST blocks, overdraw unchanged (1.71 per pixel).

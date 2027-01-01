@@ -23,7 +23,7 @@ def _tray_logo(resources: Path) -> Path:
 
 class TrayController:
     def __init__(self, window: object, launch_callback: object, resources: Path):
-        self.tray: QSystemTrayIcon | None = None
+        self.icon: QSystemTrayIcon | None = None; self.tray: QSystemTrayIcon | None = None  # `tray`: the icon while it is on
         if not QSystemTrayIcon.isSystemTrayAvailable(): return
         tray = QSystemTrayIcon(QIcon(str(_tray_logo(resources))), window)
         tray.setToolTip("Skate 3 Community Edition")
@@ -33,7 +33,13 @@ class TrayController:
         exit_action = QAction("Exit", menu); exit_action.triggered.connect(QApplication.quit)
         menu.addAction(show_action); menu.addAction(launch_action); menu.addSeparator(); menu.addAction(exit_action)
         tray.setContextMenu(menu); tray.activated.connect(lambda reason: window.show_and_raise() if reason == QSystemTrayIcon.DoubleClick else None)
-        tray.show(); self.tray = tray
+        self.icon = tray
+
+    def set_on(self, on: bool) -> None:
+        """Settings > Launch > Keep running in the tray. Off (or no tray): the window stays while the game runs, and closing it ends the launcher."""
+        if self.icon: self.icon.setVisible(on)
+        self.tray = self.icon if on else None
+        QApplication.setQuitOnLastWindowClosed(self.tray is None)
 
     def hide_for_game(self, window: object) -> None:
         if self.tray: window.hide(); self.tray.showMessage("Skate 3", "Game launched. The launcher will return when it exits.")

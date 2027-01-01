@@ -195,14 +195,14 @@ section in a like a different way".
 - pb_book_units also: the run's ticks and start read back, an older R line (no ticks) reads as "not known", best_with_demo picks the
   PB, or the best run that began at the player's spot, or none; a PB demo's name.
 
-## Rollaway tail: Skate 2 world and challenge pack PB demos (2026-12-19, branch pb-rollaway)
+## Rollaway tail: how far a PB demo goes on after the run (2026-12-19, branch pb-rollaway; a second more since 2026-12-30)
 
 User: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway when auto demos are recorded". HOST.
 
 - `pb_rollaway_ticks` (main.cpp): a run in a Skate 2 world (San Vanelona, its DLC worlds) or a challenge pack's game (Smokey's
-  Challenges: cc_ ids in the session key) ends on its landing, so its Auto Save PB Demos clip ends 120 ticks (2 s) after the run.
+  Challenges: cc_ ids in the session key) ends on its landing, so its Auto Save PB Demos clip ends 180 ticks (3 s; 120 until 2026-12-30) after the run.
   `PbAutoDemo::to` is then ahead of the history: `pb_after_frame` waits for those ticks; a scene that ends first saves what it has
-  (the run's end flush before the open-clip save). Other runs are as before (to = the run's end).
+  (the run's end flush before the open-clip save). Every other run has Skate 3's 2 s after the timer in it and goes on 60 ticks (1 s; none until 2026-12-30).
 - SKATE3_TEST_PB_DEMO uses the same rule. Hidden runs (free skate, hook at frame 900): San Vanelona "the clip 4 s (1758 to 1998)",
   2 s before the hook and 2 s after; University 2 s, saved at once.
 - **1-Up too** (2026-12-26, branch verify-run-only; user: "do the same for 1up"): Party Play and online (`s.type` "1-Up"). TU3's 1up script pins the
@@ -211,3 +211,14 @@ User: "make skate 2/ smokey demos extend demo into the 2s so you can see the rol
   `History::until_teleport` ends every tail where the skater is moved. The run's own range in the book, and so the ghost, is unchanged. F10's
   last run still ends with the run. RUN (hidden, solo, 1up_univ_01 with Better Party Play): two PBs, runs 243 to 1133 (a bail ended it) and 1668 to 2871, demos to
   1253 and 2991, both verified. Not run: an online 1-Up.
+- **A second more, for every run** (2026-12-30, branch pb-demo-tail; user: "when it records with the extra 2s if they land at the exact tick the run ends you
+  dont see the final score extend the pb demo recording like 1s extra so if its got the 2s record 3s"). Of the user's 75 PB demos 46 ended with the run (Skate
+  3 spots, custom maps' own, Skate It), and 17 of those had the final score on the leaderboard for less than 1 s, 0.10 s the least; the 29 with a tail had it
+  for 1.15 s or more. The Replay Editor leaves the round's black out: the skater rolls on, the final score stays on the leaderboard. A video plays the round
+  again and has the black: at a Skate 3 spot the world fades out in the first half second, the leaderboard on top of it; a pack's or a Skate 2 spot's goes all
+  black 2 s after the run, so the third second of those is black in a video (Party Play; an online Skate 2 spot has no black in its tail).
+  RUN (hidden, solo, scripted pad): ots_indu_09_ol, the run 373 to 2295, a manual to kickflip begun before the timer ended and landed on the run's last tick:
+  the final score comes on the leaderboard on tick 2295, which the demo did not hold before; it ends at 2355 now. cc_s3c_berm_turn 374 to 1575, the demo to
+  1755; 1up_univ_01 269 to 1471, to 1651. All verify bit for bit. Not run: an online round.
+- Not changed: Validate names the score of the score bar, which the script hides as the run ends, so a combo landed on that very tick is not in "score N as
+  recorded".

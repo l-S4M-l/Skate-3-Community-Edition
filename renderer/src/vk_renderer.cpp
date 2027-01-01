@@ -142,6 +142,9 @@ const std::uint32_t bloom_frag_spv[] =
 const std::uint32_t picture_bloom_frag_spv[] = // ==== picture bloom ==== HOST: the Graphics Overhaul's Bloom
 #include "picture_bloom.frag.spv.inc"
     ;
+const std::uint32_t motion_blur_frag_spv[] = // ==== motion blur ==== HOST: Video Settings > Motion Blur
+#include "motion_blur.frag.spv.inc"
+    ;
 const std::uint32_t hdr_output_frag_spv[] = // ==== hdr ====
 #include "hdr_output.frag.spv.inc"
     ;
@@ -1133,6 +1136,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         perf_mirror_share = 0x400000000, // a 2 x 2 of pixels looks for its surface once
         perf_mirror_wet = 0x800000000,   // wet ground sends a ray only where it reflects
         perf_ray_few = 0x8000000000, // High: one path and one glowing thing a pixel where the frames before have plenty, as Medium has it (it keeps its third bounce)
+        perf_post_swap = 0x400000000000, // the last colour step's picture taken as the frame's, not copied back into it
+        perf_weather_depth = 0x800000000000, // wet ground, no anti-aliasing: the scene's depth drawn into the pair the next frame's reflections read, not copied there
         // ==== ray quality ==== what the levels do less of (ray_qualities; user 2026-12-31: "make the low mid high presets make an actuall dif in prof")
         perf_ray_part = 0x40000000000,   // Medium's paths and glowing things at a third of the picture's size a side, Low's at a quarter (else at half, as High's)
         perf_ray_first = 0x100000000000, // Low's and Medium's sun and lamp rays at half size, then their mean at every pixel (ray_light.frag FIRST, MEAN)
@@ -1351,6 +1356,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         PictureBloomLevels levels;
         bool failed = false;
     } picture_bloom;
+    // ==== motion blur ==== (HOST, motion_blur.frag) in the bloom's layout and pool; the pipeline is made on the first frame that wants it
+    VkPipeline motion_blur_pipeline{};
+    VkDescriptorSet motion_blur_set{}; // the scene, its depth, the characters' mark
+    bool motion_blur_failed = false;   // one log line, then none
     float own_bloom = 1.f; // what the game's own bloom (an old game's under Classic Look too) counts for in this frame: 0 under the overhaul's
     VkImage paint_emission_image{};
     VkDeviceMemory paint_emission_memory{};
@@ -1832,6 +1841,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // rewritten after the slot's fence) and only the visible blended triangles are sorted.
     std::vector<DrawCluster> map_opaque_clusters, map_blend_clusters;
     std::vector<ClusterGroup> map_opaque_groups, map_blend_groups; // runs of one retail model (group_clusters)
+    std::vector<LodBlock> map_lod_blocks; // HOST: a big custom map's far blocks, and which are far this frame
+    std::vector<std::uint8_t> map_lod_far;
     std::vector<DrawCluster> map_sky_clusters; // ==== ray tracing ==== the opaque ones that are the sky (never_cull), for ray_sky_image
     std::vector<ClusterGroup> map_sky_groups;
     std::vector<CurtainQuad> map_curtains;   // the district's anti-frustum quads (VisualMapData::curtains)
@@ -2214,7 +2225,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     std::uint64_t map_variant_clock = 0;  // select_map_variant calls: MapVariant::used
     // ==== lost card ==== (map_set_guard.hpp) when the compiled set in use began to draw (map_variant_in_use), and whether the sets may
     // be used at all: not where the card was lost right after a switch to one, with this card, driver and build of the map shaders
-    std::chrono::steady_clock::time_point map_set_switched{};
+    std::chrono::steady_clock::time_point map_set_switched{}, map_last_submit{}; // (and when the last frame was handed to the card)
     std::optional<bool> map_sets_usable; // (read once, at the first frame: map_sets_allowed)
     std::filesystem::path map_set_loss_path() const { return map_cache_path().parent_path() / "map-set-lost.txt"; }
     bool map_sets_allowed() {
@@ -2231,7 +2242,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // A call (check_card) found the card lost: the GPU markers (report_checkpoints), then the set that had just come into use, if one had.
     void device_lost(const char* where) {
         report_checkpoints(where);
-        const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - map_set_switched).count();
+        const double since = std::chrono::duration<double>(map_last_submit - map_set_switched).count();
         if (!skate3::render::map_set_loss(map_variant_in_use, since)) return;
         try { skate3::render::write_map_set_loss(map_set_loss_path(), map_cache_path().stem().string(), map_variant_in_use); } catch (...) {}
         std::cout << "MAP_VARIANT the graphics card was lost at " << where << ' ' << since << " s after the switch to set off=0x" << std::hex << map_variant_in_use << std::dec
@@ -2332,6 +2343,38 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // (words, spec): the shader and its specialisation (the lean world pipeline's differs from the set's: mp_world_lean)
     struct MapFragmentLibrary { const std::uint32_t* words = nullptr; std::shared_future<PipelineLibrary> library; const VkSpecializationInfo* spec = nullptr; };
     static inline thread_local const std::vector<MapFragmentLibrary>* map_fragment_libraries = nullptr; // compile_map_pipelines' workers
+    // The map textures' samplers (0: repeat, 3: the decals', clamped) at options.max_anisotropy; the first one's description back.
+    VkSamplerCreateInfo make_texture_samplers() {
+        // Basic sampling: repeat, trilinear, 8x anisotropic. Original sampler state is not recovered.
+        VkSamplerCreateInfo s{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        s.magFilter = s.minFilter = VK_FILTER_LINEAR;
+        s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        s.anisotropyEnable = VK_TRUE;
+        s.maxAnisotropy = std::min(options.max_anisotropy > 0.f ? options.max_anisotropy : 8.f, limits.maxSamplerAnisotropy);
+        s.maxLod = VK_LOD_CLAMP_NONE;
+        check(vkCreateSampler(device, &s, nullptr, &samplers[0]), "vkCreateSampler(base)");
+        auto decal_sampler = s;
+        decal_sampler.addressModeU = decal_sampler.addressModeV = decal_sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        check(vkCreateSampler(device, &decal_sampler, nullptr, &samplers[3]), "vkCreateSampler(decal clamp)");
+        return s;
+    }
+    // ==== demo render ==== the shown map's textures at another anisotropy (Render Video's Texture Filter), and back
+    void set_max_anisotropy(float most) {
+        if (most == options.max_anisotropy) return;
+        options.max_anisotropy = most;
+        if (!map_pool) return; // (the next map makes its samplers with it)
+        vkDeviceWaitIdle(device);
+        for (const std::size_t i : {std::size_t{0}, std::size_t{3}}) vkDestroySampler(device, samplers[i], nullptr);
+        make_texture_samplers();
+        for (const auto set : map_sets)
+            for (const std::uint32_t i : {0u, 3u}) {
+                const VkDescriptorImageInfo info{samplers[i], VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+                const VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 2, i, 1, VK_DESCRIPTOR_TYPE_SAMPLER, &info, nullptr, nullptr};
+                vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+            }
+        std::cout << "TEXTURE_FILTER " << (most > 0.f ? most : 8.f) << "x\n";
+    }
     struct LinkedPipeline { PipelineLibrary fragment, rest; VkBool32 depth_write = VK_TRUE; VkCompareOp depth_compare = VK_COMPARE_OP_GREATER_OR_EQUAL; };
     std::mutex linked_lock;
     std::unordered_map<VkPipeline, LinkedPipeline> linked_pipelines;
@@ -2845,12 +2888,17 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
 
         // ==== vulkan 1.2 ==== the card's own 1.3, or what it has instead (vulkan_compat.hpp)
         std::vector<const char*> device_extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
-        VkPhysicalDeviceProperties chosen;
-        vkGetPhysicalDeviceProperties(physical, &chosen);
-        vulkan_parts = pick_vulkan_parts(options.vulkan, chosen.apiVersion, {});
+        VkPhysicalDeviceDriverProperties chosen_driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceProperties2 chosen_card{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &chosen_driver};
+        vkGetPhysicalDeviceProperties2(physical, &chosen_card);
+        const VkPhysicalDeviceProperties& chosen = chosen_card.properties;
+        const bool broken_rendering = dynamic_rendering_crashes(chosen_driver.driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS, chosen.driverVersion);
+        const VulkanMode mode = broken_rendering ? VulkanMode::v1_2 : options.vulkan;
+        if (broken_rendering) std::cout << "VULKAN this Intel driver crashes in Vulkan 1.3's passes: drawn with 1.2 and render passes\n";
+        vulkan_parts = pick_vulkan_parts(mode, chosen.apiVersion, {});
         std::cout << "VULKAN " << (vulkan_parts.core ? "1.3" : "1.2") << " asked " << (options.vulkan == VulkanMode::automatic ? "auto" : options.vulkan == VulkanMode::v1_3 ? "1.3" : "1.2")
                   << ", the card has " << VK_API_VERSION_MAJOR(chosen.apiVersion) << '.' << VK_API_VERSION_MINOR(chosen.apiVersion) << '.' << VK_API_VERSION_PATCH(chosen.apiVersion) << '\n';
-        void* const older_features = vulkan_parts.core ? nullptr : choose_vulkan_1_2(physical, options.vulkan, chosen.apiVersion, device_extensions);
+        void* const older_features = vulkan_parts.core ? nullptr : choose_vulkan_1_2(physical, mode, chosen.apiVersion, device_extensions, broken_rendering);
         const float priority = 1.f;
         VkDeviceQueueCreateInfo q{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         q.queueFamilyIndex = queue_family;
@@ -3205,10 +3253,20 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // ==== chowder ==== (render/host_sky.hpp) the map shaders this renderer compiles are the Chowder mod's: a load that finds the mod switched turns it
     // over and has every set again (upload_visual_map, ensure_base_games). map_base_chowder: what the base set was compiled as.
     bool map_chowder = host_chowder_storage(), map_base_chowder = map_chowder;
+    // ==== early mips ==== (GitHub issue 44; map_set_guard.hpp) SKATE3_EARLY_MIPS=1 / 0: on / off on any card (A / B, tests)
+    bool early_mips() const {
+        char* v = nullptr; std::size_t n = 0;
+        const std::string asked = _dupenv_s(&v, &n, "SKATE3_EARLY_MIPS") == 0 && v ? v : ""; std::free(v);
+        VkPhysicalDeviceProperties props{}; vkGetPhysicalDeviceProperties(physical, &props);
+        const bool on = asked.empty() ? skate3::render::needs_early_mips(props.vendorID, props.deviceID) : asked != "0";
+        if (on) std::cout << "EARLY_MIPS the world programs' texture steps are worked out before the program switch\n";
+        return on;
+    }
     // The mod's shaders are the same ones with map.frag's s3_chowder (constant_id 12) on, for every set at once.
     std::span<const std::uint32_t> map_world_frag(bool ray_traced = false) const {
         static const bool vote = fragment_subgroup_vote();
-        const auto code = vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv);
+        static const std::vector<std::uint32_t> early = early_mips() ? spirv_with_constant_on(vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv), 14) : std::vector<std::uint32_t>{};
+        const auto code = !early.empty() ? std::span<const std::uint32_t>(early) : vote ? std::span<const std::uint32_t>(map_world_frag_spv) : std::span<const std::uint32_t>(map_worldplain_frag_spv);
         if (ray_traced) { // ==== ray tracing ==== s3_rays (constant_id 13)
             if (!map_chowder) { static const std::vector<std::uint32_t> words = spirv_with_constant_on(code, 13); return words; }
             static const std::vector<std::uint32_t> words = spirv_with_constant_on(spirv_with_constant_on(code, 12), 13);
@@ -4039,6 +4097,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         for(std::size_t i=0;i<6;++i)for(std::uint32_t b=0;b<3;++b){const VkDescriptorImageInfo image{blur_sampler,b==2?colour_lut_textures.back().view:sources[i][b],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=bloom_sets[i];write.dstBinding=b;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&image;vkUpdateDescriptorSets(device,1,&write,0,nullptr);}
         render_size = want;
+        const std::array<VkDescriptorImageInfo, 3> blurred{{{blur_sampler, colour_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, // ==== motion blur ====
+            {park_point_sampler, samples != VK_SAMPLE_COUNT_1_BIT ? park_depth_view : depth_view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
+            {park_point_sampler, blur_views[1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}}};
+        const VkWriteDescriptorSet blurred_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, motion_blur_set, 0, 0, 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, blurred.data(), nullptr, nullptr}; // (bindings 0, 1, 2)
+        vkUpdateDescriptorSets(device, 1, &blurred_write, 0, nullptr);
         if (hdr_on) ensure_hdr_targets(want);
     }
 
@@ -5056,11 +5119,18 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                       << " draws, " << triangles << " triangles\n";
         }
     }
+    // ==== squeeze ==== The scene pass draws into the pair's depth instead of its own (perf_weather_depth), and the other way round again
+    void swap_weather_depth() {
+        std::swap(depth_image, weather_prev_depth[frame]);
+        std::swap(depth_memory, weather_prev_depth_memory[frame]);
+        std::swap(depth_view, weather_prev_depth_view[frame]);
+    }
     // After the scene pass: this frame's pair (weather_prev_*[frame]), which the next frame's wet ground reflects (host_weather_ssr):
     // the picture copied in; the depth already resolved into it (weather_depth_direct: the scene pass's resolve target) or copied from
     // the stored / resolved scene depth. Every image comes back to the layout the passes after expect (the pair to its resting layouts).
     void record_weather_history(VkCommandBuffer cb, VkExtent2D internal, const FrameParams& p) {
         const bool direct = weather_depth_direct;
+        if (direct && !msaa_image) swap_weather_depth(); // the pass drew into the pair's
         weather_depth_direct = false;
         const VkImage depth_source = direct ? VK_NULL_HANDLE : msaa_image ? park_depth_image : depth_image;
         weather_history_valid[frame] = false;
@@ -8044,11 +8114,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     void create_bloom_pipeline(){
         VkDescriptorSetLayoutBinding bindings[3]={{0,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr},{1,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr},{2,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr}};
         VkDescriptorSetLayoutCreateInfo set{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};set.bindingCount=3;set.pBindings=bindings;check(vkCreateDescriptorSetLayout(device,&set,nullptr,&bloom_set_layout),"bloom set layout");
-        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,27};VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};pool.maxSets=9;pool.poolSizeCount=1;pool.pPoolSizes=&size;check(vkCreateDescriptorPool(device,&pool,nullptr,&bloom_pool),"bloom pool");
+        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,30};VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};pool.maxSets=10;pool.poolSizeCount=1;pool.pPoolSizes=&size;check(vkCreateDescriptorPool(device,&pool,nullptr,&bloom_pool),"bloom pool");
         const std::array<VkDescriptorSetLayout,6> layouts{bloom_set_layout,bloom_set_layout,bloom_set_layout,bloom_set_layout,bloom_set_layout,bloom_set_layout};
         VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};alloc.descriptorPool=bloom_pool;alloc.descriptorSetCount=6;alloc.pSetLayouts=layouts.data();check(vkAllocateDescriptorSets(device,&alloc,bloom_sets.data()),"bloom sets");
         alloc.descriptorSetCount=static_cast<std::uint32_t>(paint_bloom_sets.size());
         check(vkAllocateDescriptorSets(device,&alloc,paint_bloom_sets.data()),"paint bloom sets");
+        alloc.descriptorSetCount=1;
+        check(vkAllocateDescriptorSets(device,&alloc,&motion_blur_set),"motion blur set");
         const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT,0,80};VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};layout_info.setLayoutCount=1;layout_info.pSetLayouts=&bloom_set_layout;layout_info.pushConstantRangeCount=1;layout_info.pPushConstantRanges=&push;check(vkCreatePipelineLayout(device,&layout_info,nullptr,&bloom_layout),"bloom layout");
         bloom_pipeline=make_shadow_fullscreen(bloom_frag_spv,bloom_layout,render_format);
         paint_bloom_pipeline=make_shadow_fullscreen(bloom_frag_spv,bloom_layout,render_format,true);
@@ -8088,6 +8160,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             image_barrier(cb,target,aspect,colour,VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                           fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
+    // ==== squeeze ==== the last colour step drew into blur_images[0]: until the frame's end that is colour_image, instead of a copy of all of it back. Only
+    // where no later step reads either through a descriptor set (draw() says so: post_swap_ok): the lens, the replay looks, the menus' blur, the window's upscale.
+    bool post_swap_ok = false, post_swapped = false;
+    void swap_post(){std::swap(colour_image,blur_images[0]);std::swap(colour_memory,blur_memory[0]);std::swap(colour_view,blur_views[0]);post_swapped=!post_swapped;}
     // composite = false (set 286, park worlds): stop at the bloom result bloom_images[0] (f_bloom_texture of postfx_visualfxPS) and
     // leave colour_image in SHADER_READ_ONLY_OPTIMAL for record_park_postfx; the fast uber (stage 5) is not run.
     // ==== performance mode ==== the fast uber with nothing but its scale (no bloom, grade or Killed It): colour_image x 1.41 in
@@ -8221,6 +8297,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             return;
         }
         pass(bloom_sets[5],blur_images[0],blur_views[0],render_size,5,float(steps));
+        if(post_swap_ok){ // ==== squeeze ==== what follows goes by the image: this one is the frame's from here to its end (PostBack)
+            image_barrier(cb,blur_images[0],aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,colour,VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            swap_post();
+            return;
+        }
         image_barrier(cb,blur_images[0],aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,transfer,VK_ACCESS_2_TRANSFER_READ_BIT,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         image_barrier(cb,colour_image,aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,transfer,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         VkImageCopy copy{};copy.srcSubresource=copy.dstSubresource={aspect,0,0,1};copy.extent={render_size.width,render_size.height,1};vkCmdCopyImage(cb,blur_images[0],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,colour_image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
@@ -8605,7 +8686,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // colour_image in COLOR_ATTACHMENT_OPTIMAL in and out; blur_images[0] is free here (the last colour step draws into it next).
     void record_picture_bloom(VkCommandBuffer cb, float strength) {
         auto& b = picture_bloom;
-        constexpr auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        constexpr auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         constexpr auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         const auto& level = b.levels.level;
         const auto draw_level = [&](VkPipeline pipeline, std::size_t set, std::size_t i, float stage, float factor, bool add) {
@@ -8620,6 +8701,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         for (std::size_t i = b.levels.count - 1; i-- > 0;) draw_level(b.up, i + 3, i, 2.f, level[i + 1].weight / level[i].weight, true);
         const float push[4] = {float(render_size.width), float(render_size.height), 3.f, strength};
         classic_pass(cb, b.composite, b.layout, b.sets[1], blur_images[0], blur_views[0], render_size, push, sizeof push);
+        copy_to_scene(cb);
+    }
+    // blur_images[0], just drawn, over the scene it was made from: both ready to be sampled; colour_image ends in COLOR_ATTACHMENT_OPTIMAL.
+    void copy_to_scene(VkCommandBuffer cb) {
+        constexpr auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        constexpr auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         image_barrier(cb, blur_images[0], aspect, fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         image_barrier(cb, colour_image, aspect, fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -8630,6 +8717,36 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         vkCmdCopyImage(cb, blur_images[0], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, colour_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
         image_barrier(cb, colour_image, aspect, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                       colour, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    }
+    // ==== motion blur ==== (HOST; motion_blur.frag) before every bloom and last colour step, so each game's and HDR's picture has it alike
+    bool motion_blur_on(const FrameParams& p) {
+        if (!(p.motion_blur > 0.f) || !p.has_motion_previous || offscreen_swapped || !p.show_map || p.map_view != MapView::lit || motion_blur_failed || !park_char_mark_pipeline ||
+            (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return false;
+        if (!motion_blur_pipeline)
+            try {
+                motion_blur_pipeline = make_shadow_fullscreen(motion_blur_frag_spv, bloom_layout, render_format);
+                std::cout << "MOTION_BLUR drawn\n";
+            } catch (const std::exception& e) {
+                motion_blur_failed = true;
+                std::cout << "MOTION_BLUR could not be made: " << e.what() << '\n' << std::flush;
+            }
+        return motion_blur_pipeline != VK_NULL_HANDLE;
+    }
+    // colour_image in COLOR_ATTACHMENT_OPTIMAL in and out; the depth and the marks ready to be sampled.
+    void record_motion_blur(VkCommandBuffer cb, const FrameParams& p) {
+        double now[16], before[16], inverse[16];
+        for (std::size_t i = 0; i < 16; ++i) now[i] = p.view_projection[i], before[i] = p.motion_previous_view_projection[i];
+        if (!park_invert(now, inverse)) return;
+        park_multiply(before, inverse, before);
+        float push[20]{};
+        for (std::size_t i = 0; i < 16; ++i) push[i] = static_cast<float>(before[i]);
+        push[16] = p.motion_blur;
+        push[17] = p.view_projection[14]; // the near plane (perspective_reverse_z)
+        image_barrier(cb, colour_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        classic_pass(cb, motion_blur_pipeline, bloom_layout, motion_blur_set, blur_images[0], blur_views[0], render_size, push, sizeof push);
+        copy_to_scene(cb);
     }
     void record_paint_bloom(VkCommandBuffer cb) {
         const Extent size = bloom_sizes[0];
@@ -12825,6 +12942,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             std::copy_if(map_opaque_clusters.begin(), map_opaque_clusters.end(), std::back_inserter(map_sky_clusters), [](const DrawCluster& c) { return c.never_cull; });
             map_sky_groups = group_clusters(map_sky_clusters);
             map_blend_groups = group_clusters(map_blend_clusters);
+            map_lod_blocks = lod_blocks(map_opaque_clusters);
             map_islands = data.island_clusters != 0;
             map_host_islands = data.host_islands;
             map_curtains = data.curtains;
@@ -13104,17 +13222,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         }
 
         stage("descriptors");
-        // Basic sampling: repeat, trilinear, 8x anisotropic. Original sampler state is not recovered.
-        VkSamplerCreateInfo s{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-        s.magFilter = s.minFilter = VK_FILTER_LINEAR;
-        s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        s.anisotropyEnable = VK_TRUE;
-        s.maxAnisotropy = std::min(options.max_anisotropy > 0.f ? options.max_anisotropy : 8.f, limits.maxSamplerAnisotropy);
-        s.maxLod = VK_LOD_CLAMP_NONE;
-        check(vkCreateSampler(device, &s, nullptr, &samplers[0]), "vkCreateSampler(base)");
-        auto decal_sampler=s;decal_sampler.addressModeU=decal_sampler.addressModeV=decal_sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        check(vkCreateSampler(device,&decal_sampler,nullptr,&samplers[3]),"vkCreateSampler(decal clamp)");
+        const VkSamplerCreateInfo s = make_texture_samplers();
         // Lightmap atlas: clamped, bilinear, mip 0, no anisotropy (recomp scene.hlsl's recorded fetch).
         VkSamplerCreateInfo lm = s;
         lm.addressModeU = lm.addressModeV = lm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -15696,6 +15804,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // The exposure's meter reads many frames in play, so it takes the HDR picture cut off at white instead.
         hdr_now = hdr_on && !offscreen && (!capture || capture->metering || hdr_dump_asked());
         struct HdrBack { Impl* r; ~HdrBack() { if (r->hdr_swapped) r->swap_hdr(); } } hdr_back{this};
+        struct PostBack { Impl* r; ~PostBack() { if (r->post_swapped) r->swap_post(); } } post_back{this}; // ==== squeeze ====
         const bool capture_window = capture && capture->window && swapchain_readable && !unseen && !hdr_on; // (an HDR10 image is no picture file's)
         const VkExtent2D captured = capture_window ? extent : internal;
         const VkDeviceSize capture_bytes = VkDeviceSize{captured.width} * captured.height * 4;
@@ -15928,6 +16037,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             scene_options.front_to_back = (!map_islands || map_host_islands) && frame_cull && !map_residency_on && host_front_to_back;
             scene_options.eye = p.camera_position;
             scene_options.lod_select = map_host_islands; // (a map pack's levels of detail)
+            select_lod_blocks(map_lod_blocks, p.camera_position, map_lod_far);
+            scene_options.lod_far = map_lod_far;
             scene_options.split_prepass = host_performance_mode(); // ==== performance mode ==== the depth pre-pass's ranges
             scene_options.split_alpha = map_alpha_split = alpha_prepass_on && !host_performance_mode(); // ==== performance ==== the alpha pre-pass's
             // ==== squeeze ==== (with the alpha split: a plain material may be alpha-tested)
@@ -16561,13 +16672,6 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                           VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-        image_barrier(cb, depth_image, VK_IMAGE_ASPECT_DEPTH_BIT,
-                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
-                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                      VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-
         VkRenderingAttachmentInfo colour{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         colour.imageView = colour_view;
         colour.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -16582,7 +16686,6 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             colour.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         }
         VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        depth.imageView = depth_view;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -16594,16 +16697,25 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const bool depth_of_field = dof_on(p);   // HOST: so does the Graphics Overhaul's depth of field
         HalfPostPush rays{};
         const bool sun_rays = sun_rays_for(p, internal, rays); // HOST: and its sun rays
+        const bool motion_blur_wanted = motion_blur_on(p);     // ==== motion blur ====
         // ==== weather ==== the wet ground reflects the previous frame's picture: this pass's picture and depth go into this slot's pair
         // after it (record_weather_history). Multisampled with nothing else wanting the resolved depth (the playtest's case): the
-        // pass resolves its depth straight into the pair (no copy).
+        // pass resolves its depth straight into the pair (no copy). ==== squeeze ==== Single-sampled then too: the pass draws into the pair's own depth.
         const bool weather_sized = weather_prev_size.width == internal.width && weather_prev_size.height == internal.height;
-        const bool weather_direct = msaa_image && !park_post && !ambient_occlusion && !depth_of_field && !sun_rays && !god_rays_now && !skate1_post && weather_sized && weather_prev_depth[frame];
+        const bool weather_direct = (msaa_image || ((perf & perf_weather_depth) && !rays_drawn)) && !park_post && !ambient_occlusion && !depth_of_field && !sun_rays && !god_rays_now && !skate1_post && !motion_blur_wanted && weather_sized && weather_prev_depth[frame];
         const bool weather_ssr = !unseen && weather_now.watery() && weather_prev_colour[frame] && p.map_view == MapView::lit && !(weather_parts_off() & 8u) &&
                                  (!msaa_image || park_depth_image || weather_direct);
         weather_depth_direct = weather_ssr && weather_direct;
+        if (weather_depth_direct && !msaa_image) swap_weather_depth(); // (back in record_weather_history)
+        image_barrier(cb, depth_image, VK_IMAGE_ASPECT_DEPTH_BIT, // (FRAGMENT_SHADER: the pair's was last read by the previous frame's)
+                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                      VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+        depth.imageView = depth_view;
         if (!park_post && !p.capture_only) park_prev_valid = false; // the blur matrices restart from a still camera when set 286 resumes
-        if (park_post || ambient_occlusion || depth_of_field || sun_rays || god_rays_now || weather_ssr || skate1_post) {
+        if (park_post || ambient_occlusion || depth_of_field || sun_rays || god_rays_now || weather_ssr || skate1_post || motion_blur_wanted) {
             if (!msaa_image) depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             else if (weather_depth_direct) {
                 // (the pair's depth was last read by the previous frame's fragments; its old contents are not kept)
@@ -17264,13 +17376,14 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdDraw(cb, static_cast<std::uint32_t>(p.scene_overlay.size()), 1, 0, 0);
         }
         checkpoint(15);
-        if (!p.park_labels.empty() && label_pipeline && ui_set &&
-            p.park_labels.front().texture < ui_textures.size() - 1) {
+        std::vector<LabelVertex> labels(p.park_labels.begin(), p.park_labels.end()); // ==== skater tags ==== the player's after them
+        labels.insert(labels.end(), p.skater_labels.begin(), p.skater_labels.end());
+        if (!labels.empty() && label_pipeline && ui_set && labels.front().texture < ui_textures.size() - 1) {
             // The skate.Park ribbon labels: 0x8277F838 draws them (0x82869488) after the gizmo, inside the same gate, into the scene
             // target (RECOVERED, research/park_editor/remaining.md 6.3.2): cFont glyph quads at the label's depth, z test + z write,
             // alpha blend, no culling (font technique 0x77D60133).
             Buffer& lb = label_vertices[frame];
-            const VkDeviceSize need = p.park_labels.size_bytes();
+            const VkDeviceSize need = labels.size() * sizeof(LabelVertex);
             if (lb.size < need) {
                 destroy(lb);
                 lb = make_buffer(std::max<VkDeviceSize>(need * 2, 64 * 1024), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
@@ -17278,10 +17391,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             }
             void* mapped = nullptr;
             check(vkMapMemory(device, lb.memory, 0, need, 0, &mapped), "vkMapMemory(labels)");
-            std::memcpy(mapped, p.park_labels.data(), static_cast<std::size_t>(need));
+            std::memcpy(mapped, labels.data(), static_cast<std::size_t>(need));
             if (p.map_bend.on()) // ==== map bend ====
-                for (std::size_t k = 0; k < p.park_labels.size(); ++k) {
-                    const float* from = p.park_labels[k].anchor;
+                for (std::size_t k = 0; k < labels.size(); ++k) {
+                    const float* from = labels[k].anchor;
                     const Vec3 to = bent(p.map_bend, {from[0], from[1], from[2]});
                     float* const out = static_cast<LabelVertex*>(mapped)[k].anchor;
                     out[0] = to.x, out[1] = to.y, out[2] = to.z;
@@ -17295,12 +17408,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             lp.sampler_id = 0; // clamp
             lp.aspect = static_cast<float>(internal.width) / static_cast<float>(internal.height);
             vkCmdPushConstants(cb, ribbon_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof lp, &lp);
-            vkCmdDraw(cb, static_cast<std::uint32_t>(p.park_labels.size()), 1, 0, 0);
+            vkCmdDraw(cb, static_cast<std::uint32_t>(labels.size()), 1, 0, 0);
         }
         vkCmdEndRendering(cb); // scene (resolved into colour_image when multisampled)
+        if (paint_bloom) record_paint_emission(cb,p,internal); // (before the pair's depth is handed back: swap_weather_depth)
         if (weather_ssr) record_weather_history(cb, internal, p); // ==== weather ====
         else if (!unseen) weather_history_valid[frame] = false; // (this slot's pair not written: the next frame reflects nothing)
-        if (paint_bloom) record_paint_emission(cb,p,internal);
         checkpoint(16);
         if (ambient_occlusion) record_ambient_occlusion(cb, p, internal);
         if (god_rays_now)
@@ -17338,8 +17451,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         std::optional<assets::Skate1PostConstants> skate1_k;
         if (skate1_post)
             skate1_k = skate1_constants(p, !edge_pass && !masked_blur && park_char_mark_pipeline && (p.show_skater || p.show_board) && map_set && map_vertices.count);
-        const bool skate1_mark = skate1_k && skate1_k->distance[3] > 0.f;
-        if (edge_pass || masked_blur || park_post || skate1_mark) {
+        const bool motion_blur = motion_blur_wanted && (park_post || (!edge_pass && !masked_blur)); // (those marks are for things, not characters)
+        const bool character_mark = (skate1_k && skate1_k->distance[3] > 0.f) || motion_blur;
+        if (edge_pass || masked_blur || park_post || character_mark) {
             image_barrier(cb, blur_images[1], VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
                           VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -17348,7 +17462,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             mark.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             mark.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // the stencil clear: 0
             mark.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            if (park_post || skate1_mark) {
+            if (park_post || character_mark) {
                 // Set 286 reads the stencil (postfx_visualfxPS / postfx_uberPS): the scene depth goes read-only (sampled, and the
                 // depth test of the characters' stencil-255 mark), then the characters (8307DDAC) before the items (whose
                 // 0x14D5E4F4 / 0x1202B885 pass 0 TU3 draws after every single-pass key, depth ALWAYS: they win).
@@ -17486,6 +17600,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 else record_scene_meter(cb);
             }
         }
+        if (motion_blur) record_motion_blur(cb, p);
         if (overhaul_bloom > 0.f) { // ==== picture bloom ====
             record_picture_bloom(cb, overhaul_bloom);
             if (skate1_k) skate1_k->bloom[1] *= own_bloom, skate1_k->bloom[2] *= own_bloom;
@@ -17495,9 +17610,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if (hdr_now) swap_hdr(); // ==== hdr ====
             record_park_postfx(cb, p, edge_pass);
         } else if (skate1_k) { // ==== Classic Look ==== in place of the chain and the composite
-            record_skate1_post(cb, *skate1_k, skate1_mark || ambient_occlusion ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                               skate1_mark || edge_pass || masked_blur);
-        } else if((p.bloom.enabled||p.bloom.native_output)&&p.map_view==MapView::lit)record_bloom(cb,p);
+            record_skate1_post(cb, *skate1_k, character_mark || ambient_occlusion ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                               character_mark || edge_pass || masked_blur);
+        } else if((p.bloom.enabled||p.bloom.native_output)&&p.map_view==MapView::lit){
+            post_swap_ok = (perf & perf_post_swap) && !offscreen && !hdr_on && !p.lens.enabled && !p.replay_fx.enabled && !fe_blur_on && render_size.width >= extent.width && render_size.height >= extent.height;
+            record_bloom(cb,p);
+        }
         if (hdr_now && !hdr_swapped) promote_to_hdr(cb); // ==== hdr ==== no last colour step in this frame (a menu, a debug view)
         checkpoint(21); // (the post effects' own marks, numbered after 20: GPU_PASSES orders the marks by time)
         if (paint_bloom) record_paint_bloom(cb);
@@ -17961,6 +18079,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         submit.pSignalSemaphoreInfos = semaphores ? signals : nullptr;
         const auto recorded_at = timing_clock::now();
         last_record_ms = timing_ms(record_began, recorded_at);
+        map_last_submit = std::chrono::steady_clock::now(); // ==== lost card ====
         VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
         // Test aid (SKATE3_TEST_DEVICE_LOST=1): the first submit with a compiled map set in use is taken for a lost card (the card is fine)
         static const bool test_lost = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_TEST_DEVICE_LOST") == 0 && v && *v == '1'; std::free(v); return on; }();
@@ -18108,6 +18227,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if (collision_pipeline) vkDestroyPipeline(device, collision_pipeline, nullptr);
             if(bloom_pipeline)vkDestroyPipeline(device,bloom_pipeline,nullptr);
             if(paint_bloom_pipeline)vkDestroyPipeline(device,paint_bloom_pipeline,nullptr);
+            if(motion_blur_pipeline)vkDestroyPipeline(device,motion_blur_pipeline,nullptr); // ==== motion blur ====
             if(scale_in_place_pipeline)vkDestroyPipeline(device,scale_in_place_pipeline,nullptr);
             if(skate2_passes.pipeline)vkDestroyPipeline(device,skate2_passes.pipeline,nullptr); // ==== Classic Look ====
             if(skate2_passes.layout)vkDestroyPipelineLayout(device,skate2_passes.layout,nullptr);
@@ -18434,6 +18554,7 @@ const std::string& VulkanRenderer::device_name() const { return impl_->device_na
 std::uint32_t VulkanRenderer::width() const { return impl_->extent.width; }
 std::uint32_t VulkanRenderer::height() const { return impl_->extent.height; }
 void VulkanRenderer::set_resolution(const RenderResolution& r) { impl_->options.resolution = r; }
+void VulkanRenderer::set_max_anisotropy(float most) { impl_->set_max_anisotropy(most); }
 UpscaleFilter VulkanRenderer::upscale() const { return impl_->options.upscale; }
 const RenderResolution& VulkanRenderer::resolution() const { return impl_->options.resolution; }
 double VulkanRenderer::last_frame_gpu_ms() const { return impl_->budget_gpu_ms.load(std::memory_order_relaxed); } // ==== gpu load ====

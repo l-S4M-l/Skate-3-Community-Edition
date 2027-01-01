@@ -73,7 +73,7 @@ void main() {
     if (dot(n, p) > 0.0) n = -n;
 
     const ivec2 own = ivec2(gl_FragCoord.xy);
-    const float turn = float(((own.x ^ own.y) & 1) << 3 | (own.y & 1) << 2 | ((own.x ^ own.y) & 2) | (own.y & 2) >> 1); // 0 8 2 10, 12 4 14 6, 3 11 1 9, 15 7 13 5
+    const float turn = ray_turn(own);
     // one pass over them all, for each of the picks: a light takes it from the ones before with its share of the light so far. Another pick every frame.
     int picks = clamp(int(pc.what.z & 0xffffu), 1, 4);
     if (picks > int(pc.what.z >> 16) && ray_seen(vec3((vec2(px) + 0.5) / pc.size.xy * 2.0 - 1.0, texelFetch(scene_depth, px, 0).r), distance, true, pc.size.xy, each()) >= RAY_PLENTY) picks = max(int(pc.what.z >> 16), 1);

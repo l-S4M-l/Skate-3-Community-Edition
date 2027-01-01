@@ -134,7 +134,9 @@ inline constexpr std::uint32_t water_ocean = 1u << 29;
 inline constexpr std::uint32_t actor_slot_shift = 16;
 // HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17.
 inline constexpr std::uint32_t plant_shift = 16, plant_mask = 3u << plant_shift;
-// Only an actor's material (dynamic_lit, or colorize) has a look slot: in a world material's byte are its plant, decal2_uv and host_neon_page.
+// HOST (weather): grass and earth drink the rain, no water stands on them (map.frag FLAG_SOFT_GROUND, ray_mirror.frag); a world material's, as its plant.
+inline constexpr std::uint32_t soft_ground = 1u << 18;
+// Only an actor's material (dynamic_lit, or colorize) has a look slot: in a world material's byte are its plant, soft_ground, decal2_uv and host_neon_page.
 inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return flags & (dynamic_lit | colorize) ? flags >> actor_slot_shift & 255u : 0u; }
 } // namespace visual_material_flags
 
@@ -142,6 +144,7 @@ inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return flags & (
 // effect alone also draws gates, lamps and wires). card: alpha-tested, or one of the tree effects; an opaque part of a tree is its wood.
 enum class Plant : std::uint32_t { none = 0, leafy = 1, evergreen = 2, wood = 3 }; // map.frag PLANT_*
 Plant plant_kind(std::string_view diffuse, bool card, bool tree_effect);
+bool soft_ground(std::string_view diffuse); // HOST (weather): grass or earth, by its diffuse texture's name
 
 // ==== squeeze ==== (research/PERFORMANCE.md section 24) a plain world material, what map.frag's s3_slim build takes for granted: drawn by its
 // game's own program with a lightmap, not blended, none of the flags, families and vertex layouts that build leaves out. An alpha-tested one is
@@ -263,6 +266,8 @@ struct RetailIsland {
     // HOST (custom maps' levels of detail, map packs' LODS): drawn while the eye is lod_near .. lod_far metres from its group's box
     // (the cell's). lod_far 0: always (a retail island).
     float lod_near = 0.f, lod_far = 0.f;
+    std::uint32_t lod_block = 0; // (DrawCluster::lod_block, lod_merged)
+    bool lod_merged = false;
 };
 // A map's TU3 cull data in the converted package's terms: its islands as runs of the map's source triangles, its anti-frustum quads.
 struct MapCullData {

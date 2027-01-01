@@ -73,6 +73,17 @@ public:
         if (!line.empty() && send) send(line);
     }
     void scroll(int rows) { if (open_) scroll_ = std::max(0, scroll_ + rows); } // + = older
+    // The mouse on the open box's scroll bar (UI units, 720 high), every frame.
+    void mouse(std::optional<std::array<float, 2>> at, bool down) {
+        const bool pressed = down && !mouse_down_;
+        mouse_down_ = down;
+        const int most = count_ - kOpenRows;
+        if (!open_ || !at || most <= 0) { bar_ = {}; return; }
+        constexpr float x = kLeft + kWidth - 4.f, top = kTop + kPad, height = kOpenRows * kRow;
+        const bool over = std::abs((*at)[0] - x) <= 8.f && (*at)[1] >= top && (*at)[1] <= top + height;
+        if (const auto to = bar_.move(pressed, down, over, (*at)[1], top, height, height * kOpenRows / static_cast<float>(count_), static_cast<float>(most - scroll_), static_cast<float>(most)))
+            scroll_ = most - static_cast<int>(std::lround(*to));
+    }
     void update(double dt) {
         for (auto& l : lines_) l.age += dt;
         blink_ += dt;
@@ -96,7 +107,7 @@ public:
                 rows.push_back(std::move(r));
             }
         }
-        const int count = static_cast<int>(rows.size());
+        const int count = count_ = static_cast<int>(rows.size());
         scroll_ = std::clamp(scroll_, 0, std::max(0, count - kOpenRows));
         const int last = count - (open_ ? scroll_ : 0);
         const int first = std::max(0, last - (open_ ? kOpenRows : kFeedRows));
@@ -108,10 +119,11 @@ public:
             if (count > kOpenRows) { // the scroll bar: where the rows shown sit in the history
                 const float x = kLeft + kWidth - 5.f, t = kTop + kPad, h = kOpenRows * kRow;
                 k.quad(x, t, x + 2.f, t + h, {1.f, 1.f, 1.f, .12f});
-                const float t0 = t + h * static_cast<float>(first) / count, t1 = t + h * static_cast<float>(last) / count;
+                const float t0 = thumb_.follow(t + h * static_cast<float>(first) / count), t1 = t0 + h * static_cast<float>(last - first) / count;
                 k.quad(x, t0, x + 2.f, std::max(t1, t0 + 6.f), {1.f, 1.f, 1.f, .55f});
             }
         }
+        const std::size_t rows_vertex = k.v.size(), rows_batch = k.b.size();
         for (int i = first; i < last; ++i) {
             const auto& r = rows[static_cast<std::size_t>(i)];
             const float y = kTop + kPad + static_cast<float>(i - first) * kRow;
@@ -125,6 +137,7 @@ public:
             k.text(std::string_view(r.text).substr(r.name_chars), x, y, kSize, {grey, grey, grey, r.alpha}, true);
         }
         if (!open_) return;
+        k.glide(glide_, rows_vertex, rows_batch, kRow * static_cast<float>(first), kTop + kPad, kTop + kPad + kOpenRows * kRow);
 
         // the line being typed: "Say:", then the text from view_ on (the caret kept in sight), its selection lit, the caret blinking
         k.round_box(kLeft + kPad - 3.f, bar_top, kLeft + kWidth - kPad + 3.f, bar_bottom, 3.f, {1.f, 1.f, 1.f, .08f});
@@ -188,6 +201,10 @@ private:
     TextEdit edit_;
     bool open_ = false;
     int scroll_ = 0;        // rows up from the newest (open)
+    int count_ = 0;         // the rows as last drawn
+    bool mouse_down_ = false;
+    assets::BarDrag bar_;
+    assets::ListGlide glide_, thumb_;
     std::size_t view_ = 0;  // the typed line's first character shown
     double blink_ = 0.0;
 };

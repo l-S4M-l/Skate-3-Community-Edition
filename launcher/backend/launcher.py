@@ -118,8 +118,10 @@ class GameLauncher:
             if prepared.cosmetics_blocked:
                 log.warning("Cosmetics mods not copied (a pack of the same name is already in the game's cosmetics folder): %s",
                             ", ".join(prepared.cosmetics_blocked))
-                self.activity.add("cosmetics_blocked", "Cosmetics mods not copied: the game's cosmetics folder has its own pack of that name",
-                                  {"mods": list(prepared.cosmetics_blocked)})
+            blocked = [mod for name, mods in vars(prepared).items() if name.endswith("_blocked") for mod in mods]
+            if blocked:
+                self.activity.add("packs_blocked", f"Not updated in the game, where you put a folder of the same name yourself: {', '.join(blocked)}",
+                                  {"mods": blocked})
             if prepared.replay_fx_mods or prepared.replay_fx_copied:
                 log.info("Replay Editor FX packs in the game's replay_fx folder: %s (copied now: %s)", ", ".join(prepared.replay_fx_mods) or "none",
                          ", ".join(prepared.replay_fx_copied) or "none")

@@ -356,5 +356,5 @@ class ReelPage(QWidget):
         elif code == 0 and run.video.is_file():
             text = f"Video saved: {run.video}"
         else:
-            text = f"Not exported (the game ended with code {code}). Its log is gamedata\\last_run.log beside skate 3.exe."
+            text = f"Not exported (the game ended with code {code})."
         self.status.setText(text); self.refresh()  # (the new video)

@@ -112,17 +112,17 @@ void check_texture(const Item::Texture& t, const Fail& fail) {
     if (t.data.size() != want) fail("a texture's data size");
 }
 
-void check_shape(const Item::Shape& m, const Fail& fail) {
+void check_shape(const Item::Shape& m, const Fail& fail, const Limits& limits = {}) {
     if (m.role > Item::SkinMesh) fail("a mesh's role");
     if (m.joints.size() > 255) fail("a mesh's joint count");
     for (const auto& j : m.joints)
         if (!valid_string(j, 1, MAX_JOINT_NAME, joint_char)) fail("a joint name");
     const std::size_t v = m.positions.size();
-    if (v < 1 || v > MAX_VERTICES) fail("a mesh's vertex count");
+    if (v < 1 || v > limits.vertices) fail("a mesh's vertex count");
     if (m.normals.size() != v || m.uvs.size() != v) fail("a mesh's arrays differ in count");
     if (m.joints.empty() ? (!m.joint_index.empty() || !m.weights.empty()) : (m.joint_index.size() != v || m.weights.size() != v))
         fail("a mesh's skin arrays");
-    if (m.indices.size() < 3 || m.indices.size() > MAX_INDICES || m.indices.size() % 3) fail("a mesh's index count");
+    if (m.indices.size() < 3 || m.indices.size() > limits.indices || m.indices.size() % 3) fail("a mesh's index count");
     for (const auto& p : m.positions) for (float c : p) if (!within(c, MAX_REACH)) fail("a position out of range");
     for (const auto& n : m.normals) for (float c : n) if (!within(c, 2.f)) fail("a normal out of range");
     for (const auto& t : m.uvs) for (float c : t) if (!within(c, 64.f)) fail("a uv out of range");
@@ -141,7 +141,7 @@ void check_shape(const Item::Shape& m, const Fail& fail) {
         surface += .5 * std::hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]);
         cubes += std::min(filled, 1024.);
     }
-    if (surface > MAX_SURFACE || cubes > MAX_CUBES) fail("a mesh's surface");
+    if (surface > MAX_SURFACE || cubes > limits.cubes) fail("a mesh's surface");
 }
 
 void check_whole(const Item& item, const Fail& fail) {
@@ -202,12 +202,19 @@ std::optional<Grant> read_grant(ByteSpan after_proof) {
     const auto magic = r.raw(EXTENSION_MAGIC.size());
     if (!std::equal(magic.begin(), magic.end(), EXTENSION_MAGIC.begin()) || r.u8() != EXTENSION_VERSION) return std::nullopt;
     Grant g;
-    g.features = r.u32() & (FEATURE_ITEMS | FEATURE_TOURNAMENT); // only what this build knows
+    g.features = r.u32() & (FEATURE_ITEMS | FEATURE_TOURNAMENT | FEATURE_BIG_ITEMS); // only what this build knows
     g.max_item = std::min(r.u32(), MAX_ITEM);
     g.max_manifest = static_cast<std::uint32_t>(std::min<std::uint64_t>(r.u32(), MAX_MANIFEST_BYTES));
     g.chunk = std::min(r.u32(), CHUNK);
     if (!g.max_item || !g.max_manifest || !g.chunk) g.features &= ~FEATURE_ITEMS;
     return g;
+}
+
+Limits Grant::limits() const {
+    Limits l = features & FEATURE_BIG_ITEMS ? Limits{} : SMALL_LIMITS;
+    l.item = std::min(l.item, max_item);
+    l.manifest = std::min<std::uint64_t>(l.manifest, max_manifest);
+    return l;
 }
 
 // ---- messages ----
@@ -297,12 +304,12 @@ ClientItemMessage decode_client_item_message(ByteSpan bytes) {
 }
 
 // ---- the container ----
-Bytes encode_item(const Item& item) {
+Bytes encode_item(const Item& item, const Limits& limits) {
     const Fail fail{false};
     check_header(item, fail);
     check_whole(item, fail);
     for (const auto& t : item.textures) check_texture(t, fail);
-    for (const auto& m : item.meshes) check_shape(m, fail);
+    for (const auto& m : item.meshes) check_shape(m, fail, limits);
     Writer w;
     w.raw(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>("S3CI"), 4));
     w.u16(1);
@@ -340,7 +347,7 @@ Bytes encode_item(const Item& item) {
         }
         for (auto i : m.indices) w.u32(i);
     }
-    if (w.size() > MAX_ITEM) throw std::invalid_argument("an item past the size one item may have");
+    if (w.size() > limits.item) throw std::invalid_argument("an item past the size one item may have");
     return w.take();
 }
 

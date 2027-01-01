@@ -12,8 +12,9 @@ QMainWindow { background: transparent; }
 QDialog, QMessageBox, QInputDialog, QFileDialog, QProgressDialog { background: #14181a; color: #f4f5f6; }
 QDialog QLabel, QMessageBox QLabel, QInputDialog QLabel, QFileDialog QLabel, QProgressDialog QLabel { background: transparent; }
 /* The window (gui/main_window.py _update_window_shape): rounded with a thin outline; square when maximised */
-QWidget#MainWindowForm { background: #14181a; border: 1px solid #2f383d; border-radius: 10px; }
-QWidget#MainWindowForm[square="true"] { border: 0; border-radius: 0; }
+QWidget#MainWindowForm, QWidget#crashReportForm { background: #14181a; border: 1px solid #2f383d; border-radius: 10px; }
+QWidget#MainWindowForm[square="true"], QWidget#crashReportForm[square="true"] { border: 0; border-radius: 0; }
+QDialog#crashReportDialog { background: transparent; } /* (gui/crash_report_dialog.py: the same frame) */
 QFrame#titleHost { background: transparent; border: 0; }
 
 /* sidebar */

@@ -37,7 +37,9 @@ SOFT = {"3aec13f1f17788e2", "23d37e0857e41e01", "77e8e712fb542a98",  # soft ligh
         "d21ab9843e3a358f", "e0d7dd3adf64cb87", "76be33f8ee8b57af", "e9ca73631994a2fa", "28e3fefa8b85a437", "e6053443b5eede6c",
         # Skate 1's clothes: the same, and made-up glints and wrinkles on skin
         "1fd74420222853af", "2d9497cefb30e116", "52ab4712efd3fe73", "48f315ffa6a88514", "5f173680d9d0d844", "aa8dabc93da80a11", "9e8dce194f50fe21",
-        "d0c2b6497a8397ad", "ace10c3443826529", "ef171cd7ff1c9ff2", "c1c987b0c3a2efac", "106c7c22e18da5a1"}
+        "d0c2b6497a8397ad", "ace10c3443826529", "ef171cd7ff1c9ff2", "c1c987b0c3a2efac", "106c7c22e18da5a1",
+        # Skate It: made-up twigs, threads, pale spots and a frame on plain dark or soft pictures of 32 x 32
+        "1a00855b734f5045", "7c91ba1ef6dcfea7", "ae981d2fa5be5108", "b130f150b99debfa", "bd96d1e0653fefee"}
 PAD = 16
 TILE = 560  # (a 512 texture and its padding in one piece)
 
@@ -220,7 +222,7 @@ def playing() -> bool:
             pid, name, size = ctypes.c_ulong(), ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
             user.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(pid))
             process = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
-            if kernel.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(size)) and name.value.lower().endswith("\\skate 3.exe"):
+            if kernel.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(size)) and name.value.lower().endswith(("\\skate 3.exe", "\\skate.3.exe")):
                 found.append(name.value)
             kernel.CloseHandle(process)
         return True
@@ -241,7 +243,8 @@ def run(args: argparse.Namespace) -> None:
     IDLE_PRIORITY_CLASS = 0x40
     ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), IDLE_PRIORITY_CLASS)
     args.output.mkdir(parents=True, exist_ok=True)
-    todo = [p for p in sorted(args.input.glob("*.rgba")) if p.stem not in SOFT and not (args.output / p.name).exists()]
+    todo = [p for p in args.input.glob("*.rgba") if p.stem not in SOFT and not (args.output / p.name).exists()]
+    todo.sort(key=lambda p: (*np.fromfile(p, "<u4", 2), p.name))  # size by size: each new one costs the model new masks, made on the processor
     wait_for_the_game(args.while_playing)
     model = load_model(args.model, args.while_playing) if args.model and todo else None
     checked = began = time.monotonic()
@@ -323,7 +326,7 @@ def main() -> None:
     c.add_argument("sce", type=Path)
     c.add_argument("version")
     c.add_argument("packs", type=Path, nargs="+")
-    c.add_argument("--mod", default="hd_textures", choices=("hd_textures", "hd_textures_skate1", "hd_textures_skate2"))
+    c.add_argument("--mod", default="hd_textures", choices=("hd_textures", "hd_textures_skate1", "hd_textures_skate2", "hd_textures_skateit"))
     commands.add_parser("self-check")
     args = parser.parse_args()
     if args.command == "self-check":

@@ -47,8 +47,11 @@ tick **Skate 3 Cosmetic Tools**. Its panel is in the 3D Viewport's sidebar (pres
    - **Over the clothes** (props, belts, necklaces): moved out over whatever top and trousers are worn, so a wire or a chain never
      disappears inside a hoodie.
 4. **Export.** In **3. Export**, name the pack, give your name and press **Export Pack**. You get one `.sce`: the item's meshes (each
-   gender's), its textures and its Edit Skater pictures. Import it in the launcher (**Mods > Import SCE**), tick it, and play. The
+   gender's), its textures and its Edit Skater pictures. Import it in the launcher (**Mods > Import mod**), turn it on, and play. The
    launcher's **Cosmetic Builder** can redo the pictures with the game's own camera (**Make Edit Skater Picture**).
+
+To start from one of the game's own textures, drop its `.psg` (PS3) or `.rx2` (Xbox 360) on a Cosmetic Builder slot: it becomes a PNG
+(`docs/MODDING.md` "Cosmetic Builder").
 
 ## Extra bones
 
@@ -74,8 +77,10 @@ Every item is drawn with the game's PBR shading, under the scene's sun and sky.
 
 ## Limits
 
-- **Mesh size:** at most 65,535 points per item, as the game counts them (the panel warns). Items with their own mesh can't be
-  recoloured in Edit Skater: their colours are their texture's.
+- **Mesh size:** you always see your own item. Other players online see it up to **200,000 triangles** (the panel warns; at most 300,000
+  points as the game counts them) and 30 MB with its pictures; a bigger one shows as the game's own item. A server from before 2026-12-31
+  takes 65,536 triangles, 65,535 points and 8 MB. Each player can set a lower limit for what their game loads (launcher, Settings > Game >
+  Online). Items with their own mesh can't be recoloured in Edit Skater: their colours are their texture's.
 - **Picture size:** images are taken as they are, and the game scales them to at most 2048 pixels a side.
 
 ## Full characters
@@ -96,7 +101,7 @@ arms), your own extra bones (a tail, ears, a cape). It is chosen in Edit Skater 
 5. Press **Check Character**. It lists what the game would refuse, and says how many game bones you moved and how many you added.
    **Fix Bone Names** renames bones of yours with bad names; **Apply Transforms** bakes a moved or scaled skeleton or mesh.
 6. Name it and press **Export Character**: a `.sce` with `info.json`, `mod/<id>.glb` and a picture. Import it in the launcher
-   (Mods > Import SCE).
+   (Mods > Import mod).
 
 The rules the game checks (Check Character tells you before you export):
 - One skeleton, at most 255 bones. Bone names are 1 to 48 letters, digits or `_`, and different ignoring capitals (Blender's
@@ -108,7 +113,8 @@ The rules the game checks (Check Character tells you before you export):
   count: Check counts it as the `.glb` will.
 - The skeleton and meshes must sit where the skater stands (the origin, facing -Y) with no location, rotation or scale of their own.
 
-Online: a character is sent to the other players only up to **50,000 points**. Above that, or if a player turned off Custom Meshes
+Online: a character is sent to the other players only up to **200,000 triangles** (players on a game from before 2026-12-31 see it up to
+50,000 points). Above that, above the limit a player set in the launcher (Settings > Game > Online), or if a player turned off Custom Meshes
 (Game Settings > Mods > Other) or Custom Textures (the online Player List), they see the default skater instead. You always see your own.
 
 ## Making the kit (maintainers)

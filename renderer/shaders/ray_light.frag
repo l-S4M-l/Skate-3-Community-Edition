@@ -45,10 +45,6 @@ vec3 place_at(ivec2 px) {
     float distance;
     return place_of(px, depth_at(px), distance);
 }
-void frame_of(vec3 n, out vec3 t, out vec3 b) {
-    t = normalize(cross(abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), n));
-    b = cross(n, t);
-}
 vec2 disc(float k, float n) { // the k-th of n points spread evenly over a disc
     const float r = sqrt((k + 0.5) / n), a = k * 2.3999632;
     return r * vec2(cos(a), sin(a));

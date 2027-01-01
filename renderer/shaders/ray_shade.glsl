@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== ray tracing ==== (HOST; research/RAY_TRACING.md) what a ray finds, and the light on it, in map.frag host_dynamic_light's units (a sunlit floor
 // 0.45): the surface's own picture under the sun (by a shadow ray), the sky and the street lamps. After frame_block.glsl,
-// host_lamp_reach.glsl and ray_scene.glsl.
+// host_lamp_reach.glsl, host_outdoors.glsl and ray_scene.glsl.
 layout(set = 0, binding = 14) uniform texture2D host_sky_map; // map.frag's
 
 // map.frag's of the same names (host_sky_radiance, host_sky_diffuse), for the light a direction or a surface gets from the sky
@@ -133,7 +133,14 @@ RayHit ray_find(vec3 from, vec3 direction, float farthest, uint mask, float spre
     const vec2 texels = vec2(textureSize(sampler2D(textures[nonuniformEXT(picture)], samplers[0]), 0));
     const float a_metre = sqrt(tiles * texels.x * texels.y / area); // texels
     const float lod = max(log2(max(a_metre * hit.distance * (m.z == 1u && spread < 0.1 ? min(spread, 0.002) : spread), 1.0)), 0.0); // (a reflection's leaves and wire sharp: the colour under their holes is not theirs)
-    const vec3 texel = textureLod(sampler2D(textures[nonuniformEXT(picture)], samplers[0]), uv, lod).rgb;
+    vec3 texel = textureLod(sampler2D(textures[nonuniformEXT(picture)], samplers[0]), uv, lod).rgb;
+    // the season's leaves, as map.frag has them (without the snow on them)
+    const int season = int(s3_frame.host_glow_params.z);
+    if (season > 0 && (hit.flags & 520u) == 0u) { // (8, 512: what moves, its look in the plant's bits)
+        const uint plant = (hit.flags >> 16) & 3u, family = materials[3u * material + 2u].x;
+        if (season < 5 && (plant == 1u || plant == 2u)) texel = mix(texel, dot(texel, vec3(0.2126, 0.7152, 0.0722)) * host_leaf_tint(season, plant == 1u, hit.place), host_leaf(texel) * 0.92);
+        else if (season == 5 && (family == 9u || family == 10u)) texel = host_blossom(texel, hit.place);
+    }
     hit.colour = ray_weathered(texel * texel, hit.place, hit.normal); // (the game's pictures are square roots of light)
     return hit;
 }

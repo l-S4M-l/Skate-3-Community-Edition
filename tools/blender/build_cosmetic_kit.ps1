@@ -38,6 +38,8 @@ try {
     $mapSkater = "$PSScriptRoot\skate3_map_tools\data\skater.blend"
     & $Blender -b --factory-startup --python "$PSScriptRoot\build_map_skater.py" -- "$addon\data\skaters.blend" $mapSkater | Out-Host
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mapSkater)) { throw "Blender could not make the map add-on's data/skater.blend" }
+    & $Blender -b --factory-startup --python-exit-code 1 --python "$PSScriptRoot\drop_paths.py" -- "$addon\data\skaters.blend" $mapSkater | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "this PC's paths are still in the skater files" }
     # the zip: the add-on folder as skate3_cosmetic_tools/ (no caches)
     $stage = "$work\zip\skate3_cosmetic_tools"
     New-Item -ItemType Directory -Force $stage | Out-Null

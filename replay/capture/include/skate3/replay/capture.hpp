@@ -59,6 +59,19 @@ struct Actors {
     std::vector<std::array<float, 12>> looks; // viewer::DebugViewer::extra_actor_looks
 };
 
+// ==== skater tags ==== a frame's tags as a demo's "tags" note keeps them: "<whom>:<line>,..." ("-": none).
+inline std::string tags_text(const viewer::SkaterTags& tags) {
+    std::string out;
+    for (const auto& [whom, line] : tags) out += (out.empty() ? "" : ",") + std::to_string(whom) + ':' + std::to_string(line);
+    return out.empty() ? "-" : out;
+}
+inline viewer::SkaterTags tags_from_text(const std::string& text) {
+    viewer::SkaterTags out;
+    std::istringstream list(text);
+    for (std::uint32_t whom = 0, line = 0; list >> whom && list.get() == ':' && list >> line; list.get()) out.emplace_back(whom, line);
+    return out;
+}
+
 struct Sample {
     double time = 0.0;  // the recording clock (s): the simulation tick's time, tick * step, plus the recording's offset
     bool cut = false;   // reset / teleport this frame: not blended from the previous sample (wasTeleported)
@@ -72,6 +85,7 @@ struct Sample {
     ExtraPtr extra, extra_prev;
     float extra_percent = 1.f;
     std::uint64_t tick = 0; // HOST (Community Edition): the run's history tick this frame shows (Recorder::stamp), for a clip's track
+    viewer::SkaterTags tags; // ==== skater tags ==== over whom this frame had one (stamp)
 };
 
 namespace math {
@@ -389,6 +403,7 @@ public:
         }
         Sample s{time, cut, snapshot, joints, camera, hips, actors()};
         s.tick = next_tick_;
+        s.tags = next_tags_;
         if (extra) s.extra = extra(samples_.empty());
         samples_.push_back(std::move(s));
         while (samples_.size() > capacity_) samples_.pop_front();
@@ -428,7 +443,7 @@ public:
     }
     void clear() { samples_.clear(); offset_ = 0.0; own_.reset(); } // DataSysMan::ResetSystem 0x82726B68 (StateReplay leave 0x8271BE40)
     // HOST (Community Edition): the history tick the next captured frame shows (a clip's track takes the frames of its ticks).
-    void stamp(std::uint64_t tick) { next_tick_ = tick; }
+    void stamp(std::uint64_t tick, viewer::SkaterTags tags = {}) { next_tick_ = tick; next_tags_ = std::move(tags); }
     // The frames that show history ticks [from, to), in order (a clip's track).
     std::vector<Sample> range(std::uint64_t from, std::uint64_t to) const {
         std::vector<Sample> out;
@@ -487,6 +502,7 @@ public:
         Sample out;
         out.time = t;
         out.tick = f < 0.5f ? a.tick : b.tick; // HOST: the history tick nearest the playhead (the controller cam's inputs)
+        out.tags = f < 0.5f ? a.tags : b.tags;
         out.extra = b.extra;
         out.extra_prev = a.extra;
         out.extra_percent = f;
@@ -558,6 +574,7 @@ private:
     std::size_t capacity_ = kFrames;
     std::uint64_t loads_ = 0; // ==== replay studio ==== loads()
     std::uint64_t next_tick_ = 0;
+    viewer::SkaterTags next_tags_;
     std::optional<std::pair<std::deque<Sample>, double>> own_; // HOST: the game's recording (and its offset_) while a loaded one shows
 };
 

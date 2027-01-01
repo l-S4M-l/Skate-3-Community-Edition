@@ -84,7 +84,8 @@ def test_game_tab_and_developer_tab_split_the_file(qtbot, tmp_path: Path) -> Non
     for panel in (game, dev):
         qtbot.addWidget(panel); panel.set_file(path)
     # verbose_log: an older file gets the Verbose logging switch among the game's own settings (GAME_KEYS_ADDED): Settings > Game
-    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys"}
+    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys",
+                           "online_custom_item_mb", "online_custom_mesh_triangles"}
     # gpu_limit_on: an older [dev] section gets the GPU limit switch added (game_settings_panel.DEV_KEYS_ADDED)
     assert _keys(dev) == {"speed_wobble_strength", "input_delay_ms", "gpu_limit_on"}
     assert "max_fps = 300\n# Verbose logging" in path.read_text(encoding="utf-8") and path.read_text(encoding="utf-8").count("verbose_log") == 1
@@ -105,7 +106,8 @@ def test_config_only_keys_have_no_switch(qtbot, tmp_path: Path) -> None:
     assert GameSettings(path).load().find("", "road_camera").value == "off"
     game = GameSettingsPanel()
     qtbot.addWidget(game); game.set_file(path)
-    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
+    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys",
+                           "online_custom_item_mb", "online_custom_mesh_triangles"}  # (from verbose_log on: added to an older file, GAME_KEYS_ADDED)
 
 
 def test_vulkan_version_is_a_choice(qtbot, tmp_path: Path) -> None:
@@ -138,6 +140,22 @@ def test_physics_the_game_wrote_is_a_choice(qtbot, tmp_path: Path) -> None:
     assert any(w.currentText() == "Skate 2" for w in panel.findChildren(QComboBox))
 
 
+def test_custom_item_limits_are_numbers(qtbot, tmp_path: Path) -> None:
+    """The two limits on other players' custom items (added to an older file): 1 to 30 MB and 1,000 to 200,000 triangles, in Online."""
+    from PyQt5.QtWidgets import QSpinBox
+    from gui.game_settings_panel import GameSettingsPanel
+    path = tmp_path / "config.ini"
+    path.write_text(CONFIG, encoding="utf-8")
+    panel = GameSettingsPanel()
+    qtbot.addWidget(panel); panel.set_file(path)
+    boxes = {(w.minimum(), w.maximum()): w for w in panel.findChildren(QSpinBox)}
+    size, triangles = boxes[1, 30], boxes[1000, 200000]
+    assert size.text() == "30 MB" and triangles.value() == 200000
+    size.setValue(12); triangles.setValue(50000)
+    written = GameSettings(path).load()
+    assert written.find("", "online_custom_item_mb").value == "12" and written.find("", "online_custom_mesh_triangles").value == "50000"
+
+
 def test_names_and_lines_do_not_repeat_themselves() -> None:
     from backend.game_settings import Setting
     from gui.game_settings_panel import _title_and_text
@@ -168,6 +186,7 @@ def test_picture_settings_are_the_games_video_settings(tmp_path: Path) -> None:
         "msaa": ("Anti-aliasing", "number", (1, 8), ("1", "2", "8")),
         "colour_grade": ("Colour grade", "switch", (None, None), ("off", "on")),
         "classic_effects": ("Classic effects", "switch", (None, None), ("on", "off")),
+        "motion_blur": ("Motion blur", "switch", (None, None), ("on", "off")),
         "vulkan": ("Vulkan version", "choice", (None, None), ("vulkan_1_3", "vulkan_1_2", "auto")),
         "max_fps": ("Frame-rate cap", "number", (None, None), ("0", "500")),
         "vsync": ("VSync", "switch", (None, None), ("off", "on")),
@@ -290,3 +309,20 @@ def test_the_search_finds_a_category_by_its_name(qtbot, tmp_path: Path) -> None:
     path = tmp_path / "config.ini"; path.write_text(CONFIG, encoding="utf-8")
     panel = GameSettingsPanel(); qtbot.addWidget(panel); panel.set_file(path)
     assert filter_setting_rows(panel, "performance") == 2 and filter_setting_rows(panel, "nothing like it") == 0  # max_fps and vulkan
+
+
+def test_a_change_told_after_the_panel_is_gone_does_no_harm(qtbot, tmp_path: Path) -> None:
+    """config.ini changed by the game shows in the open panel, also the first change after the panel added the keys an older file lacks;
+    told just after the panel was thrown away, it crashed the launcher."""
+    import gc
+    from PyQt5.QtWidgets import QApplication, QSpinBox
+    from gui.game_settings_panel import GameSettingsPanel
+    path = tmp_path / "config.ini"; path.write_text("# Max frames per second.\nmax_fps = 60\n", encoding="utf-8")
+    panel = GameSettingsPanel(); qtbot.addWidget(panel); panel.set_file(path)
+    whole = path.read_text(encoding="utf-8"); assert "vulkan = " in whole  # (a key it added)
+    path.write_text(whole.replace("max_fps = 60", "max_fps = 77"), encoding="utf-8")
+    qtbot.waitUntil(lambda: any(w.value() == 77 for w in panel.findChildren(QSpinBox)))
+    for fps in range(80, 90):
+        gone = GameSettingsPanel(); gone.set_file(path); gone.show(); QApplication.processEvents()
+        path.write_text(whole.replace("max_fps = 60", f"max_fps = {fps}"), encoding="utf-8")
+        gone.deleteLater(); del gone; gc.collect(); QApplication.processEvents()

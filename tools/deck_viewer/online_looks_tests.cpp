@@ -69,6 +69,19 @@ int main() {
         board.reset(1, "own");
         check(board.swapping().empty() && board.swap_landed(true).empty() && board.slot(0).shown == "own", "a scene's swap ends with it");
     }
+    { // the Replay Editor: what a player wore at the playhead
+        online_looks::WornLog log;
+        check(!log.at(0, 50), "nobody was on the puppet");
+        log.put({10, 0, 7, 1, "a", {}});
+        log.put({20, 1, 8, 2, "b", {}});
+        log.put({100, 0, 7, 3, "a", {}});
+        log.put({200, 0, 9, 4, "c", {}});
+        check(log.at(0, 5)->look_serial == 1 && log.at(0, 99)->look_serial == 1, "the first outfit up to the change");
+        check(log.at(0, 100)->look_serial == 3 && log.at(0, 199)->look_serial == 3, "the next one from the tick of the change");
+        check(log.at(0, 5000)->user_id == 9 && log.at(1, 5000)->user_id == 8, "another player on the puppet, and the other puppet's own");
+        for (std::uint64_t k = 0; k < 300; ++k) log.put({300 + k, 0, 9, 10 + k, "c", {}});
+        check(log.at(0, 0) && log.at(0, 1000)->look_serial == 309, "it keeps the newest");
+    }
     std::printf(failures ? "%d check(s) failed\n" : "online looks: all checks passed\n", failures);
     return failures ? 1 : 0;
 }

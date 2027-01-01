@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Resource-only adapter for owned translated world pixel programs. Output is private."""
 import argparse
+import ast
+import collections
 import hashlib
 import json
 import re
@@ -150,6 +152,85 @@ def program_id(name):
     value=2166136261
     for b in name.encode(): value=((value^b)*16777619)&0xffffffff
     return value
+
+WIDTH = {'float': 1, 'vec2': 2, 'vec3': 3, 'vec4': 4}
+
+
+class Steps:
+    """How far a texture coordinate of a translated program moves from one pixel to the next: the chain rule over the lines that made it, down to the
+    program's inputs (map.frag s3_step_dx / _dy). What came from a texture or a branch counts as standing still."""
+    def __init__(self, name, code):
+        self.name, self.defs, self.width_of = name, collections.defaultdict(list), {}
+        for at, line in enumerate(code.split('\n')):
+            if declared := re.match(r'^\s*(?:s3_precise )?(float|vec[234]) (_\d+)\b', line): self.width_of[declared[2]] = WIDTH[declared[1]]
+            if m := re.match(r'^\s*(?:s3_precise )?(?:\w+ )?(_\d+|xe_var_registers\[\d+\]) = (.+);$', line): self.defs[m[1]].append((at, m[2]))
+
+    def width(self, e):
+        if isinstance(e, ast.Attribute): return len(e.attr)
+        if isinstance(e, ast.Name): return self.width_of.get(e.id, 1)
+        if isinstance(e, ast.Subscript): return 4
+        if isinstance(e, ast.UnaryOp): return self.width(e.operand)
+        if isinstance(e, ast.BinOp): return max(self.width(e.left), self.width(e.right))
+        if isinstance(e, ast.Call): return WIDTH.get(e.func.id) or max([1] + [self.width(a) for a in e.args])
+        return 1
+
+    def part(self, text, k, at):
+        """Component k of an expression at line `at`: its value and its step (`@`: x or y), each None where it has none to name."""
+        try: return self.walk(ast.parse(text, mode='eval').body, k, at)
+        except SyntaxError: return None, None # (a ? b : c)
+
+    def walk(self, e, k, at):
+        if isinstance(e, ast.Constant): return repr(e.value), None
+        if isinstance(e, ast.Attribute): return self.walk(e.value, 'xyzw'.index(e.attr[k]), at)
+        if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.USub):
+            value, step = self.walk(e.operand, k, at)
+            return value and f'(-{value})', step and f'(-{step})'
+        if isinstance(e, ast.BinOp) and type(e.op) in (ast.Add, ast.Sub, ast.Mult):
+            (a, da), (b, db) = (self.walk(x, k if self.width(x) > 1 else 0, at) for x in (e.left, e.right))
+            op = {ast.Add: '+', ast.Sub: '-', ast.Mult: '*'}[type(e.op)]
+            value = a and b and f'({a} {op} {b})'
+            if op != '*': return value, f'({da} {op} {db})' if da and db else da or (db and ('' if op == '+' else '-') + db)
+            if da and db: # a UV times a number of the material's that came as an interpolator; else a parallax: left out
+                da, db = da if 's3_step_@[0]' in da and 's3_step_@[0]' not in db else None, db if 's3_step_@[0]' in db and 's3_step_@[0]' not in da else None
+            if (da and not b) or (db and not a): raise ValueError(f'{self.name}: a texture coordinate times what has no name there')
+            return value, f'({da} * {b})' if da else db and f'({db} * {a})'
+        if isinstance(e, ast.Call):
+            if re.match(r's3_z\d$', e.func.id): return self.walk(e.args[1], k, at)
+            if e.func.id not in WIDTH: return None, None
+            for a in e.args:
+                if len(e.args) == 1 and self.width(a) == 1: return self.walk(a, 0, at)
+                if k < self.width(a): return self.walk(a, k, at)
+                k -= self.width(a)
+        if isinstance(e, ast.Name):
+            value = e.id + ('.' + 'xyzw'[k] if self.width_of.get(e.id, 1) > 1 else '')
+            return value, self.part(self.defs[e.id][0][1], k, self.defs[e.id][0][0])[1] if len(self.defs[e.id]) == 1 else None
+        if isinstance(e, ast.Subscript):
+            n = e.slice.value
+            if e.value.id == 'c': return f'c[{n}].' + 'xyzw'[k], None
+            if e.value.id == 'inputs': # (an interpolator's w is a number of the material's, but where two UVs share one)
+                flat = k == 3 and n not in (0, 5) and not self.name.startswith('skate1_')
+                return f'inputs[{n}].' + 'xyzw'[k], None if flat else f's3_step_@[{n}].' + 'xyzw'[k]
+            before = [d for d in self.defs[f'xe_var_registers[{n}]'] if d[0] < at]
+            return self.part(before[-1][1], k, before[-1][0]) if before else (None, None)
+        return None, None
+
+
+def early_gradients(name, code):
+    """Each read of a texture takes the gradients worked out before the program switch, not its own: an RTX 50 loses the graphics card over a read that
+    finds its own mip inside the switch, and over gradients taken in there (map.frag s3_early_mips). A cube map's is map.frag's own affair."""
+    samplers = dict(re.findall(r'#define (xe_sampler\w+) (.+)', code))
+    steps = Steps(name, code)
+    def ahead(at, m):
+        if m[1] in ('cube', 'csm', 's2csm', 'atlas', 'lightmap'): return m[0] # (the others' macros read level 0 or nothing)
+        made = [d for d in steps.defs[m[5]] if d[0] < at][-1]
+        xy = [steps.part(made[1], k, made[0])[1] for k in (0, 1)]
+        if not all(xy) and samplers[m[4]] != 'samplers[1]': # (that one reads level 0 whatever the step)
+            raise ValueError(f'{name}: a texture read at a place that does not move with the screen')
+        dx, dy = ('vec2(' + ', '.join(s or '0.0' for s in xy).replace('@', axis) + ')' for axis in ('dx', 'dy'))
+        return f's3_world_{m[1] + "_" if m[1] else ""}{m[2]}({m[3]}, {m[5]}, {dx}, {dy})'
+    read = re.compile(r's3_world_(?:(\w+?)_)?(tex|grad)\((sampler\w+\(\w+, (\w+)\)), (_\d+), _\d+, _\d+\)')
+    return '\n'.join(read.sub(lambda m: ahead(at, m), line) for at, line in enumerate(code.split('\n')))
+
 
 def adapt(name,meta,source,game=''):
     original=extract_body(source);body=original
@@ -309,7 +390,7 @@ def adapt(name,meta,source,game=''):
         extent='uint(size.x-1)' if name=='sky_defaultPS' and role=='i_specular' else 'uint(size.x-1)|(uint(size.y-1)<<13)'
         kind='samplerCube' if (SKATE1_ROLES.get(role,role) if game=='skate1_' else role)=='i_environment' else 'sampler2D'
         setup.append(f'{{ivec2 size=textureSize({kind}({image(role)},{sampler(role)}),0);fetch[{index}][{component}]=({extent});}}')
-    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), name_idioms(fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n'))+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id((game.rstrip('_')+'/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
+    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), early_gradients(game+name,name_idioms(fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n')))+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id((game.rstrip('_')+'/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('bundle',type=Path);p.add_argument('output',type=Path)

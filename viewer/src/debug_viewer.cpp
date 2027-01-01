@@ -1382,7 +1382,7 @@ struct DebugViewer::Impl {
     std::vector<RibbonBatch> draw_ribbon_batches;
     std::vector<SplineBlock> draw_splines;
     std::vector<NeonPath> draw_neon_paths;
-    std::vector<LabelVertex> draw_labels;
+    std::vector<LabelVertex> draw_labels, draw_skater_labels;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> draw_board_changes;
     std::vector<FrameParams::ActorView> draw_actor_views;
     std::vector<std::array<float, 12>> draw_actor_looks;
@@ -1448,6 +1448,8 @@ struct DebugViewer::Impl {
         draw_params.neon_paths = draw_neon_paths;
         draw_labels.assign(p.park_labels.begin(), p.park_labels.end());
         draw_params.park_labels = draw_labels;
+        draw_skater_labels.assign(p.skater_labels.begin(), p.skater_labels.end());
+        draw_params.skater_labels = draw_skater_labels;
         draw_board_changes.assign(p.board_vertex_changes.begin(), p.board_vertex_changes.end());
         draw_params.board_vertex_changes = draw_board_changes;
         draw_actor_views.assign(p.actor_instances.begin(), p.actor_instances.end());
@@ -1541,6 +1543,9 @@ struct DebugViewer::Impl {
         auto mask = scene;
         mask.layer = render::Layer::skater_mask;
         mask.map_view = render::MapView::white; // no bloom, grade, depth of field, motion blur
+        std::vector<LabelVertex> white_labels(shown.skater_labels.begin(), shown.skater_labels.end()); // ==== skater tags ====
+        for (auto& v : white_labels) v.colour[0] = v.colour[1] = v.colour[2] = 1.f;
+        mask.skater_labels = white_labels;
         mask.shadows.enabled = mask.deck_occlusion.enabled = false;
         mask.world_shadow.pass = mask.world_shadow.draw = mask.park_shadow.draw = false;
         mask.lens.tint[1] = 0.f; // the lens and the fisheye bend the mask as they bend the picture, without their vignettes
@@ -1555,6 +1560,7 @@ struct DebugViewer::Impl {
         auto hud = mask;
         hud.layer = render::Layer::hud;
         hud.show_map = hud.show_skater = hud.show_board = false;
+        hud.skater_labels = {};
         hud.lens.enabled = hud.replay_fx.enabled = false;
         hud.mirrored = false;
         hud.ui = params.ui;
@@ -1627,6 +1633,7 @@ struct DebugViewer::Impl {
     // ==== Classic Look ==== (assets/classic_look.hpp, classic_view.hpp; docs/MODDING.md) set_presentation_motion (one frame), the effects'
     // state, the picked game's cube while one is on screen, and the map's own LUT to go back to.
     PresentationMotion presentation_motion;
+    bool motion_blur = false; // ==== motion blur ==== set_motion_blur
     ClassicEffects classic_effects;
     std::shared_ptr<const assets::Skate1ColourLayer> skate2_bloom_layer;
     std::shared_ptr<const assets::SkateTexture> classic_own_lut, classic_cube;
@@ -2035,6 +2042,72 @@ struct DebugViewer::Impl {
     std::vector<SplineBlock> ribbon_splines; // set_ribbon_splines (spline_defaultVS constants)
     std::vector<NeonPath> neon_paths;        // set_neon_paths
     std::vector<LabelVertex> park_labels;    // set_park_labels (the skate.Park ribbon labels)
+    // ==== skater tags ==== (set_skater_tags, set_tag_lines) and this frame's: everyone's labels but the player's, and his
+    SkaterTags skater_tags;
+    std::vector<std::pair<std::uint32_t, std::vector<LabelVertex>>> tag_lines;
+    std::vector<LabelVertex> shown_labels, player_labels;
+    // A posed skin's hips: where the bind has that joint, through its pose.
+    static std::optional<Vec3> hips_of(const assets::SkaterModel& model, const std::vector<Mat4>& poses) {
+        if (!model.skin || poses.empty() || poses.size() != model.skin->joint_names.size() || poses.size() != model.skin->inverse_bind.size()) return {};
+        std::size_t at = 0;
+        for (std::size_t j = poses.size(); j-- > 0;) {
+            std::string n = model.skin->joint_names[j];
+            for (auto& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            if (n == "HIPS" || n == "PELVIS") at = j;
+        }
+        const auto& b = model.skin->inverse_bind[at];
+        const auto& m = poses[at];
+        std::array<float, 3> p{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const float* c = b.data() + 4 * k;
+            p[k] = -(c[0] * b[12] + c[1] * b[13] + c[2] * b[14]) / std::max(c[0] * c[0] + c[1] * c[1] + c[2] * c[2], 1e-12f);
+        }
+        return Vec3{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]};
+    }
+    // Over the head, and never out of the picture while any of the skater is in it: moved in from the edge (pixels of a 720-line picture, as
+    // font_label.vert lays them).
+    void place_tags(const FreeFlyCamera& from, float aspect) {
+        const Vec3 eye = from.position;
+        const Mat4 view = from.view_projection(aspect);
+        const auto on_screen = [&](Vec3 p) -> std::optional<std::array<float, 2>> { // x right, y down, from the middle
+            const float w = view[3] * p.x + view[7] * p.y + view[11] * p.z + view[15];
+            if (w < .05f) return {};
+            return std::array<float, 2>{(view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12]) / w * 360.f * aspect,
+                                        (view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13]) / w * 360.f};
+        };
+        shown_labels = park_labels;
+        player_labels.clear();
+        for (const auto& [whom, line] : skater_tags) {
+            const bool player = whom == tagged_player;
+            if (player ? !character || player_hidden : whom >= extra_actors.size() || !extra_actors[whom].model) continue;
+            const auto words = std::find_if(tag_lines.begin(), tag_lines.end(), [at = line](const auto& l) { return l.first == at; });
+            const auto hips = player ? hips_of(*character, character_poses) : hips_of(*extra_actors[whom].model, extra_actors[whom].poses);
+            if (words == tag_lines.end() || !hips) continue;
+            const float away = std::hypot(hips->x - eye.x, hips->y - eye.y, hips->z - eye.z), size = std::clamp(5.f / std::max(away, .1f), .3f, 1.f);
+            Vec3 at{hips->x, hips->y + 1.3f, hips->z};
+            if (!on_screen(at)) at = *hips;
+            float left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f, dx = 0.f, dy = -26.f; // (a line higher than an online name)
+            for (const LabelVertex& v : words->second)
+                left = std::min(left, v.offset[0] * size), right = std::max(right, v.offset[0] * size), top = std::min(top, v.offset[1] * size), bottom = std::max(bottom, v.offset[1] * size);
+            constexpr std::array<float, 3> body{-.9f, 0.f, .7f}; // feet, hips, head
+            const bool seen = std::any_of(body.begin(), body.end(), [&](float up) {
+                const auto p = on_screen({hips->x, hips->y + up, hips->z});
+                return p && std::abs((*p)[0]) < 360.f * aspect && std::abs((*p)[1]) < 360.f;
+            });
+            if (const auto p = on_screen(at); p && seen) {
+                const float x = (*p)[0], y = (*p)[1] - .123f * 360.f + dy, half = 360.f * aspect - 24.f;
+                dx = std::max(-half - x - left, std::min(0.f, half - x - right));
+                dy += std::max(-336.f - y - top, std::min(0.f, 336.f - y - bottom));
+            }
+            const float nearer = 1.f - std::min(.6f, .5f * away) / std::max(std::hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z), .1f); // (in front of his own head)
+            for (LabelVertex v : words->second) {
+                v.anchor[0] = eye.x + (at.x - eye.x) * nearer, v.anchor[1] = eye.y + (at.y - eye.y) * nearer, v.anchor[2] = eye.z + (at.z - eye.z) * nearer;
+                v.offset[0] = v.offset[0] * size + dx;
+                v.offset[1] = v.offset[1] * size + dy;
+                (player ? player_labels : shown_labels).push_back(v);
+            }
+        }
+    }
     render::ScreenBlur screen_blur;
     std::optional<TransformSnapshot> snapshot;
     std::unordered_map<std::uint32_t, BodyShape> shapes;
@@ -2290,7 +2363,7 @@ struct DebugViewer::Impl {
             try {
                 std::vector<render::RetailIsland> islands;
                 islands.reserve(lods.size());
-                std::size_t levels[3]{};
+                std::size_t levels[4]{}, blocks = 0;
                 for (const auto& l : lods) {
                     render::RetailIsland island;
                     island.first_triangle = l.first_triangle;
@@ -2300,14 +2373,17 @@ struct DebugViewer::Impl {
                     island.maximum = {l.maximum[0], l.maximum[1], l.maximum[2]};
                     island.lod_near = l.from_distance;
                     island.lod_far = l.to_distance;
+                    island.lod_block = l.block;
+                    island.lod_merged = l.merged;
                     islands.push_back(island);
-                    levels[std::min<std::uint32_t>(l.level, 2)] += l.triangle_count;
+                    levels[std::min<std::uint32_t>(l.level, 3)] += l.triangle_count;
+                    if (l.merged) blocks = l.block;
                 }
                 const auto used = attach_island_clusters(data, islands);
                 data.host_islands = true;
                 std::cout << "CUSTOM_MAP levels of detail: " << used << " of " << islands.size() << " runs, " << data.opaque_clusters.size() + data.blend_clusters.size()
                           << " clusters; triangles " << levels[0] << " full, " << levels[1] << " / " << levels[2] << " simplified (cells "
-                          << options.custom_map->file.lod_cell_size << " m)\n";
+                          << options.custom_map->file.lod_cell_size << " m), " << levels[3] << " more in " << blocks << " far blocks\n";
             } catch (const std::exception& e) {
                 data.opaque_clusters.clear();
                 data.blend_clusters.clear();
@@ -5028,7 +5104,9 @@ struct DebugViewer::Impl {
         params.bone_texture = hom_skeleton_texture;
         params.ribbon_splines = ribbon_splines;
         params.neon_paths = neon_paths;
-        params.park_labels = park_labels;
+        place_tags(camera, static_cast<float>(internal.width) / static_cast<float>(internal.height));
+        params.park_labels = shown_labels;
+        params.skater_labels = player_labels;
         params.mirrored = options.mirror_world; // ==== mirrored world ====
         params.screen_blur = screen_blur;
         params.debug_on_top = on_top;
@@ -5122,6 +5200,7 @@ struct DebugViewer::Impl {
         // SetParameters_MotionBlur's previous camera (research/park_editor/remaining.md 6.2.5): the host's camera one tick earlier, when
         // this frame draws the host's gameplay camera; otherwise the renderer keeps the previous drawn frame (HOST).
         params.has_motion_previous = false;
+        params.motion_blur = 0.f;
         // HOST A / B switch: SKATE3_MOTION_FRAME_PREVIOUS=1 keeps the previous drawn frame (the round-11 behaviour).
         static const bool frame_previous = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_MOTION_FRAME_PREVIOUS") == 0 && v && *v == '1'; std::free(v); return on; }();
         if (!frame_previous && gameplay_camera_previous && low_camera && camera.position.x == gameplay_camera.position.x &&
@@ -5133,6 +5212,7 @@ struct DebugViewer::Impl {
             previous.fov_y = camera.fov_y;
             previous.near_plane = camera.near_plane;
             params.has_motion_previous = true;
+            if (motion_blur) params.motion_blur = motion_blur_share(camera, previous, presentation_motion);
             params.motion_previous_view_projection =
                 previous.view_projection(static_cast<float>(internal.width) / static_cast<float>(internal.height));
         }
@@ -5589,7 +5669,7 @@ struct DebugViewer::Impl {
             q.debug_tested = {};
             q.debug_on_top = {};
             q.ribbons = {}; q.ribbon_batches = {}; q.ribbon_splines = {}; q.neon_paths = {};
-            q.park_gizmo = {}; q.park_labels = {};
+            q.park_gizmo = {}; q.park_labels = {}; q.skater_labels = {};
             q.ui = {};
             q.screen_blur.enabled = false; q.park_items.blur.enabled = false;
             q.bloom.enabled = false; q.bloom.native_output = false;
@@ -5839,6 +5919,7 @@ struct DebugViewer::Impl {
             if (world_only) {
                 q.layer = render::Layer::world;
                 q.bones = {}; q.bone_indices = {};
+                q.skater_labels = {};
             }
         }
         // The renderer takes this frame's posed_board changes in every draw call below; a held presentation draws nothing and keeps them.
@@ -6029,6 +6110,7 @@ void DebugViewer::set_board_hidden(bool hidden) { impl_->board_hidden = hidden; 
 bool DebugViewer::map_picture_plain() const { return impl_->renderer && impl_->renderer->map_picture_plain(); } // ==== right picture ====
 float DebugViewer::shader_compile_progress() const { return impl_->renderer ? impl_->renderer->shader_compile_progress() : -1.f; } // ==== shader notice ====
 void DebugViewer::set_colour_grade(bool enabled) { if (impl_->renderer) impl_->renderer->set_colour_grade_enabled(enabled); }
+void DebugViewer::set_motion_blur(bool on) { impl_->motion_blur = on; }
 void DebugViewer::follow(std::optional<std::uint32_t> id) {
     impl_->follow_id = id;
     if (!id) impl_->low_camera = false;
@@ -6572,6 +6654,14 @@ void DebugViewer::set_render_resolution(const render::RenderResolution& r) { // 
     impl_->options.resolution = r;
     if (impl_->renderer) impl_->renderer->set_resolution(r);
 }
+const render::RenderResolution& DebugViewer::render_resolution() const { return impl_->options.resolution; }
+void DebugViewer::set_max_anisotropy(float most) {
+    impl_->options.max_anisotropy = most;
+    if (!impl_->renderer) return;
+    impl_->join_render();
+    impl_->renderer->set_max_anisotropy(most);
+}
+float DebugViewer::max_anisotropy() const { return impl_->options.max_anisotropy; }
 std::array<std::uint32_t, 2> DebugViewer::output_size() const {
     return impl_->renderer ? std::array<std::uint32_t, 2>{impl_->renderer->width(), impl_->renderer->height()} : std::array<std::uint32_t, 2>{};
 }
@@ -6594,6 +6684,12 @@ void DebugViewer::set_decoration_cards(std::vector<RibbonVertex>& vertices, std:
 void DebugViewer::set_park_gizmo(std::vector<RibbonVertex> vertices) { impl_->park_gizmo = std::move(vertices); }
 void DebugViewer::set_ribbon_splines(std::vector<SplineBlock> blocks) { impl_->ribbon_splines = std::move(blocks); }
 void DebugViewer::set_neon_paths(std::vector<NeonPath> paths) { impl_->neon_paths = std::move(paths); }
+void DebugViewer::set_skater_tags(SkaterTags tags) { impl_->skater_tags = std::move(tags); }
+std::uint32_t DebugViewer::player_tag() const {
+    for (const auto& [whom, line] : impl_->skater_tags) if (whom == tagged_player) return line;
+    return 0;
+}
+void DebugViewer::set_tag_lines(std::vector<std::pair<std::uint32_t, std::vector<LabelVertex>>> lines) { impl_->tag_lines = std::move(lines); }
 void DebugViewer::set_park_labels(std::vector<LabelVertex> vertices) {
     if (impl_->options.mirror_world) for (auto& v : vertices) v.offset[0] = -v.offset[0]; // ==== mirrored world ==== readable in the flipped picture
     impl_->park_labels = std::move(vertices);

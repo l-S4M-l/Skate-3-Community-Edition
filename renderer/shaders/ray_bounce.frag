@@ -11,6 +11,7 @@
 // ray_history.frag and ray_smooth.frag make the few paths a pixel into an even light. Takes the place of host_dynamic_light's sky term (map.frag s3_ray_bounce).
 #include "frame_block.glsl"
 #include "host_lamp_reach.glsl"
+#include "host_outdoors.glsl"
 #include "ray_scene.glsl"
 #include "ray_shade.glsl"
 #include "ray_emitters.glsl"

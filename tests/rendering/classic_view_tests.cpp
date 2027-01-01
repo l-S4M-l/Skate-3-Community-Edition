@@ -49,6 +49,25 @@ ClassicFrame skate1() {
     return f;
 }
 
+// ==== motion blur ==== the same length of time is smeared at any frame rate, and never across a cut
+void check_motion_blur() {
+    render::FreeFlyCamera before, now;
+    viewer::PresentationMotion motion;
+    check(viewer::motion_blur_share(now, before, motion) == 0.f, "a view that stands still has no motion blur");
+    now.position.z = 0.2f;
+    check(std::abs(viewer::motion_blur_share(now, before, motion) - 0.5f) < 1e-4f, "half of a tick's way");
+    now.position.z = 0.05f, motion.camera_seconds = 1.f / 240.f;
+    check(std::abs(viewer::motion_blur_share(now, before, motion) - 2.f) < 1e-4f, "twice a 240th's: the same way");
+    motion.cut = true;
+    check(viewer::motion_blur_share(now, before, motion) == 0.f, "none on a teleport");
+    motion.cut = false, now.position.z = 6.f;
+    check(viewer::motion_blur_share(now, before, motion) == 0.f, "none when the view is somewhere else");
+    now.position.z = 0.f, now.yaw = 0.1f;
+    check(viewer::motion_blur_share(now, before, motion) > 0.f, "turning blurs");
+    now.yaw = 1.f;
+    check(viewer::motion_blur_share(now, before, motion) == 0.f, "a view the other way is a cut");
+}
+
 void check_skate2() {
     ClassicEffects effects;
     const auto f = skate2();
@@ -181,6 +200,7 @@ void check_load() {
 } // namespace
 
 int main() {
+    check_motion_blur();
     check_skate2();
     check_bloom_switch();
     check_off();

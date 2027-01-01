@@ -229,6 +229,7 @@ struct BoardGroundObservation {
     // Per-part in_contact (wheels 0..3, trucks 4 / 5, deck 6) as FillPhysOut 82C02A80 publishes them:
     // Collision 3296..3299 / 3472 / 3475 / 3477. nullopt (--host-board-contacts): the lab contact list.
     std::optional<std::array<bool, 7>> part_contact;
+    std::optional<bool> trucks_or_deck; // 3472 / 3475 where they are not the parts' own
 };
 
 // The grind states' Reckoning call of the completed physics tick (made by this

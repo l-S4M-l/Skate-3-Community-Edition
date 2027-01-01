@@ -41,8 +41,9 @@ constexpr std::array skipped_files{
     "src/main.cpp", "viewer/src/main.cpp", "viewer/src/startup_preview.cpp", "viewer/src/startup_movie.hpp",
     "viewer/examples/physics_debug_demo.cpp",
 };
-// Win32 calls on device paths (HID interfaces) and named pipes (Discord's \\.\pipe\discord-ipc-N), not files.
-constexpr std::array win32_exempt_files{"src/input/hid_win32.cpp", "tools/deck_viewer/discord_presence.hpp"};
+// Win32 calls on device paths (HID interfaces) and named pipes (Discord's \\.\pipe\discord-ipc-N), not files. crash_report.cpp takes
+// long_path() of its folder and log once, in install: it needs the heap, which a crash may not have.
+constexpr std::array win32_exempt_files{"src/input/hid_win32.cpp", "tools/deck_viewer/discord_presence.hpp", "tools/deck_viewer/crash_report.cpp"};
 
 constexpr std::array stream_types{"ifstream", "ofstream", "fstream"};
 constexpr std::array disk_ops{

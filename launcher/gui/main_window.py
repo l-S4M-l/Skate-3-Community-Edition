@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import ctypes
+import html
+import logging
+import time
+from ctypes import wintypes
 from pathlib import Path
 
-import html
-
+from packaging.version import Version
 from PyQt5.QtCore import QByteArray, QDir, QEasingCurve, QEvent, QFileSystemWatcher, QObject, QPropertyAnimation, QRunnable, QSize, QThreadPool, QTimer, Qt, QUrl, pyqtSignal
-from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QImageReader, QMouseEvent, QPixmap, QResizeEvent
+from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QImageReader, QPixmap, QResizeEvent
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView,
-                             QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollBar, QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
-from backend import cosmetics, hotkeys
+from backend import cosmetics, crash_report, hotkeys
 from backend.cosmetics import COSMETICS_TYPE
 from backend.replay_fx import REPLAY_FX_TYPE, summary_of as replay_fx_summary
 from backend.tas import TAS_TYPE
@@ -19,13 +23,14 @@ from backend.hd_textures import HD_TEXTURES_TYPE
 from backend.challenges import CHALLENGES_TYPE
 from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
-from backend.errors import ConfirmationRequired, LauncherError, ValidationError
+from backend.errors import AlreadyInstalled, ConfirmationRequired, LauncherError, ValidationError
+from backend.models import ModMetadata
 from backend.play_time import PlayTime, format_duration, format_last_played
 from backend.custom_maps import PACK as MAP_PACK
 from backend.reel import DEMO, REPLAY
 from backend.services import Services
 from generated.mainui import Ui_MainWindowForm
-from . import ui_scale
+from . import mod_pages, ui_scale
 from .controllers_page import ControllersPage, input_configs_for
 from .cosmetic_builder_page import CosmeticBuilderPage
 from .export_assets_page import ExportAssetsPage
@@ -33,6 +38,7 @@ from .cfss_importer_page import CfssImporterPage
 from .saved_skaters_page import SavedSkatersPage
 from .reel_page import ReelPage
 from .custom_maps_page import CustomMapsPage
+from .crash_report_dialog import show_crash_report, show_problem_report
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .icons import INK, icon
@@ -44,21 +50,23 @@ from .tray import TrayController
 from .widgets import (SCROLLBAR_WIDTH, GutterScrollArea, PhotoPen, SettingsCard, StatusLine, ToggleSwitch, filter_setting_rows, scroll_area,
                       section_title, setting_row)
 
+log = logging.getLogger(__name__)
+
 MOD_FILTERS = ("all", "enabled", "builtin", "installed")  # the Mods page's All / Enabled / Built in / Installed buttons
 # ==== support ==== the launch page's orange Support us button (user, 2026-12-09) opens this in the browser
 SUPPORT_URL = "https://ko-fi.com/skate3community"
 # ==== mods list ==== [mods] switches the game's own Mods list does not show (modding/src/builtin_mods.cpp), so no card here either:
-# Clean Replays still runs but is unlisted (user, 2026-12-08); Regular Board Catch and Skater Trail were taken out (the game drops
-# their keys at its next start, playtest_config::retired_mod_keys; a config.ini read before that still has them).
-UNLISTED_BUILTIN_MODS = {"clean_replays", "regular_board_catch", "skater_trail"}
+# Clean Replays still runs but is unlisted (user, 2026-12-08); Regular Board Catch and Skater Trail were taken out and HUD Style is a row
+# of Classic Look (the game drops their keys at its next start, playtest_config::retired_mod_keys; a config.ini read before that still has them).
+UNLISTED_BUILTIN_MODS = {"clean_replays", "regular_board_catch", "skater_trail", "hud_style"}
 # the game's mods that draw nothing without a pack: [mods] key -> (the pack's mod type, the game's folder for it, its name)
 PACK_MODS = {"weather": (WEATHER_TYPE, weather_folder, "Weather Pack"), "christmas": (CHRISTMAS_TYPE, christmas_folder, "Christmas Pack")}
-# ==== mods list ==== HUD Options: the game lists HUD Colours, HUD Style and Movable HUD as one card whose page opens each (user,
-# 2026-12-08 / 09); so does this page (user, 2026-12-09: "Group them"): one card with an arrow, its details a switch for each.
+# ==== mods list ==== HUD Options: the game lists HUD Colours, Movable HUD and Classic Look as one card whose page opens each (user,
+# 2026-12-08 / 31); so does this page (user, 2026-12-09: "Group them"): one card with an arrow, its details a switch for each.
 HUD_OPTIONS_ID = "builtin-group:hud_options"
-HUD_OPTIONS_MODS = ("hud_colours", "hud_style", "movable_hud")
-HUD_OPTIONS_SUMMARY = ("HUD Colours, HUD Style and Movable HUD: recolour the HUD and the menus, Skate 3's, 2's or 1's HUD, move and size "
-                       "every part of the HUD.")
+HUD_OPTIONS_MODS = ("hud_colours", "movable_hud", "classic_look")
+HUD_OPTIONS_SUMMARY = ("Classic Look, HUD Colours and Movable HUD: Skate 3's, 2's or 1's HUD, colours and camera, recolour the HUD and the "
+                       "menus, move and size every part of the HUD.")
 # ==== PB Leaderboard ==== a built-in mod's own switches (its page in the game, Game Settings > Mods > <mod>) on its card's details too
 # (user, 2026-12-11: "where is the toggle to turn on and off auto demo pbs"): config key -> (mod id, [(storage key, name, line)]). The
 # game reads them from the mod's storage at each run (viewer/examples/pb_book.hpp pb::setting); both start on.
@@ -87,13 +95,14 @@ class MainWindow(QMainWindow):
     game_exited = pyqtSignal(int)
     discord_join = pyqtSignal(str)  # ==== discord invites ==== a friend's invite accepted in Discord (from its thread): the game's join secret
     install_progress = pyqtSignal(str, int)  # what the import is doing, percent (from the import's thread)
-    EDGE = 7
-    SETTINGS_PAGE, CONTROLLERS_PAGE = 3, 4  # main.ui's pages: home, mods, profiles, settings, controllers
+    EDGE, CORNER = 7, 16  # the window's border: how far in it can be grabbed, and how far along an edge its corners reach
+    MODS_PAGE, SETTINGS_PAGE, CONTROLLERS_PAGE = 1, 3, 4  # main.ui's pages: home, mods, profiles, settings, controllers
 
     def __init__(self, services: Services):
         super().__init__()
         self.services = services; self.selected_mod = ""; self.force_exit = False; self.details_animation = None
         self.pool = QThreadPool.globalInstance(); self.last_verification = None
+        self._launched_at, self._crashes_shown, self._crash_made = 0.0, set(), None  # ==== crash report ====
         self.discord = None  # ==== discord ==== the launcher's Discord status (start_discord_status: main.py, never the tests)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -119,10 +128,11 @@ class MainWindow(QMainWindow):
         # only the Controllers page scales itself to fit (gui/ui_scale.py); every other page and the sidebar stay full size
         self.ui_scale = 1.0; self._ui_needs = {}; self.scaler = ui_scale.WindowScaler(self.ui.controllersPage, self._base_qss)
         self._fit_timer = QTimer(self); self._fit_timer.setSingleShot(True); self._fit_timer.setInterval(40); self._fit_timer.timeout.connect(self._fit_ui_scale)
-        self._connect(); self.clear_mod_details(); self.tray = TrayController(self, self.launch_game, services.paths.resources)
+        self._connect(); self.clear_mod_details(); self.tray = TrayController(self, self.launch_game, services.paths.resources); self.tray.set_on(self.tray_box.isChecked())
         self.watcher = QFileSystemWatcher([str(services.paths.data), str(services.paths.profiles), str(services.paths.mods)], self)
-        self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self.refresh)
-        self.watcher.directoryChanged.connect(lambda _: self._refresh_timer.start())  # the window's own timer: none left once it closes
+        self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self._folders_changed)
+        # the window's own timer: none left once it closes. No lambda: told late, after the window is gone, it crashed the launcher
+        self.watcher.directoryChanged.connect(self._refresh_timer.start)
         self.game_exited.connect(self._on_game_exit)
         self.discord_join.connect(self._launch)
         self._restore_geometry(); self.refresh(); QTimer.singleShot(0, self.verify_async)
@@ -235,16 +245,26 @@ class MainWindow(QMainWindow):
         self.ui.rootLayout.setContentsMargins(edge, edge, edge, edge)
         self.titlebar.maximise.update()
 
-    def begin_edge_resize(self, global_pos) -> bool:
-        """A press within EDGE of the window's border (on the window or on the title strip / sidebar over it) resizes it."""
-        if self.isMaximized() or not hasattr(self.windowHandle(), "startSystemResize"):
-            return False
-        pos = self.mapFromGlobal(global_pos); x, y, w, h = pos.x(), pos.y(), self.width(), self.height(); edges = Qt.Edges()
-        if x <= self.EDGE: edges |= Qt.LeftEdge
-        elif x >= w - self.EDGE: edges |= Qt.RightEdge
-        if y <= self.EDGE: edges |= Qt.TopEdge
-        elif y >= h - self.EDGE: edges |= Qt.BottomEdge
-        return bool(edges) and bool(self.windowHandle().startSystemResize(edges))
+    # ==== resize ==== (user, 2026-12-30: "allow the launcher to be resized") the window draws its own frame, so Windows asks it
+    # where the border is; told so, Windows shows the arrows and resizes it from any edge or corner, whatever lies under the mouse
+    def nativeEvent(self, event_type, message):  # noqa: N802 (Qt)
+        if event_type == b"windows_generic_MSG":
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == 0x0084 and not (self.isMaximized() or self.isFullScreen()):  # WM_NCHITTEST
+                r = wintypes.RECT(); ctypes.windll.user32.GetWindowRect(wintypes.HWND(msg.hWnd), ctypes.byref(r))
+                x, y = (ctypes.c_short(msg.lParam >> n & 0xFFFF).value - at for n, at in ((0, r.left), (16, r.top)))  # (signed: a screen left of the main one)
+                ratio = self.devicePixelRatioF(); hit = self._border_at(x, y, r.right - r.left, r.bottom - r.top, ratio)
+                # (Home's scroll bar in a very short window lies on the border: it keeps the mouse)
+                if hit and not isinstance(self.childAt(int(x / ratio), int(y / ratio)), QScrollBar): return True, hit
+        return False, 0
+
+    def _border_at(self, x: int, y: int, width: int, height: int, ratio: float = 1.0) -> int:
+        """Windows' name for the border at a point of the window (HTLEFT 10 to HTBOTTOMRIGHT 17), 0 inside it; all in screen pixels."""
+        def side(at: int, size: int, reach: int) -> int: return 1 if at < reach * ratio else 2 if at >= size - reach * ratio else 0
+        row, column = side(y, height, self.EDGE), side(x, width, self.EDGE)
+        if row: column = side(x, width, self.CORNER)
+        elif column: row = side(y, height, self.CORNER)
+        return 9 + 3 * row + column if row or column else 0
 
     def _sidebar_drag(self, event: QEvent) -> bool:
         """The sidebar's empty space and logo move the window like the title strip (the strip is only above the page now)."""
@@ -252,8 +272,6 @@ class MainWindow(QMainWindow):
             self.titlebar.toggle_maximise(); return True
         if event.type() != QEvent.MouseButtonPress or event.button() != Qt.LeftButton:
             return False
-        if self.begin_edge_resize(event.globalPos()):
-            return True
         handle = self.windowHandle()
         return bool(handle is not None and hasattr(handle, "startSystemMove") and handle.startSystemMove())
 
@@ -263,15 +281,14 @@ class MainWindow(QMainWindow):
                     (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE), (self.saved_skaters_button, self.SAVED_SKATERS_PAGE),
                     (self.reel_button, self.REEL_PAGE), (self.custom_maps_button, self.CUSTOM_MAPS_PAGE)]
         names = ("home", "mods", "profiles", "settings", "controllers", "builder", "export", "import", "skaters", "reel", "map")
-        for (button, _), name in zip(self.nav, names): button.setIcon(icon(name, "#a6b0b6", on=INK)); button.setIconSize(QSize(18, 18))
-        for button, page in self.nav:
-            button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i)); button.setFocusPolicy(Qt.TabFocus)
+        for (button, page), name in zip(self.nav, names): self._add_nav(button, page, name)
         self.ui.manageProfilesButton.clicked.connect(lambda: self.navigate(2)); self.ui.playButton.clicked.connect(self.launch_game)
         self.ui.supportButton.setCursor(Qt.PointingHandCursor); self.ui.supportButton.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))
         self.ui.changeExeButton.clicked.connect(self.choose_executable); self.browse_exe_button.clicked.connect(self.choose_executable); self.verify_exe_button.clicked.connect(self.verify)
         self.exe_edit.editingFinished.connect(self.save_launch_settings); self.args_edit.editingFinished.connect(self.save_launch_settings)
         self.ui.profileCombo.currentIndexChanged.connect(self.select_profile); self.ui.importModButton.clicked.connect(self.import_mod)
         self.ui.gridButton.clicked.connect(lambda: self.set_mod_view("grid")); self.ui.listButton.clicked.connect(lambda: self.set_mod_view("list"))
+        self.report_button.clicked.connect(self.report_problem)
         self.open_logs_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.services.paths.logs))))
         self.ui.modSearch.textChanged.connect(self.refresh_mods); self.ui.modList.currentItemChanged.connect(self.show_mod)
         self.ui.modList.itemChanged.connect(self.mod_checkbox_changed)
@@ -280,7 +297,7 @@ class MainWindow(QMainWindow):
         self.ui.createProfileButton.clicked.connect(self.create_profile); self.ui.renameProfileButton.clicked.connect(self.rename_profile); self.ui.duplicateProfileButton.clicked.connect(self.duplicate_profile); self.ui.deleteProfileButton.clicked.connect(self.delete_profile)
         self.ui.importProfileButton.clicked.connect(self.import_profile); self.ui.exportProfileButton.clicked.connect(self.export_profile)
         self.ui.profilesList.itemActivated.connect(lambda item: self.services.profiles.select(item.data(Qt.UserRole)) or self.refresh())
-        self._install_queue: list[Path] = []
+        self._install_queue: list[Path] = []; self._new_mods: list[ModMetadata] = []
         self.install_bar = QProgressDialog("", None, 0, 100, self); self.install_bar.setWindowTitle("Importing"); self.install_bar.setMinimumWidth(440)
         self.install_bar.setMinimumDuration(500); self.install_bar.setAutoReset(False)  # (a small mod is in before it would show)
         self.install_bar.setWindowFlag(Qt.WindowCloseButtonHint, False); self.install_bar.reset()  # (a new one shows itself unasked)
@@ -325,10 +342,19 @@ class MainWindow(QMainWindow):
         card.add_row(setting_row("Launch options", "Extra command-line options for the game. Most players leave this empty.", self.args_edit, below=True))
         layout.addWidget(card); layout.addSpacing(2)
         layout.addWidget(section_title("Launcher"))
-        card = SettingsCard(); card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
+        self.report_button = QPushButton("Report a problem"); self.report_button.setMinimumWidth(170)
+        self.tray_box = ToggleSwitch(bool(self.services.settings.get("ui.tray"))); self.tray_box.toggled.connect(self._set_tray)
+        card = SettingsCard()
+        card.add_row(setting_row("Keep running in the tray", "On: the launcher hides next to the clock when you play or close it. Off: it stays open while you play, and closing it quits.",
+                                 self.tray_box))
+        card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
+        card.add_row(setting_row("Problem report", "A crash, low fps or a bug: makes a report you can read first. Nothing is sent by itself.", self.report_button))
         self._add_update_rows(card)
         layout.addWidget(card); layout.addStretch(1)
         tabs.addTab(scroll_area(launch, GutterScrollArea), "Launch"); tabs.setCurrentIndex(0)
+
+    def _set_tray(self, on: bool) -> None:
+        self.services.settings.set("ui.tray", on); self.tray.set_on(on)
 
     def _search_settings(self, text: str) -> None:
         tabs = self.ui.settingsTabs
@@ -473,7 +499,7 @@ class MainWindow(QMainWindow):
         self.force_exit = True; self.close(); QTimer.singleShot(0, self._exit_for_update)
 
     def _exit_for_update(self) -> None:
-        import logging, os
+        import os
         self.stop_discord_status(); logging.shutdown()
         os._exit(0)  # the new launcher waits for this process; its lock file is stale once this pid is gone (QLockFile)
 
@@ -525,10 +551,32 @@ class MainWindow(QMainWindow):
         self.custom_maps_button = QPushButton("Custom Maps")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.ui.modsButton) + 1, self.custom_maps_button)
         QWidget.setTabOrder(self.ui.modsButton, self.custom_maps_button)
+        self._mod_pages: list[tuple[QPushButton, QWidget]] = []; self._mod_pages_of: dict[str, int] = {}
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         self.testing_settings = GameSettingsPanel(developer=True)  # config.ini's [dev] keys
         layout.addWidget(self.testing_settings, 1)
         self.ui.settingsTabs.addTab(developer, "Developer")
+
+    # ==== mod pages ==== an installed plugin mod's own page (gui/mod_pages.py), under the launcher's; gone when the mod is removed
+    def _show_mod_pages(self, mods: dict) -> None:
+        now = {m.id: when for m in mods.values() if m.type == PLUGIN_TYPE and (when := mod_pages.written(self.services.paths.mods / m.id))}
+        if now == self._mod_pages_of: return
+        self._mod_pages_of = now; current = self.ui.pages.currentWidget()
+        for button, page in self._mod_pages:  # (the last ones of the stack: no other page's number changes)
+            if page is current: self.navigate(1)
+            self.nav.remove((button, self.ui.pages.indexOf(page))); page.close(); button.deleteLater(); page.deleteLater()
+        for button, page in self._mod_pages: self.ui.sideLayout.removeWidget(button); self.ui.pages.removeWidget(page)
+        self._mod_pages = []
+        for mod_id in now:
+            if (made := mod_pages.load(self.services.paths.mods / mod_id)) is None: continue
+            title, mark, page = made; button = QPushButton(title); index = self.ui.pages.addWidget(page)
+            self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.reel_button) + 1 + len(self._mod_pages), button)
+            self._mod_pages.append((button, page)); self._add_nav(button, index, mark)
+
+    def _add_nav(self, button: QPushButton, page: int, mark: str) -> None:
+        button.setIcon(icon(mark, "#a6b0b6", on=INK)); button.setIconSize(QSize(18, 18))
+        button.setCheckable(True); button.clicked.connect(lambda: self.navigate(page)); button.setFocusPolicy(Qt.TabFocus)
+        if (button, page) not in self.nav: self.nav.append((button, page))
 
     def _enable_imported_pack(self, mod_id: str) -> None: # ==== Saved Skaters ==== an imported skater's pack, on in the active profile
         self.services.mods.set_enabled(mod_id, self.services.settings.get("active_profile"), True, confirmed=True)
@@ -544,6 +592,9 @@ class MainWindow(QMainWindow):
         """The Controllers page in front (the game's F8 / `skate 3.exe -controller`), on `input_configs` when given."""
         if input_configs: self.controllers_override = Path(input_configs)
         self.refresh(); self.navigate(self.CONTROLLERS_PAGE); self.show_and_raise()
+
+    def _folders_changed(self) -> None:
+        if not self._install_queue: self.refresh()  # not while a mod goes in: its files are swapped meanwhile, and the import refreshes
 
     def refresh(self) -> None:
         settings = self.services.settings.load(); mods = self.services.mods.list(); profiles = self.services.profiles.list(); active = settings["active_profile"]
@@ -564,7 +615,7 @@ class MainWindow(QMainWindow):
             item.setData(PROFILE_NAME, p.name); item.setData(PROFILE_DETAIL, f"{count} installed mod{'' if count == 1 else 's'} enabled{hours}"); item.setData(PROFILE_ACTIVE, p.id == active)
             if p.id == active: item.setData(Qt.AccessibleTextRole, item.text() + ", active")
             if p.id == chosen: self.ui.profilesList.setCurrentItem(item)  # (the data folder's watcher refreshes while you choose)
-        self._update_profile_buttons()
+        self._update_profile_buttons(); self._show_mod_pages(mods)
         self.ui.profileCombo.setCurrentIndex(max(0, self.ui.profileCombo.findData(active))); self.ui.profileCombo.blockSignals(False)
         self.set_mod_view(settings["ui"].get("mod_view", "grid"), save=False)
         self.controllers.set_input_configs(self.controllers_override or input_configs_for(settings["game"]["executable"]))
@@ -906,6 +957,15 @@ class MainWindow(QMainWindow):
         """Yes or No, for what cannot be undone with a click: Enter alone says No."""
         return QMessageBox.question(self, title, text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
+    def _ask(self, title: str, text: str, yes: str, no: str = "Cancel", enter: bool = True) -> bool:
+        """A question whose buttons say what they do. Enter picks `yes` (`enter` False: `no`), the orange one; Esc `no`."""
+        box = QMessageBox(QMessageBox.Question, title, text, parent=self)
+        go, stay = box.addButton(yes, QMessageBox.AcceptRole), box.addButton(no, QMessageBox.RejectRole)
+        default = go if enter else stay
+        self._mark(default, "primary", True); box.setDefaultButton(default); box.setEscapeButton(stay)
+        box.exec_()
+        return box.clickedButton() == go
+
     def close_mod_details(self) -> None:
         self.ui.modList.blockSignals(True)
         try: self.ui.modList.setCurrentRow(-1); self.ui.modList.clearSelection()
@@ -946,6 +1006,9 @@ class MainWindow(QMainWindow):
         self._launch()
 
     def _launch(self, invite: str = "") -> None:
+        if self._install_queue:  # (the game would get the version it had, or half of the new one)
+            QMessageBox.information(self, "Still importing", "A mod is still being imported. Press Play when it is done."); return
+        self._launched_at, self._crash_made = time.time(), None
         arguments = f"{self.services.settings.get('game.launch_arguments') or ''} --discord-join {invite}" if invite else None
         self.ui.playButton.setEnabled(False); self.ui.verificationLabel.setText("Verifying and launching…")
         def done(process: object) -> None:
@@ -958,7 +1021,36 @@ class MainWindow(QMainWindow):
     def _on_game_exit(self, code: int) -> None:
         self.show_and_raise(); self.ui.verificationLabel.setText(f"Game exited with code {code}"); self.refresh()
         if self.discord: self.discord.set_game_running(False)  # "In the launcher" again
-        QTimer.singleShot(500, self._offer_pending_update)
+        if crash_report.is_crash(code): self._game_crashed(code)
+        else: QTimer.singleShot(500, self._offer_pending_update)
+
+    # ---- ==== crash report ==== (backend/crash_report.py)
+    def _game_crashed(self, code: int) -> None:
+        """The game's own report. When Windows ended it before it could write any its watcher does, within a moment; else one from the exit code."""
+        executable, since = Path(self.services.settings.get("game.executable")), self._launched_at
+        folder = crash_report.folder_of(executable)
+        if folder is None: QTimer.singleShot(500, self._offer_pending_update); return  # (not the Community Edition's game: it has no reports)
+        def tell() -> None:
+            try: self._crash_made = crash_report.of_run(executable, code, since); shown = self.show_crash(self._crash_made)
+            except OSError as exc: log.warning("No crash report: %s", exc); shown = False
+            if not shown: QMessageBox.critical(self, "Skate 3 crashed", crash_report.in_words(code))
+            QTimer.singleShot(500, self._offer_pending_update)
+        try: written = folder and crash_report.latest(folder, since)
+        except OSError: written = None
+        if written: return tell()
+        wait = QTimer(self, singleShot=True, interval=2000); wait.timeout.connect(tell); wait.start()
+
+    def show_crash(self, path: Path | str) -> bool:
+        """The crash window, once for a crash: the launcher sees the game end, and the game or its watcher asks for the window itself."""
+        if str(path).casefold() in self._crashes_shown or crash_report.drop_second(Path(path), self._crash_made): return True
+        self._crashes_shown.add(str(path).casefold()); self.show_and_raise()
+        if shown := show_crash_report(self.services, path, self): return shown
+        self._crashes_shown.discard(str(path).casefold()); return False  # (it may be asked for again)
+
+    def report_problem(self) -> None:
+        try: show_problem_report(self.services, self)
+        except OSError as exc:
+            log.warning("No problem report: %s", exc); QMessageBox.information(self, "Report a problem", "No report could be made: the game's folder was not found, or cannot be written to.")
 
     def _offer_pending_update(self) -> None:
         result, self._pending_update = self._pending_update, None
@@ -1015,19 +1107,42 @@ class MainWindow(QMainWindow):
             self._show_install_progress(f"Importing {path.name}…", 0)
             def progress(step: str, done: int, total: int) -> None:
                 self.install_progress.emit(f"{step} {path.name}: {done / 1e6:.0f} / {total / 1e6:.0f} MB", done * 100 // total)
-            self._work(lambda: self.services.mods.install_path(path, replace=replace, progress=progress), finished, failure)
-        def finished(_: object = None) -> None:
+            self._work(lambda: self.services.mods.install_path(path, replace=replace, progress=progress), lambda mod: finished(mod, not replace), failure)
+        def finished(mod: ModMetadata | None = None, new: bool = False) -> None:
             self.install_bar.reset(); self._install_queue.pop(0)
+            if mod is not None:
+                self.selected_mod = mod.id; self.navigate(self.MODS_PAGE)  # its details open: the version it is now
+                if new: self._new_mods.append(mod)
             if self._install_queue: self._install_next(); return
-            self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("Import SCE"); self.refresh()
+            self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("+  Import mod"); self.refresh(); self._offer_new_mods()
         def report(exc: Exception) -> None:
+            log.warning("Import failed: %s", path, exc_info=exc)
             self.install_bar.reset(); QMessageBox.critical(self, "Import failed", f"{path.name}: {exc}"); finished()
         def failed(exc: Exception) -> None:
             self.install_bar.reset()
-            if not isinstance(exc, ConfirmationRequired): report(exc)
-            elif QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes: install(True, report)
+            if not isinstance(exc, AlreadyInstalled): report(exc)
+            elif self._ask_replace(exc.package, exc.installed): install(True, report)
             else: finished()
         install(False, failed)
+
+    def _next_start(self) -> str:
+        return "\n\nSkate 3 is open: close it and press Play again to get this." if self.services.launcher.running else ""
+
+    def _ask_replace(self, package: ModMetadata, installed: ModMetadata) -> bool:
+        """With both versions: a file that is no newer is one reason an update seems not to take."""
+        name, has, new, note = installed.name, installed.version, package.version, self._next_start()
+        if Version(new) > Version(has): return self._ask("Update mod", f"Update {name} from {has} to {new}?{note}", "Update")
+        if Version(new) < Version(has):
+            return self._ask("Older version", f"You have {name} {has}. This file is older: {new}.\n\nGo back to {new}?{note}", f"Go back to {new}", f"Keep {has}", False)
+        return self._ask("Same version", f"You already have {name} {has}, and this file is {new} too.\n\nInstall it again?{note}", "Install again")
+
+    def _offer_new_mods(self) -> None:
+        """A new mod comes turned off: one question for all that an import brought (user, 2026-12-30)."""
+        new, self._new_mods = self._new_mods, []
+        if not new: return
+        text = f"{new[0].name} is installed.\n\nTurn it on?" if len(new) == 1 else "Installed:\n" + "\n".join(f"•  {mod.name}" for mod in new) + "\n\nTurn them on?"
+        if self._ask("Mod installed" if len(new) == 1 else "Mods installed", text + self._next_start(), "Turn on", "Leave off"):
+            for mod in new: self._set_mod_enabled(mod.id, True)
 
     def toggle_mod(self) -> None:
         if not self.selected_mod or self.selected_mod == HUD_OPTIONS_ID: return
@@ -1054,7 +1169,7 @@ class MainWindow(QMainWindow):
         if (mod_id in profile.enabled_mods) == enable: return
         try: self.services.mods.set_enabled(mod_id, profile.id, enable); self.refresh()
         except ConfirmationRequired as exc:
-            if QMessageBox.question(self, "Resolve dependencies", str(exc)) == QMessageBox.Yes:
+            if QMessageBox.question(self, "Other mods change too", f"{exc}\n\nGo ahead?") == QMessageBox.Yes:
                 self.services.mods.set_enabled(mod_id, profile.id, enable, confirmed=True)
             self.refresh()
         except ValidationError as exc:
@@ -1064,7 +1179,7 @@ class MainWindow(QMainWindow):
         if not self.selected_mod or self.selected_mod.startswith("builtin"): return  # builtin: / builtin-group: (the game's own)
         try: self.services.mods.remove(self.selected_mod)
         except ConfirmationRequired as exc:
-            if QMessageBox.question(self, "Uninstall mod", str(exc)) != QMessageBox.Yes: return
+            if not self._sure("Uninstall mod", f"{exc}\n\nUninstall it?"): return
             self.services.mods.remove(self.selected_mod, confirmed=True)
         self.clear_mod_details(); self.refresh()
 
@@ -1254,9 +1369,3 @@ class MainWindow(QMainWindow):
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.WindowStateChange: QTimer.singleShot(0, self._update_window_shape)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.LeftButton and self.begin_edge_resize(event.globalPos()):
-            return
-        super().mousePressEvent(event)
-

@@ -654,6 +654,9 @@ void test_map_set_guard() {
     require(map_set_loss(0xb6380139u, 0.05) && map_set_loss(0xb6380139u, 2.5), "map set guard: a fault at once or after Windows' 2 s time-out counts");
     require(!map_set_loss(0xb6380139u, 60.0), "map set guard: a card lost a minute later is not put down to the set");
     require(!map_set_loss(0u, 0.05), "map set guard: nor one lost on the base set");
+    require(!map_set_loss(0xb6380139u, -0.1), "map set guard: nor one lost before the set's first frame was handed over");
+    require(needs_early_mips(0x10DEu, 0x2C05u) && needs_early_mips(0x10DEu, 0x2B85u) && needs_early_mips(0x10DEu, 0x2F58u), "early mips: RTX 5070 Ti, 5090, 5070 Ti laptop");
+    require(!needs_early_mips(0x10DEu, 0x2705u) && !needs_early_mips(0x1002u, 0x2C05u) && !needs_early_mips(0x8086u, 0x4680u), "early mips: not an RTX 40, AMD or Intel card");
     const auto file = std::filesystem::temp_directory_path() / "skate3-map-set-guard-test" / "map-set-lost.txt";
     std::filesystem::remove(file);
     require(!read_map_set_loss(file, "vulkan-map-1-2-4318-12036-7"), "map set guard: no file, nothing held");
@@ -1055,6 +1058,8 @@ void test_foliage_season_plants() {
     for (const auto name : {"obj_railsfences_sp_un_greygate_01_d", "obj_light_sp_un_lmppstslv_01_d", "HydroTrellis_crossWiring_d", "sidewalk_treegrating01_d", "obj_other_sp_dt_treepot_01_d", "tree_shadow"})
         require(plant_kind(name, true, true) == Plant::none, "What only shares a tree's effect or name is no plant");
     require(plant_kind("sur_Grass_GL_UN_TFnicegrass_01_D", false, false) == Plant::none, "The lawn is ground");
+    require(soft_ground("sur_Grass_GL_UN_TFnicegrass_01_D") && soft_ground("ter_dirt_01_d") && !soft_ground("sur_concrete_dirty_01_d") && !soft_ground("sidewalk_treegrating01_d"),
+            "The rain stands on neither grass nor earth, but on dirty concrete it does");
     require(plant_kind("sur_rock_cliffsidetrees_01_dt_d_proxy", false, false) == Plant::none, "Skate 2's mountains with trees painted on them are rock");
     require(plant_kind("", true, true) == Plant::leafy && plant_kind("", true, false) == Plant::none, "An unnamed texture on a tree's effect is a tree");
     assets::SkateMap map;map.materials.resize(2);map.textures.resize(3);
@@ -1899,6 +1904,8 @@ void test_frustum_cull() {
         }
         v.alpha_mode = 1, v.family = 10, v.flags |= visual_material_flags::tree_animate | 256u;
         require(plain_world_material(v, row), "A tree is (its alpha test is the pre-pass's)");
+        v.flags |= visual_material_flags::soft_ground;
+        require(plain_world_material(v, row), "So is grass");
         v.alpha_mode = 0, v.family = 13, v.flags &= ~(visual_material_flags::tree_animate | 256u);
         require(!plain_world_material(v, row), "Glass is not");
     }
@@ -1910,6 +1917,30 @@ void test_frustum_cull() {
     clusters[2].never_cull = false;
     cull_clusters(clusters, group_clusters(clusters), f, off, out);
     require(out.triangles == 50, "frustum off: every cluster");
+    { // a custom map's far level (DrawCluster::lod_block): the block's merged run in place of its cells while it is far, never both
+        std::vector<DrawCluster> cs(4);
+        for (std::uint32_t i = 0; i < 4; ++i) {
+            cs[i].first = i * 30, cs[i].count = 30, cs[i].group = i;
+            cs[i].minimum = {-1.f, -1.f, 200.f + 20.f * static_cast<float>(i)}, cs[i].maximum = {1.f, 1.f, 210.f + 20.f * static_cast<float>(i)};
+            cs[i].lod_far2 = INFINITY;
+        }
+        cs[0].lod_block = cs[1].lod_block = cs[2].lod_block = 1; // two cells (200 .. 230 m) and their merged run; the last cell has no block
+        cs[2].minimum = cs[0].minimum, cs[2].maximum = cs[1].maximum, cs[2].lod_near2 = 150.f * 150.f, cs[2].lod_merged = true;
+        const auto blocks = lod_blocks(cs);
+        require(blocks.size() == 1 && blocks[0].minimum.z == 200.f && blocks[0].maximum.z == 230.f && blocks[0].from2 == 22500.f, "A far block's box and distance");
+        std::vector<std::uint8_t> far;
+        ClusterCullOptions by_level;
+        by_level.lod_select = true;
+        for (const float z : {0.f, 60.f}) { // 200 m and 140 m away
+            by_level.eye = {0.f, 0.f, z};
+            select_lod_blocks(blocks, by_level.eye, far);
+            by_level.lod_far = far;
+            cull_clusters(cs, group_clusters(cs), f, by_level, out);
+            require(out.triangles == (z == 0.f ? 20u : 30u) && out.ranges[0].first == (z == 0.f ? 60u : 0u), "Far: the merged run; near: the cells");
+        }
+        cull_clusters(cs, group_clusters(cs), f, {}, out);
+        require(out.triangles == 30 && out.ranges[0].count == 60, "Without lod_select the cells alone");
+    }
     // Groups: one model's clusters 0, 1 (ahead), 2 (behind) as a group; the group straddles, so each island is tested.
     for (std::uint32_t i = 0; i < 3; ++i) clusters[i].group = 7;
     const auto groups = group_clusters(clusters);

@@ -9,7 +9,7 @@
 // (main.cpp set_world_open). Music and the world ambience are not recorded (the engine's host sources): they play on live.
 // A saved replay and a demo file (2026-12-24) carry their ride's sound (cut / save / load); an older one holds none, so a headless
 // copy re-runs the ride (as Render Video does) and hands over what it sounded like (--render-sound). The editor plays that one instead.
-// Quick Export takes its sound track from the same places (between). HOST: scrubbing and reverse are silent.
+// Render Video takes its sound track from the same places (between). HOST: scrubbing and reverse are silent.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -300,7 +300,7 @@ public:
         shown().read(read_, step_, gain_, lr, frames, most_);
         read_ += static_cast<double>(frames) * step_;
     }
-    // Quick Export: the sound of a video frame that runs from tick `from` to `to`, as `frames` samples: from the one's place to the other's,
+    // Render Video: the sound of a video frame that runs from tick `from` to `to`, as `frames` samples: from the one's place to the other's,
     // so the next frame goes straight on and nothing drifts. False (silence) where nothing is recorded.
     bool between(double from, double to, float sfx, std::int16_t* lr, std::size_t frames) const {
         std::lock_guard lock(mutex_);

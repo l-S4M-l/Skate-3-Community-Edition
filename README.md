@@ -54,6 +54,8 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - **Team games** between CE players, the red team against the blue: Spot Battle, Hall of Meat, Deathrace, 1-Up, Domination, Street and
   Tranny Contests.
 - Lobby codes: the host gets a 6-digit code and friends use **Join By Code**.
+- **Be a Spectator** in the Player List: challenges start without you and you watch the others play, so a lobby can take
+  turns at 1v1s.
 - Custom maps, custom challenges, custom pictures and custom items work between CE players. The **Player List** switches
   other players' custom textures off, for everyone or for one player.
 - Name colour boxes.
@@ -83,8 +85,8 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
   and presets.
 - **Weather**: Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm, Light Snow and Snow, with intensity and Random Weather.
 - **Christmas** decorations across the city.
-- **HUD Style** (Skate 3, Skate 2 or Skate 1), **HUD Colours**, **Movable HUD** (Retail, Minimal, Streamer and three
-  custom layouts, plus a 16:9 HUD area for wide screens) and **Custom Font**.
+- **Classic Look** (Skate 3's, Skate 2's or Skate 1's HUD, colours, screen effects and camera), **HUD Colours**, **Movable
+  HUD** (Retail, Minimal, Streamer and three custom layouts, plus a 16:9 HUD area for wide screens) and **Custom Font**.
 - Any resolution with resolution scale, FPS cap, VSync, MSAA, FOV 70–130, HDR output, colour grade and brightness options,
   Performance Mode and an FPS counter.
 - **Media Controls**: the game's music controls drive the music app you have playing in Windows.
@@ -147,7 +149,7 @@ It only installs a release whose signature checks out against the CE team's key,
 something else. You can also update by hand: download the new `launcher.exe` and `skate.3.exe` into the same folder.
 
 ### Mods
-- Built-in mods (Graphics Overhaul, Realistic Mod, HUD Style, Movable HUD and the rest) are on the launcher's **Mods**
+- Built-in mods (Graphics Overhaul, Realistic Mod, HUD Colours, Movable HUD and the rest) are on the launcher's **Mods**
   page and in game under **Options > Mods**.
 - Mod packs come as **`.sce`** files (for example Weather, Christmas, Smokey's Challenges, First Person Bhop and
   cosmetics packs). Install one with **Mods > Import mod**, or drag it onto the launcher window.
