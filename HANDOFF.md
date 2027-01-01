@@ -36,9 +36,12 @@ SKATE 1 SET: THE 3x IN AN ONLINE SPOT BATTLE, AND A TESTER'S LIST (2027-01-01, b
   Skate 1's formula with the disc's numbers gives 880. Skate 3's set turns 844 in the same air. A 1260 counts from 1180 degrees, which takes 4.0 s of air after an ollie, 4.7 s without one.
 - Joined with GitHub main 8495a10e, then 28c3dbe1. With the kush pop fix on the second: built, 309 tests, stock gate 21 of 21, grinds 31 of 42 (29 before), the same spins (the 900s count).
   Launcher tests: 420 of 421; `test_grid_cards_share_out_the_row_and_list_rows_fill_it` fails now and then with the same code (the launcher is not touched here), and one run ended in a crash of the test program.
-  NOT checked: a Spot Battle played online, the spins on a vert ramp, the measured tricks again after the fix.
+  NOT checked: a Spot Battle played online, the spins on a vert ramp.
 - Joined with main adb53742 (2027-01-01 evening; this branch is not in main): full build, 312 tests, launcher 463 passed and 5 skipped. Render Video plays the recorded frames now, so a demo whose physics
-  this PC cannot skate should render too (by the code, not tried); Validate and Export to Blender still say why they cannot. NOT checked on this join yet: the stock gate (running), a ride on the older sets.
+  this PC cannot skate should render too (by the code, not tried); Validate and Export to Blender still say why they cannot. The stock gate passes on
+  test build 263359, this branch's physics with main c46b804a (21 of 21 the same); what main brought after that, up to adb53742, changes nothing in src/ and has had no gate run. Skate 1's tricks measured again after the kush pop fix (`PHYSICS_THREE_GAMES_MEASURED.md`): ollies and
+  flips rise 1 to 2 % higher, a flick out of a revert flies 3.20 and 1.97 m instead of a fall, the pumped quarter pipe is lower, 0.83 m against 0.95 (one ride each, cause not looked for).
+  NOT done yet, held back for a playtest build: the switch in the middle of a ride, falls, demos, first steps, quarter pipe, the city ride and Skate 2's tricks on this join.
 
 RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-world-reads` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`,
   session performance bugs; user sent GitHub issue 44: "vk fences bug again"; merged into CE main 2027-01-01; not pushed)
