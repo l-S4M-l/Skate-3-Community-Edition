@@ -170,6 +170,9 @@ foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   if(name MATCHES "^ray_(light|bounce|mirror|glow|shafts).frag$") # ==== ray tracing ====
     list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ray_scene.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ray_shade.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ray_emitters.glsl")
   endif()
+  if(name MATCHES "^ray_(bounce|glow|history|smooth).frag$")
+    list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ray_part.glsl")
+  endif()
   if(name MATCHES "^(bloom|park_postfx|hdr_output|skate1_post)\\.frag$") # ==== hdr ====
     list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/hdr_math.glsl")
   endif()

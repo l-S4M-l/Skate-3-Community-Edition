@@ -31,6 +31,9 @@ std::string id_text(const tas::Key&); // the key's public id (tas::key_id), 16 h
 // A 2D block-compressed texture with an empty, laid-out `data` (the builder fills it). Throws for a shape no pack may hold.
 GpuTexture blank(GpuTextureFormat, std::uint32_t width, std::uint32_t height, std::uint32_t levels);
 
+// RGBA8, rows top-down, as a pack holds a picture: BC1 (BC3 when its alpha says something) with every level.
+GpuTexture encode_picture(std::vector<std::uint8_t> rgba, std::uint32_t width, std::uint32_t height);
+
 // Writes a pack file. Not a pack until finish(). Throws when a picture cannot be sealed or written.
 class PackWriter {
 public:

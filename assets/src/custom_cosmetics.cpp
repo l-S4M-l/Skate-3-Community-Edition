@@ -1280,8 +1280,10 @@ constexpr int custom_cosmetics_build_version = 4;
 // Skate 2's / Skate 1's marquee items as fitted (both were 6 on their own branch). 8: 2026-12-25, their trousers' waists (tuck_torso,
 // close_hem, line_waist, press_under), on Skate 1's body too (raise_waist, an inside for Skate 3's own trousers). 9: 7 and 8 merged (a
 // build of either branch had only its own half). 10: 2026-12-25, Skate 1's hats on Skate 3's head and any hair under them (fit_skate1_hat). 11: same
-// night, the whole cut pressed in under a hat, and the marquee hats kept off the back of the head (hat_off_skull).
-constexpr int foreign_cosmetics_build_version = 11;
+// night, the whole cut pressed in under a hat, and the marquee hats kept off the back of the head (hat_off_skull). 12: 2026-12-29, the undershirt
+// behind the tops worn over it (tuck_undershirt, trim_undershirt), Skate 1's marquee tops and Skate 2's open ones swelling as Skate 3's tee.
+// 13: 2027-01-01, Skate 1's decks and the marquee boards the right way round (turn_skate1_deck, marquee_deck_texture).
+constexpr int foreign_cosmetics_build_version = 13;
 bool is_foreign_item(std::uint64_t id) { return foreign_model_source(id) != CosmeticSource::skate3; }
 // ==== full characters ==== the rules that build a character's skater (full_character.cpp): a change rebuilds the saved skaters
 constexpr int full_character_build_version = 1;

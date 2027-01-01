@@ -6,7 +6,7 @@
 // The vertex program (lionREC_RenderVS: oPos = g_matVP . p, colour and uv passed through) is ribbon.vert.
 layout(set = 0, binding = 0) uniform texture2D images[];
 layout(set = 0, binding = 1) uniform sampler image_samplers[2];
-layout(push_constant) uniform RibbonPush { mat4 view_projection; uint sampler_id; } pc;
+layout(push_constant) uniform RibbonPush { mat4 view_projection; uint sampler_id; uint program; uint mask; uint pad; vec4 tint; } pc;
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec4 colour;
 layout(location = 2) flat in uint texture_id;
@@ -14,5 +14,5 @@ layout(location = 0) out vec4 out_colour;
 void main() {
     vec4 c = texture(sampler2D(images[nonuniformEXT(texture_id + 1u)], image_samplers[pc.sampler_id]), uv) * colour;
     if (c.a < 1.0 / 255.0) discard; // alpharef 1, GREATEREQUAL
-    out_colour = c;
+    out_colour = vec4(c.rgb * pc.tint.rgb, c.a); // HOST: the custom sky's light on the skater (vk_renderer.cpp particle_light), 1 under the game's own sky
 }

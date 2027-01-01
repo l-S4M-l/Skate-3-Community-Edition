@@ -1049,7 +1049,7 @@ static std::vector<std::uint8_t> cosmetic_thumbnail_image(const render::Capture&
     if(slot=="Hat"){side=float(bx1-bx0+1)*1.75f*scale;cy=float(y0)+side*.42f;} // the whole cap from just above its crown, the face below
     if(slot=="Pants")side=float(by1-by0+1)*scale;
     if(slot=="Feet"||slot=="Sock"){side=std::max(height*.14f,float(bx1-bx0+1)*1.05f)*scale;cy=float(by1)-side*.45f;} // the pair, the turn-ups above
-    if(board){ // the board's own axis (alpha moments: it is held at a slant) turned to run top left to bottom right, as the retail decks
+    if(board){ // the board's own axis (alpha moments: it is held at a slant) turned to run top left to bottom right, a deck's nose top left, as the retail decks
         double m=0,sx=0,sy=0;
         for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const double a=alpha(x,y);m+=a;sx+=a*x;sy+=a*y;}
         cx=float(sx/m)+.5f;cy=float(sy/m)+.5f;
@@ -1058,7 +1058,7 @@ static std::vector<std::uint8_t> cosmetic_thumbnail_image(const render::Capture&
         xx/=m;yy/=m;xy/=m;
         const double axis=.5*std::atan2(2*xy,xx-yy),spread=std::sqrt((xx-yy)*(xx-yy)+4*xy*xy);
         const double width=std::sqrt(std::max(0.,12.*((xx+yy)-spread)/2.)); // the short side of a uniform rectangle: var = w^2 / 12
-        turn=float(axis-3.14159265/4.);side=float(width)*1.5f*scale;     // the board across the diagonal, nose and tail past the corners
+        turn=float(axis-3.14159265/4.)+(slot=="SkateBoard"?3.14159265f:0.f);side=float(width)*1.5f*scale; // the board across the diagonal, nose and tail past the corners
     }
     if(cosmetic_user_camera(slot)){cx=w*.5f;cy=h*.5f;side=float(std::min(w,h));turn=0.f;} // the Blender camera's square
     cosmetic_preview().crop={cx,cy,side,turn};
@@ -5901,6 +5901,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         const auto render_refused=[](const std::string& why){g_exit_problem="The video cannot be rendered.\n\n"+why;return std::invalid_argument(why);};
         if(!demo_render&&(render_size||render_fps||render_out))throw render_refused("--render, --fps and -o render a demo: they go with -demo-play FILE.s3demo");
         if(demo_render){
+            if(render::host_video_rays()<0)render::host_video_rays()=-2; // (as in the game, with a video's full rays)
             if(!render_size)render_size=render::Extent{1920,1080};
             if(!render_fps)render_fps=60;
             if(render_fps>1000)throw render_refused("-fps goes up to 1000");
@@ -16362,6 +16363,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         const auto control_tick = [&](float push,float steer,bool brake=false) {const skate3::viewer::frame_profile::Scope profile_control(skate3::viewer::frame_profile::control_tick);
             realistic_sync(); // ==== Realistic Mod ====
+            S3_HOST_TICK // (host_points.hpp)
             if(graph){ // ==== cheat codes ==== shxsta (HOST, CE): random board flips in live offline play only (never a playback, which
                 // must repeat its run, nor an online game, whose other players see this game's pose but run their own graphs)
                 const bool random_flips=session.cheats.shxsta&&!realistic_from_file&&!online_play::Session::instance().connected()&&!online_play::Session::instance().in_game();
@@ -17914,6 +17916,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return on.empty()||!demo_seal_warning.empty()?"The file was changed, or another build of the game recorded it ("+(on.empty()?"its header says build "+demo_file->header.build:on)+")."
                 :"I"+on.substr(1)+". Check it on that version.";};
         const auto demo_with=[&]{return replay::demo::mod_option::with_text(demo_options_ran)+(demo_city_ran?dropper_live::city_text:std::string());}; // what this run was not plain by
+        const auto demo_said=[&]{auto said=replay::demo::run_text(*demo_file);const std::string more=S3_HOST_DEMO(*demo_file);return said+(said.empty()||more.empty()?"":". ")+more;}; // (host_points.hpp)
         const auto demo_report=[&]{
             const auto n=demo_file->rows.size();const auto& clip=demo_file->header.clip;
             if(demo_started_at&&!demo_first_difference&&!demo_verify){ // ==== demo start ==== (a render, not a check of the run)
@@ -17934,6 +17937,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!demo_file->complete)std::cout<<"DEMO note: the file has no end line (the recording was cut short)\n";
             if(demo_file->header.living_world)std::cout<<"DEMO note: recorded with the living world on; pedestrians and traffic are not replayed\n";
             if(!demo_file->teleports.empty())std::cout<<"DEMO note: "<<demo_file->teleports.size()<<" teleport(s) asked for from outside the simulation (marker / menu / camera)\n";
+            if(const auto said=demo_said();!said.empty())std::cout<<"DEMO RUN: "<<said<<'\n'; // (after the verdict: Validate adds it)
             std::cout<<std::flush;
         };
         if(demo_play_path){ // the file was checked at launch (deck_viewer_main); the rows feed the ticks from the first one
@@ -19459,6 +19463,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(line.rfind("DEMO plays again",0)==0)again=true;
                         unsigned long long tick=0,n=0;
                         if(const auto k=line.find("(tick ");(line.rfind("DEMO verifying",0)==0||line.rfind("DEMO running up",0)==0)&&k!=std::string::npos&&sscanf_s(line.c_str()+k,"(tick %llu of %llu",&tick,&n)==2){checked=tick;ticks=n;}
+                        if(line.rfind("DEMO RUN: ",0)==0&&!validate_verdict.empty())validate_verdict+=". "+line.substr(10);
                         if(line.rfind("DEMO VERIFIED",0)==0||line.rfind("DEMO NOT VERIFIED",0)==0||line.rfind("DEMO NOT VERIFIABLE",0)==0){
                             std::cout<<"VALIDATE| "<<line<<'\n';
                             if(line.rfind("DEMO VERIFIED",0)==0)validate_verdict="Verified: "+validate_file.stem().string()+" plays back exactly as it was recorded"+line.substr(std::min<std::size_t>(line.size(),13));
@@ -19592,6 +19597,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             const auto now = std::chrono::steady_clock::now();
             const double clock_seconds=frame_clock.step(now);
+            history.frame_time(now,std::chrono::system_clock::now()); // ==== demo files ==== its "beat" events
+            S3_HOST_FRAME // (host_points.hpp)
             const double raw_frame_seconds=demo_render?1.0/(static_cast<double>(render_fps)*std::max(g_render_blur.renders,1))
                 :(tas_run&&!capture_video_path.empty())?1.0/30.0 // ==== TAS ==== a captured TAS run (SKATE3_CAPTURE_VIDEO): a frame is its 1/30 s in the video
                 :clock_seconds; // ==== demo render ==== a frame is its length in the video (==== replay studio ==== motion blur: a render is its share of one)
@@ -24211,6 +24218,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         else g_exit_note="Demo verified.\n\n"+(demo_file->header.clip?"The run ("+replay::demo::length_text(demo_file->header.clip->second-demo_file->header.clip->first)+") plays back exactly as it was recorded"
                             :"All "+std::to_string(ticks)+" ticks ("+replay::demo::length_text(ticks)+") play back exactly as they were recorded")+demo_with()+"."
                             +(demo_seal_warning.empty()?std::string():"\n\nWarning: "+demo_seal_warning+".");
+                        if(const auto said=demo_said();!said.empty())(g_exit_problem.empty()?g_exit_note:g_exit_problem)+="\n\n"+said+".";
                         render_result=demo_first_difference||!demo_score.problem().empty()||!demo_unverifiable().empty()?2:0;
                     }}
             } else if (record_script && !record_dir && script_realtime) {
