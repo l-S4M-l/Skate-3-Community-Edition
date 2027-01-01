@@ -17366,13 +17366,14 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdDraw(cb, static_cast<std::uint32_t>(p.scene_overlay.size()), 1, 0, 0);
         }
         checkpoint(15);
-        if (!p.park_labels.empty() && label_pipeline && ui_set &&
-            p.park_labels.front().texture < ui_textures.size() - 1) {
+        std::vector<LabelVertex> labels(p.park_labels.begin(), p.park_labels.end()); // ==== skater tags ==== the player's after them
+        labels.insert(labels.end(), p.skater_labels.begin(), p.skater_labels.end());
+        if (!labels.empty() && label_pipeline && ui_set && labels.front().texture < ui_textures.size() - 1) {
             // The skate.Park ribbon labels: 0x8277F838 draws them (0x82869488) after the gizmo, inside the same gate, into the scene
             // target (RECOVERED, research/park_editor/remaining.md 6.3.2): cFont glyph quads at the label's depth, z test + z write,
             // alpha blend, no culling (font technique 0x77D60133).
             Buffer& lb = label_vertices[frame];
-            const VkDeviceSize need = p.park_labels.size_bytes();
+            const VkDeviceSize need = labels.size() * sizeof(LabelVertex);
             if (lb.size < need) {
                 destroy(lb);
                 lb = make_buffer(std::max<VkDeviceSize>(need * 2, 64 * 1024), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
@@ -17380,10 +17381,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             }
             void* mapped = nullptr;
             check(vkMapMemory(device, lb.memory, 0, need, 0, &mapped), "vkMapMemory(labels)");
-            std::memcpy(mapped, p.park_labels.data(), static_cast<std::size_t>(need));
+            std::memcpy(mapped, labels.data(), static_cast<std::size_t>(need));
             if (p.map_bend.on()) // ==== map bend ====
-                for (std::size_t k = 0; k < p.park_labels.size(); ++k) {
-                    const float* from = p.park_labels[k].anchor;
+                for (std::size_t k = 0; k < labels.size(); ++k) {
+                    const float* from = labels[k].anchor;
                     const Vec3 to = bent(p.map_bend, {from[0], from[1], from[2]});
                     float* const out = static_cast<LabelVertex*>(mapped)[k].anchor;
                     out[0] = to.x, out[1] = to.y, out[2] = to.z;
@@ -17397,7 +17398,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             lp.sampler_id = 0; // clamp
             lp.aspect = static_cast<float>(internal.width) / static_cast<float>(internal.height);
             vkCmdPushConstants(cb, ribbon_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof lp, &lp);
-            vkCmdDraw(cb, static_cast<std::uint32_t>(p.park_labels.size()), 1, 0, 0);
+            vkCmdDraw(cb, static_cast<std::uint32_t>(labels.size()), 1, 0, 0);
         }
         vkCmdEndRendering(cb); // scene (resolved into colour_image when multisampled)
         if (paint_bloom) record_paint_emission(cb,p,internal); // (before the pair's depth is handed back: swap_weather_depth)

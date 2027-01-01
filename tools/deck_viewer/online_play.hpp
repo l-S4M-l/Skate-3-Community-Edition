@@ -1208,6 +1208,7 @@ struct RemoteView {
     // another player's turn; the other games leave such a skater undrawn and unheard (remote_skater.rs turn_wait).
     bool turn_wait = false;
     bool turn = false; // ==== spectator ==== it is their turn in the round (plays_at)
+    std::uint32_t options = 0; // ==== skater tags ==== Session::set_ride_options of theirs
     std::string name;
     std::uint8_t slot = 0;
     Mat4 root = identity();
@@ -2563,8 +2564,11 @@ private:
         end_round();
     }
 
+    // ==== skater tags ==== HOST: the options of this player's that have a tag (mod_options.hpp), for the others to show: these bits of the flags word.
+    static constexpr std::uint32_t RIDE_OPTIONS = 0x0018;
+    void set_ride_options(std::uint32_t options) { ride_options_ = options & RIDE_OPTIONS; }
     std::uint32_t player_flags() const {
-        return (afk() ? Afk::FLAG : 0u) | online_teams::pick_flags(team_pick_)
+        return ride_options_ | (afk() ? Afk::FLAG : 0u) | online_teams::pick_flags(team_pick_)
              | (spectator() ? Afk::SPECTATOR | (watches() ? 0x0800u : 0u) : 0u); // ==== spectator ==== (TURN_WAIT_FLAG: nobody sees their skater stand there while they watch)
     }
     void switched_team(const std::string& name, int team) { // TU3's line "{0:s} has switched to {1:s}"
@@ -3663,6 +3667,7 @@ private:
                       << (after != remote.frames.end() ? " after " + std::to_string(after->first) : std::string(" after none")) << " root " << p[0] << ' '
                       << p[1] << ' ' << p[2] << " newest " << (remote.newest ? static_cast<long long>(*remote.newest) : -1LL) << '\n';
         view.turn_wait = (before->second.header[48] & 0x0800u) != 0; // TURN_WAIT_FLAG (header word 48), the Rust port's 0.3.6
+        view.options = before->second.header[48] & RIDE_OPTIONS; // ==== skater tags ====
         view.turn = game_type_ != net::challenge::DEATH_RACE && plays_at(remote.frames, before); // ==== spectator ==== (what goes as a Death Race has no turns)
         // The audio record of the frame on show, its positions about the root shown (the Rust port's remote_skater.rs:
         // `before`'s record, at_root); none from a game that sends none. Wheels that touched down on the ticks passed since
@@ -3838,6 +3843,7 @@ private:
     double joined_at_ = 0.0;
     Afk afk_; // ==== AFK ====
     int team_pick_ = 0; // ==== team mode ==== Switch Team's choice, this game's
+    std::uint32_t ride_options_ = 0; // set_ride_options
     bool input_seen_ = false;
     std::uint64_t user_id_ = 0, host_ = 0, location_ = 0;
     std::uint8_t game_type_ = net::challenge::ONLINE_FREE_SKATE;

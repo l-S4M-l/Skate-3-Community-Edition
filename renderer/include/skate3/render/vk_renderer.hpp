@@ -412,6 +412,7 @@ struct FrameParams {
     // triangle lists, font technique 0x77D60133 (depth 8307DDA8 LESSEQUAL + z write, blend 8307DEBC SRC_ALPHA / INV_SRC_ALPHA, raster
     // 830782E4 none, font_FontVS / font_FontPS). Needs upload_ui_textures.
     std::span<const LabelVertex> park_labels;
+    std::span<const LabelVertex> skater_labels; // ==== skater tags ==== the same over the player: his, so in the skater layers too
 };
 
 struct VisualMapStats {

@@ -36,6 +36,10 @@ namespace skate3::assets { class ParkModelLibrary; struct MissionSpatialIndex; c
 namespace skate3::viewer {
 
 struct CustomMapWorld; // custom_map_world.hpp
+// ==== skater tags ==== words over a skater, drawn wherever he is drawn: live, in the Replay Editor, in a video (the player's in the skater's own
+// layer as well). Whom (an extra actor's instance, or the player) and which of set_tag_lines' lines.
+using SkaterTags = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
+inline constexpr std::uint32_t tagged_player = ~0u;
 struct DebugViewerOptions {
     // .skate (visual map + embedded original collision) or .s3collision (collision only).
     std::filesystem::path map = "private/University.s3collision";
@@ -639,6 +643,10 @@ public:
     void set_neon_paths(std::vector<render::NeonPath>);
     // The skate.Park ribbon labels (FrameParams::park_labels: after the gizmo, depth tested and written), kept until changed.
     void set_park_labels(std::vector<render::LabelVertex>);
+    // ==== skater tags ==== both kept until changed; a line: its glyphs as a label's, the anchor is set here (1.3 m over the hips, as TU3's names).
+    void set_skater_tags(SkaterTags);
+    std::uint32_t player_tag() const; // the player's line of them (0: none)
+    void set_tag_lines(std::vector<std::pair<std::uint32_t, std::vector<render::LabelVertex>>>);
     void set_screen_blur(const render::ScreenBlur&); // FE background blur under the UI
 
     // Last left-click collision hit (inspection raycast, one-sidedness ignored).

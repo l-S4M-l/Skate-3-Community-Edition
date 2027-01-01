@@ -373,6 +373,10 @@ int main() {
             check(round_trip && mo::text(0) == "-" && mo::text(edge) == "skate_out_of_bounds,no_invisible_walls", "a set of options comes back from its text");
             check(mo::from_text("moon_gravity,no_board_magnetism") == mo::no_magnetism, "an option this build does not know is left out");
             check(mo::with_text(edge) == ", with Skate Out of Bounds, No Invisible Walls on" && mo::with_text(0).empty(), "the player reads the rows' names");
+            mo::list.push_back({64, "low_gravity", "Low Gravity", true}); // ==== skater tags ==== one with a tag, as a pack of the PC's own adds it
+            mo::list.push_back({128, "big_pop", "Big Pop", true});
+            check(mo::from_text(mo::text(64 | edge)) == (64 | edge) && mo::tagged(~0u) == 192 && mo::tagged(edge) == 0, "an added option is kept, and only it has a tag");
+            check(mo::tag_text(192 | edge) == "LOW GRAVITY + BIG POP" && mo::tag_text(edge).empty(), "the tag's words");
             demo::OptionSearch plain;
             check(plain.options() == 0 && !plain.again(500, 0) && plain.options() == 0, "a difference no option explains: no other play");
             demo::OptionSearch both;

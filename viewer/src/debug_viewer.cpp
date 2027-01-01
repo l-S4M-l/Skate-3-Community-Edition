@@ -1382,7 +1382,7 @@ struct DebugViewer::Impl {
     std::vector<RibbonBatch> draw_ribbon_batches;
     std::vector<SplineBlock> draw_splines;
     std::vector<NeonPath> draw_neon_paths;
-    std::vector<LabelVertex> draw_labels;
+    std::vector<LabelVertex> draw_labels, draw_skater_labels;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> draw_board_changes;
     std::vector<FrameParams::ActorView> draw_actor_views;
     std::vector<std::array<float, 12>> draw_actor_looks;
@@ -1448,6 +1448,8 @@ struct DebugViewer::Impl {
         draw_params.neon_paths = draw_neon_paths;
         draw_labels.assign(p.park_labels.begin(), p.park_labels.end());
         draw_params.park_labels = draw_labels;
+        draw_skater_labels.assign(p.skater_labels.begin(), p.skater_labels.end());
+        draw_params.skater_labels = draw_skater_labels;
         draw_board_changes.assign(p.board_vertex_changes.begin(), p.board_vertex_changes.end());
         draw_params.board_vertex_changes = draw_board_changes;
         draw_actor_views.assign(p.actor_instances.begin(), p.actor_instances.end());
@@ -1541,6 +1543,9 @@ struct DebugViewer::Impl {
         auto mask = scene;
         mask.layer = render::Layer::skater_mask;
         mask.map_view = render::MapView::white; // no bloom, grade, depth of field, motion blur
+        std::vector<LabelVertex> white_labels(shown.skater_labels.begin(), shown.skater_labels.end()); // ==== skater tags ====
+        for (auto& v : white_labels) v.colour[0] = v.colour[1] = v.colour[2] = 1.f;
+        mask.skater_labels = white_labels;
         mask.shadows.enabled = mask.deck_occlusion.enabled = false;
         mask.world_shadow.pass = mask.world_shadow.draw = mask.park_shadow.draw = false;
         mask.lens.tint[1] = 0.f; // the lens and the fisheye bend the mask as they bend the picture, without their vignettes
@@ -1555,6 +1560,7 @@ struct DebugViewer::Impl {
         auto hud = mask;
         hud.layer = render::Layer::hud;
         hud.show_map = hud.show_skater = hud.show_board = false;
+        hud.skater_labels = {};
         hud.lens.enabled = hud.replay_fx.enabled = false;
         hud.mirrored = false;
         hud.ui = params.ui;
@@ -2036,6 +2042,46 @@ struct DebugViewer::Impl {
     std::vector<SplineBlock> ribbon_splines; // set_ribbon_splines (spline_defaultVS constants)
     std::vector<NeonPath> neon_paths;        // set_neon_paths
     std::vector<LabelVertex> park_labels;    // set_park_labels (the skate.Park ribbon labels)
+    // ==== skater tags ==== (set_skater_tags, set_tag_lines) and this frame's: everyone's labels but the player's, and his
+    SkaterTags skater_tags;
+    std::vector<std::pair<std::uint32_t, std::vector<LabelVertex>>> tag_lines;
+    std::vector<LabelVertex> shown_labels, player_labels;
+    // A posed skin's hips: where the bind has that joint, through its pose.
+    static std::optional<Vec3> hips_of(const assets::SkaterModel& model, const std::vector<Mat4>& poses) {
+        if (!model.skin || poses.empty() || poses.size() != model.skin->joint_names.size() || poses.size() != model.skin->inverse_bind.size()) return {};
+        std::size_t at = 0;
+        for (std::size_t j = poses.size(); j-- > 0;) {
+            std::string n = model.skin->joint_names[j];
+            for (auto& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            if (n == "HIPS" || n == "PELVIS") at = j;
+        }
+        const auto& b = model.skin->inverse_bind[at];
+        const auto& m = poses[at];
+        std::array<float, 3> p{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const float* c = b.data() + 4 * k;
+            p[k] = -(c[0] * b[12] + c[1] * b[13] + c[2] * b[14]) / std::max(c[0] * c[0] + c[1] * c[1] + c[2] * c[2], 1e-12f);
+        }
+        return Vec3{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]};
+    }
+    void place_tags(Vec3 eye) {
+        shown_labels = park_labels;
+        player_labels.clear();
+        for (const auto& [whom, line] : skater_tags) {
+            const bool player = whom == tagged_player;
+            if (player ? !character || player_hidden : whom >= extra_actors.size() || !extra_actors[whom].model) continue;
+            const auto words = std::find_if(tag_lines.begin(), tag_lines.end(), [at = line](const auto& l) { return l.first == at; });
+            const auto hips = player ? hips_of(*character, character_poses) : hips_of(*extra_actors[whom].model, extra_actors[whom].poses);
+            if (words == tag_lines.end() || !hips) continue;
+            const float away = std::hypot(hips->x - eye.x, hips->y - eye.y, hips->z - eye.z), size = std::clamp(5.f / std::max(away, .1f), .3f, 1.f);
+            for (LabelVertex v : words->second) {
+                v.anchor[0] = hips->x, v.anchor[1] = hips->y + 1.3f, v.anchor[2] = hips->z;
+                v.offset[0] *= size;
+                v.offset[1] = v.offset[1] * size - 26.f; // (a line higher than an online name)
+                (player ? player_labels : shown_labels).push_back(v);
+            }
+        }
+    }
     render::ScreenBlur screen_blur;
     std::optional<TransformSnapshot> snapshot;
     std::unordered_map<std::uint32_t, BodyShape> shapes;
@@ -5032,7 +5078,9 @@ struct DebugViewer::Impl {
         params.bone_texture = hom_skeleton_texture;
         params.ribbon_splines = ribbon_splines;
         params.neon_paths = neon_paths;
-        params.park_labels = park_labels;
+        place_tags(camera.position);
+        params.park_labels = shown_labels;
+        params.skater_labels = player_labels;
         params.mirrored = options.mirror_world; // ==== mirrored world ====
         params.screen_blur = screen_blur;
         params.debug_on_top = on_top;
@@ -5595,7 +5643,7 @@ struct DebugViewer::Impl {
             q.debug_tested = {};
             q.debug_on_top = {};
             q.ribbons = {}; q.ribbon_batches = {}; q.ribbon_splines = {}; q.neon_paths = {};
-            q.park_gizmo = {}; q.park_labels = {};
+            q.park_gizmo = {}; q.park_labels = {}; q.skater_labels = {};
             q.ui = {};
             q.screen_blur.enabled = false; q.park_items.blur.enabled = false;
             q.bloom.enabled = false; q.bloom.native_output = false;
@@ -5845,6 +5893,7 @@ struct DebugViewer::Impl {
             if (world_only) {
                 q.layer = render::Layer::world;
                 q.bones = {}; q.bone_indices = {};
+                q.skater_labels = {};
             }
         }
         // The renderer takes this frame's posed_board changes in every draw call below; a held presentation draws nothing and keeps them.
@@ -6609,6 +6658,12 @@ void DebugViewer::set_decoration_cards(std::vector<RibbonVertex>& vertices, std:
 void DebugViewer::set_park_gizmo(std::vector<RibbonVertex> vertices) { impl_->park_gizmo = std::move(vertices); }
 void DebugViewer::set_ribbon_splines(std::vector<SplineBlock> blocks) { impl_->ribbon_splines = std::move(blocks); }
 void DebugViewer::set_neon_paths(std::vector<NeonPath> paths) { impl_->neon_paths = std::move(paths); }
+void DebugViewer::set_skater_tags(SkaterTags tags) { impl_->skater_tags = std::move(tags); }
+std::uint32_t DebugViewer::player_tag() const {
+    for (const auto& [whom, line] : impl_->skater_tags) if (whom == tagged_player) return line;
+    return 0;
+}
+void DebugViewer::set_tag_lines(std::vector<std::pair<std::uint32_t, std::vector<LabelVertex>>> lines) { impl_->tag_lines = std::move(lines); }
 void DebugViewer::set_park_labels(std::vector<LabelVertex> vertices) {
     if (impl_->options.mirror_world) for (auto& v : vertices) v.offset[0] = -v.offset[0]; // ==== mirrored world ==== readable in the flipped picture
     impl_->park_labels = std::move(vertices);

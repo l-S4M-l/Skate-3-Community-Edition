@@ -295,6 +295,7 @@ public:
         if (joint_names.empty()) viewer.set_character_joint_poses(s.joints);
         else viewer.set_character_joint_poses_named(s.joints, joint_names);
         Recorder::apply_actors(viewer, s.actors); // ==== living world in replays ==== the recorded pedestrians / traffic / AI skaters
+        viewer.set_skater_tags(s.tags); // ==== skater tags ====
         const auto av = recorder.avatars(s);
         const auto pose = screen->camera_pose(av);
         const auto eye = screen->resolve_collision(pose, av);
@@ -387,6 +388,7 @@ public:
         if (joint_names.empty()) viewer.set_character_joint_poses(s.joints);
         else viewer.set_character_joint_poses_named(s.joints, joint_names);
         Recorder::apply_actors(viewer, s.actors);
+        viewer.set_skater_tags(s.tags);
         // the camera (kept out of walls when its key asks) and the look
         const auto c = studio_play::camera(viewer, st.camera(), s.hips, st.avoid_walls(), st.look());
         viewer.set_gameplay_camera(c);
