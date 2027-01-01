@@ -168,6 +168,10 @@ struct VisualMapData {
     // ==== per-game programs ==== the map has materials on Skate 1's / Skate 2's own programs (SkateMaterial::skate2_program, the
     // skies): vk_renderer.cpp map_frame_off leaves the other games' programs out of the frame's shader variants
     bool skate1_programs = false, skate2_programs = false;
+    // ==== clouds ==== the light of the sky the map brings, from its dome's own picture: 1 a day, a night's about .2; and that sky's hue (red and blue against green)
+    float sky_level = 1.f;
+    std::array<float, 2> sky_hue{1.f, 1.f};
+    bool hall = false; // nearly all of its floor lies under a roof (Black Box, the Mega-Park's stadium, the StartPark's warehouse): no cloud's shade falls in there
     std::vector<std::uint32_t> environment_textures; // original texture ids; complete six-face cubes only
     Bounds bounds;
     std::uint32_t map_opaque_count{}, map_blend_count{};

@@ -1,0 +1,9 @@
+{
+  "id": "clouds",
+  "name": "Clouds",
+  "version": "1.0.0",
+  "type": "clouds",
+  "author": "Skate 3 Community Edition",
+  "description": "Volumetric clouds: a layer of real clouds over the map that drifts with the wind. Buildings and hills stand in front of them, and the free camera can fly into them. Game Settings > Mods > Clouds sets how many, how windy and the quality.",
+  "tags": ["clouds", "graphics"]
+}

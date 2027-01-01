@@ -648,6 +648,7 @@ inline std::vector<std::string> arguments(const Layout& l, int argc, char** argv
                                   // ==== weather ==== the Weather pack (a plain .sce mod the launcher keeps there,
                                   // launcher/backend/weather.py; weather_pack.hpp): the drops' / bolt's shaders and the recordings
                                   "--weather-dir", u8(l.gamedata / "weather"),
+                                  "--clouds-dir", u8(l.gamedata / "clouds"), // ==== clouds ==== the Clouds pack (cloud_pack.hpp)
                                   // ==== christmas ==== the Christmas pack (a plain .sce mod the launcher keeps there,
                                   // launcher/backend/christmas.py; christmas_pack.hpp): the trees' and bulbs' models, where they stand
                                   "--christmas-dir", u8(l.gamedata / "christmas"),

@@ -209,6 +209,21 @@ foreach(name IN ITEMS weather_fall.vert weather_fall.frag weather_bolt.vert weat
   list(APPEND SKATE3_WEATHER_SHADERS "${out}")
 endforeach()
 add_custom_target(skate3_weather_shaders DEPENDS ${SKATE3_WEATHER_SHADERS})
+# ==== clouds ==== the Clouds pack's shaders, likewise not in the exe
+set(SKATE3_CLOUD_SHADERS)
+foreach(name IN ITEMS clouds_march.frag clouds_draw.frag clouds_shadow.frag)
+  set(out "${CMAKE_BINARY_DIR}/clouds_pack/mod/shaders/${name}.spv")
+  add_custom_command(
+    OUTPUT "${out}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/clouds_pack/mod/shaders"
+    COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}" -o "${out}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clouds.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clouds_density.glsl"
+    COMMENT "glslc ${name} (the Clouds pack)"
+    VERBATIM)
+  list(APPEND SKATE3_CLOUD_SHADERS "${out}")
+endforeach()
+add_custom_target(skate3_cloud_shaders DEPENDS ${SKATE3_CLOUD_SHADERS})
+set_property(GLOBAL PROPERTY SKATE3_CLOUD_SHADERS ${SKATE3_CLOUD_SHADERS})
 set_property(GLOBAL PROPERTY SKATE3_WEATHER_SHADERS ${SKATE3_WEATHER_SHADERS})
 # Map shader variants (docs/rendering/WORLD_MATERIALS.md "Map shader variants"): map.frag is built twice, `world` with only the
 # translated world programs (the district, merged skate.Park objects, dropper props) and `character` with only the character programs

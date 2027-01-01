@@ -71,6 +71,7 @@ vec3 host_lamp_display_colour(vec3 original) {
 }
 // shadowWorld 0x8AB5C317: the shadow manager's +36, the 512 x 512 D24 static world-shadow map (read as depth, point sampled).
 layout(set = 0, binding = 11) uniform texture2D shadow_world_depth;
+layout(set = 0, binding = 34) uniform texture2D host_cloud_shade_map; // ==== clouds ==== (host_cloud_light)
 // shadowAtlasExponential: the shadow manager's +128 (827F7F90), the park far set's 1024 x 512 G16R16 log-space blurred depth.
 layout(set = 0, binding = 12) uniform texture2D shadow_atlas_exp;
 // Its sampler state 8307E028 (82CF5A10: linear, D3DTADDRESS_BORDER, white border; research/SHADOWS.md 9). Binding 6 is the depth
@@ -219,7 +220,10 @@ const uint S3_NO_PLAIN_CHARACTERS = 1073741824u, S3_NO_PARK_CHARACTERS = 2147483
 // 2, the sky (mp_sky): its own program alone, in the same frames.
 // 1, the characters (mp_char_slim): the materials on their game's own program without a pack item's PBR maps (visual_map.hpp
 // plain_character_material), in the same frames.
-layout(constant_id = 11) const uint s3_slim = 0u;
+layout(constant_id = 11) const uint s3_slim_word = 0u;
+const uint s3_slim = s3_slim_word & 15u;
+// ==== clouds ==== bit 4: the Clouds mod is not there and on, and none of its shade is compiled (it would cost every world pixel all the same)
+const bool s3_shade_packs = (s3_slim_word & 16u) == 0u;
 // ==== chowder ==== (the Chowder mod; user 2026-12-28: "instead of using skate 3s normal uv coords everything uses camera coords so it looks like
 // the cartoon chowder where the camera doesnt follow the textures") a surface reads its pictures at its place on the screen: the pattern
 // stands still and the shapes slide over it. A picture's alpha (cut-outs, decals) and all light stay at the surface's own coordinates. A
@@ -653,6 +657,7 @@ vec4 s3_skin_ink(uint bank,int word,vec4 none){
 #endif
 #endif
 #ifdef SKATE3_NATIVE_WORLD
+vec4 host_cloud_lightmap(vec4 lm); // ==== clouds ====
 float s3_world_footprint = 1.0;
 // ==== early mips ==== (GitHub issue 44; research/SHADER_LEAN.md 37) NVIDIA's RTX 50 loses the card over a read that finds its own mip
 // inside the program switch. There each read takes how far its place moves per pixel, worked out from these before the switch
@@ -679,12 +684,12 @@ float s3_world_bias = 0.0; // log2(s3_world_footprint)
 // (Dynamic Lighting's lightmap is white: bank word 33 below. No fetch for it.)
 #define s3_world_lightmap_tex(image,p,dx,dy) s3_world_lightmap_lod(image,p,0.0)
 #define s3_world_lightmap_grad(image,p,dx,dy) s3_world_lightmap_lod(image,p,0.0)
-#define s3_world_lightmap_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(1.0) : textureLod(image,vec2((p).x,1.0-(p).y),0.0))
+#define s3_world_lightmap_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(1.0) : host_cloud_lightmap(textureLod(image,vec2((p).x,1.0-(p).y),0.0)))
 #else
 #define s3_world_own_tex s3_world_own_grad
-#define s3_world_lightmap_tex s3_world_own_grad
-#define s3_world_lightmap_grad s3_world_own_grad
-#define s3_world_lightmap_lod s3_world_own_lod
+#define s3_world_lightmap_tex s3_world_lightmap_grad
+#define s3_world_lightmap_grad(image,p,dx,dy) host_cloud_lightmap(s3_world_own_grad(image,p,dx,dy))
+#define s3_world_lightmap_lod(image,p,lod) host_cloud_lightmap(s3_world_own_lod(image,p,lod))
 #define s3_world_cube_tex s3_world_cube_grad
 #endif
 #define s3_world_atlas_tex s3_world_atlas_grad
@@ -698,11 +703,12 @@ vec4 s3_host_cube(vec4 game, vec3 r, float live_weight);
 // Dynamic Lighting supplies the lightmap and the near cascade's attenuation through exposure.
 // The translated program reads a white lightmap (bank word 33) and zero coverage in the blurred cascade.
 bool s3_host_dynamic_lighting = false;
+vec4 host_csm_and_shade(vec4 cascades); // ==== clouds ====
 // (the cascades' answer in the atlas's own terms, as s3_world_s2csm_grad below)
 #define s3_world_ray_csm(taken) (s3_ray_sun() ? vec4(-1e30, 1.0 - s3_ray.x, 0.0, 0.0) : taken)
-#define s3_world_csm_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : s3_world_ray_csm(s3_world_atlas_grad(image,p,dx,dy)))
-#define s3_world_csm_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(0.0) : s3_world_ray_csm(s3_world_atlas_lod(image,p,lod)))
-#define s3_world_csm_tex(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : s3_world_ray_csm(s3_world_atlas_tex(image,p,dx,dy)))
+#define s3_world_csm_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : host_csm_and_shade(s3_world_ray_csm(s3_world_atlas_grad(image,p,dx,dy))))
+#define s3_world_csm_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(0.0) : host_csm_and_shade(s3_world_ray_csm(s3_world_atlas_lod(image,p,lod))))
+#define s3_world_csm_tex(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : host_csm_and_shade(s3_world_ray_csm(s3_world_atlas_tex(image,p,dx,dy))))
 uint s3_world_word(uint profile,uint material,int word){if(word==33&&s3_host_dynamic_lighting)return 0u;return world_bank[(material-1u)*96u+uint(word)];} // (profile: the bank texture, whose rows the buffer holds)
 vec4 s3_world_four(uint profile,uint material,int word){return uintBitsToFloat(uvec4(s3_world_word(profile,material,word),s3_world_word(profile,material,word+1),s3_world_word(profile,material,word+2),s3_world_word(profile,material,word+3)));}
 // i_params of dynamicobject_ghostPS: the DMO presentation entity's +0x210 vector, (1, 0, 0, 0) from the ctor 827C0FD0 with x = the
@@ -825,6 +831,49 @@ float s3_piece_csm(vec3 p, vec3 n) {
     const float texel = 1.0 / (256.0 * zoom * length(s3_frame.csm_row0[0].xyz));
     const float ndl = max(dot(n, s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz), 0.0);
     return mix(1.0, s3_environment_csm(p + n * (5.0 * texel * sqrt(1.0 - min(ndl * ndl, 1.0)))), smoothstep(0.0, 0.1, ndl));
+}
+// ==== clouds ==== how much of the sun the Clouds pack's clouds leave at p, 0..1 (1 without the pack: clouds_shadow.frag). They take only the sun: what stands
+// in the shade already hardly changes, and the shadows of trees and houses fade as one passes.
+float host_cloud_light(vec3 p) {
+    if (!s3_shade_packs || s3_frame.cloud_shade.w <= 0.0) return 1.0;
+    const vec2 uv = (p.xz - s3_frame.cloud_slope.xy * p.y - s3_frame.cloud_shade.xy) * s3_frame.cloud_shade.z;
+    const float inside = 1.0 - smoothstep(0.8, 1.0, max(abs(uv.x), abs(uv.y))), haze = length(p - pc.camera_position.xyz) * s3_frame.cloud_slope.z;
+    return inside <= 0.0 ? 1.0 : 1.0 - (1.0 - textureLod(sampler2D(host_cloud_shade_map, shadow_border_sampler), uv * 0.5 + 0.5, 0.0).r) * inside * exp(-haze * haze) * s3_frame.cloud_shade.w;
+}
+// Skate 3's baked light, before its material takes it. In the sun it is warm, in the shade the fixed blue (0.05, 0.09, 0.13) of the programs' min(lightmap^2,
+// shadow + that). Under a cloud both go to one light, the cloudy sky's (deeper shade keeps its depth), and the moving shadow rises just over it: no blue ghost of it stays.
+float s3_cloud_keep = 1.0; // main(): host_cloud_light on what a Skate 3 lightmap lights
+vec3 host_cloud_baked(vec3 light) {
+    return s3_cloud_keep >= 1.0 ? light : mix(vec3(0.099, 0.107, 0.115) * min(dot(light, vec3(0.2126, 0.7152, 0.0722)) / 0.084, 1.0), light, s3_cloud_keep);
+}
+float host_cloud_csm(float s) { // (==== weather ==== under its closed sky there is hardly a sun shadow left)
+    if (s3_on(OFF_WEATHER) && s3_frame.host_weather.y > 0.0) s = mix(s, 1.0, clamp(s3_frame.host_weather.y * (1.0 - s3_frame.host_weather_light.x), 0.0, 1.0));
+    return min(s + (1.0 - s3_cloud_keep) * 0.06, 1.0);
+}
+bool host_shade_now() { return s3_shade_packs && s3_frame.cloud_shade.w > 0.0; } // (else the light is the game's own, to the last step)
+// The sun shadows (the cascades) on Skate 3's baked light under the clouds: as dark as the game makes them, and a little cooler. Its fixed blue floor
+// (0.05, 0.09, 0.13) laid over ground that is in a soft warm shade already turned it blue, with coloured rims.
+vec3 host_shadow_on_baked(vec3 light, float s) {
+    const float level = dot(light, vec3(0.2126, 0.7152, 0.0722)), left = min((s + 0.084) / max(level, 1e-4), 1.0);
+    return left >= 1.0 ? light : left * mix(light, vec3(0.595, 1.07, 1.55) * level, 0.6 * (1.0 - left));
+}
+// The two functions below stand in every one of the games' programs, at every place they read a lightmap or a cascade (some 660): what they need is worked out once, before
+// the program runs (main(): host_shade_here), or the shaders grow until they are slower with no shade on as well.
+bool s3_shaded = false, s3_own_lightmap = false, s3_shadow_in_light = false; // there is any of this shade at all; a Skate 3 lightmap lights this pixel; and the sun shadows are in it: not again through the cascades
+float s3_shade_sun = 1.0; // the cascades' here (only where it is asked)
+void host_shade_here() {
+    s3_shaded = host_shade_now();
+    if (s3_shaded && (s3_own_lightmap || s3_cloud_keep < 1.0)) s3_shade_sun = s3_environment_csm(world_position);
+}
+vec4 host_cloud_lightmap(vec4 lm) { // Skate 3's lightmap as its programs get it: clouds and the sun shadows in it
+    if (!s3_shade_packs || !s3_shaded || !s3_own_lightmap) return lm;
+    s3_shadow_in_light = true;
+    return min(s3_shade_sun, s3_cloud_keep) >= 1.0 ? lm : vec4(sqrt(host_shadow_on_baked(host_cloud_baked(lm.rgb * lm.rgb), host_cloud_csm(s3_shade_sun))), lm.a);
+}
+vec4 host_csm_and_shade(vec4 cascades) { // what the game's own programs read of the cascades: x a depth over all = in the shade by y
+    if (!s3_shade_packs || !s3_shaded) return cascades;
+    if (s3_shadow_in_light) return vec4(0.0); // (lit)
+    return s3_cloud_keep < 1.0 ? vec4(-1e30, 1.0 - host_cloud_csm(s3_shade_sun), 0.0, 0.0) : cascades;
 }
 // postfx_deck_AO: saturate(board(uv) + |h| * params.z + colour.w); uv from the
 // board-space x/z, h = board-space y. The stencil mask of characters is the
@@ -1924,6 +1973,7 @@ vec3 host_dynamic_light(vec3 n, vec3 p, float baked) {
         const vec3 sky_fill = host_scene_refinements() ? vec3(0.005, 0.007, 0.010) * host_night() : vec3(0.0);
         vec3 indirect = (sky + sky_fill) * occlusion;
         if (s3_rays) indirect *= s3_ray_open(); // ==== ray tracing ====
+        direct *= host_cloud_light(p); // ==== clouds ====
         host_weather_overcast(direct, indirect);
         if (s3_rays && s3_ray_bounce.a > 0.0) { // ==== ray tracing ==== (the night's own fill in the colour of the light there is: a tunnel's, not the sky's)
             const float found = dot(s3_ray_bounce.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -1936,6 +1986,7 @@ vec3 host_dynamic_light(vec3 n, vec3 p, float baked) {
     vec3 direct = host_source_colour(vec3(1.0, 0.95, 0.86), s3_frame.host_sun_temperature) * (0.45 * ndl * shadow * crease);
     vec3 indirect = ambient * (0.16 * occlusion);
     if (s3_rays) indirect *= s3_ray_open(); // ==== ray tracing ====
+    direct *= host_cloud_light(p); // ==== clouds ====
     host_weather_overcast(direct, indirect);
     if (s3_rays && s3_ray_bounce.a > 0.0) indirect = s3_ray_bounce.rgb; // ==== ray tracing ====
     host_sun_share = dot(direct, vec3(0.2126, 0.7152, 0.0722)) / max(dot(direct + indirect, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
@@ -2811,6 +2862,9 @@ void main() {
 #ifdef SKATE3_NATIVE_WORLD
     s3_host_dynamic_lighting = host_dynamic;
 #endif
+    s3_own_lightmap = s3_lit_view && !host_dynamic && world_receiver && m.y != 0u && s3_frame.flags.x != 0u && (m2.w & FLAG_SKATE2_LIGHTMAP) == 0u; // ==== clouds ====
+    if (s3_shade_packs && s3_frame.cloud_shade.w > 0.0 && s3_lit_view && !host_dynamic && world_receiver && m.y != 0u && !host_emissive_material && (m2.w & FLAG_SKATE2_LIGHTMAP) == 0u)
+        s3_cloud_keep = host_cloud_light(world_position); // ==== clouds ====
     // The live light replaces lightmap^2: its luminance goes into the native programs' exposure (s3_host_pc) and is the diagnostic
     // path's lightmap; its colour is applied to the result at the end (host_light_tint).
     vec3 host_light_tint = vec3(1.0);
@@ -2922,6 +2976,7 @@ void main() {
         if (!gl_FrontFacing) hn = -hn;
         const float ndl = max(dot(hn, s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz), 0.0);
         vec3 direct = vec3(ndl > 0.0 ? 0.33 * ndl * host_world_shadow(world_position, hn) : 0.0), indirect = vec3(0.12);
+        direct *= host_cloud_light(world_position); // ==== clouds ====
         host_weather_overcast(direct, indirect);
         weather_light = direct.r + indirect.r;
         // The cascades cap the light, as in the city's own programs (min(lightmap^2, s + 0.09); here 0.12, the shade above, or a ramp has a band where its own shadow meets the side the sun does not reach): the park program's 0.2 .. 1 on top of a white
@@ -2934,7 +2989,8 @@ void main() {
 #endif
     // defaultenvironment_defaultPS ucode 62-64: lightmap^2 = min(lightmap^2, s + (0.05, 0.09, 0.13)).
     if (stand_in_inputs && world_receiver && m.y != 0u && s3_frame.flags.x != 0u && !host_dynamic)
-        lightmap = sqrt(min(lightmap * lightmap, vec3(s3_environment_csm(world_position)) + vec3(0.05, 0.09, 0.13)));
+        lightmap = host_shade_now() ? sqrt(host_shadow_on_baked(host_cloud_baked(lightmap * lightmap), host_cloud_csm(s3_environment_csm(world_position))))
+                                    : sqrt(min(lightmap * lightmap, vec3(s3_environment_csm(world_position)) + vec3(0.05, 0.09, 0.13)));
     bool has_decal = m2.x != 0u && m3.x != 44u; // (a Skate It water's m2.x is its map0)
     // RECOVERED from the original decalenvironment_defaultPS (translated disassembly):
     // base = lerp(diffuse.rgb^2, decal.rgb^2, decal.a), i.e. the blend happens in
@@ -3075,6 +3131,7 @@ void main() {
         // (on every card: the sky's ramp and the Chowder mod read by these too; what nothing reads, the compiler drops)
         for(int i=0;i<6;++i){s3_step_dx[i]=dFdx(inputs[i]);s3_step_dy[i]=dFdy(inputs[i]);}
         {const vec3 mirrored=reflect(normalize(world_position-s3_eye),normalize(native_n));s3_cube_dx=dFdx(mirrored);s3_cube_dy=dFdy(mirrored);}
+        if(s3_shade_packs)host_shade_here(); // ==== clouds ====
         // (asked of the set, not of the frame as performance_world: only Performance Mode's sets hold its copy of the sky's and water's programs)
         vec4 result=!s3_on(OFF_PROGRAMS)?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(s3_only_program!=0u?s3_only_program:program,m3.w,material,inputs);
         // ==== skate 2 programs ==== PROVISIONAL (HOST): x 1.41 on their output. Skate 2's exposure (its PostFX auto exposure,
@@ -3829,6 +3886,27 @@ void main() {
         }
     }
 #endif
+    // ==== clouds ==== their shade on what neither the live light nor a Skate 3 lightmap lights (host_cloud_baked): the pixel's own light without the sun's share of it.
+    // Skate 1 and 2: read from their lightmap (open shade 0.12, a sunlit floor 0.45); where it reads near zero (Skate 2's light is in its terrain colour) a dark pixel is
+    // in the shade already. People, props and glass as if in the open.
+    if (s3_shade_packs && s3_frame.cloud_shade.w > 0.0 && s3_lit_view && !glow_card && !sky_pixel && !host_dynamic && city_piece == 0.0 && !host_emissive_material && !(s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u)) {
+        const bool foreign = (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u;
+        const float keep = foreign || !world_receiver || m.y == 0u ? host_cloud_light(world_position) : 1.0;
+        if (keep < 0.997) {
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722), linear = host_tone_in(colour);
+            const float seen = dot(linear, luma);
+            float sun = 0.36 * (world_receiver ? smoothstep(0.01, 0.10, seen) : smoothstep(0.003, 0.03, seen));
+            if (foreign && world_receiver && m.y != 0u) {
+                const bool skate1 = (m3.z & SKATE1_RAMP_BIT) != 0u;
+                const vec3 lm = native_world ? host_foreign_lightmap(m.y, m3.z, lightmap_uv) : lightmap;
+                float baked = dot(lm * lm, luma) * (skate1 ? 0.7 : 0.66); // (Skate 2's shade is much deeper than Skate 1's: twice host_foreign_baked_scale)
+                if (s3_frame.flags.x != 0u) baked = min(baked, s3_environment_csm(world_position) + 0.09);
+                sun = mix(sun, 0.36 * smoothstep(0.05, 0.22, baked) * smoothstep(0.008, 0.05, seen), smoothstep(0.01, 0.04, baked));
+            }
+            const float lost = (1.0 - keep) * sun / (sun + 0.16);
+            colour = tone_out(linear * (1.0 - lost)) * mix(vec3(1.0), vec3(0.93, 1.0, 1.12), lost); // (what is left is the sky's light, bluer)
+        }
+    }
     // ==== weather ==== (research/modding/WEATHER.md) the clouds over the sky; on the world (not the skater, the board, the people, the
     // props, water or glass): the wet ground with its reflections (the previous frame's picture: host_weather_ssr) and snow lying where
     // the sky is open above it; on everything but the glow cards the lightning's light, and the characters take the overcast's share

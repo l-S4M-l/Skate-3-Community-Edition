@@ -133,6 +133,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/assets/host_graphics.hpp" // HOST: lighting, custom skies, debug camera and mouse lock (driven by mods)
 #include "skate3/render/weather.hpp" // ==== weather ==== (research/modding/WEATHER.md)
 #include "weather_sound.hpp" // ==== weather ==== the thunder and the rain (through the audio engine)
+#include "cloud_pack.hpp" // ==== clouds ==== the Clouds pack (.sce mod): the clouds' shaders and noise
 #include "weather_pack.hpp" // ==== weather ==== the Weather pack (.sce mod): the drops' / bolt's shaders and the recordings
 #include "trick_pack.hpp" // ==== trick packs ==== tricks from a tricks .sce (docs/MODDING.md "Trick packs")
 #include "skate3/assets/hd_textures.hpp" // ==== HD textures ====
@@ -3984,6 +3985,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // Weather mod's setting, mods on or off; --weather-strike SECONDS[,METRES[,DEGREES]]: a lightning strike that many seconds
         // into the scene (the weather's clock), at that distance and bearing (from +z, about +y)
         std::optional<std::pair<int,float>> weather_arg;
+        std::vector<std::filesystem::path> cloud_dirs; // --clouds-dir DIR: where the Clouds pack is (cloud_pack.hpp; the playtest layout passes gamedata\clouds)
         std::vector<std::filesystem::path> weather_dirs; // --weather-dir DIR: where the Weather pack is (weather_pack.hpp; the playtest layout passes gamedata\weather)
         std::vector<std::filesystem::path> tricks_dirs; // --tricks-dir DIR: where the trick packs are (trick_pack.hpp; the playtest layout passes gamedata\tricks)
         std::vector<std::filesystem::path> christmas_dirs; // --christmas-dir DIR: where the Christmas pack is (christmas_pack.hpp; the playtest layout passes gamedata\christmas)
@@ -4878,6 +4880,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(k<0)throw std::invalid_argument("--weather expects clear, light_snow, snow, rain, storm, cloudy, sunny or after_rain[,1..10]: "+v);
                 const float level=comma==std::string::npos?5.f:std::stof(v.substr(comma+1));
                 weather_arg=std::pair{k,std::clamp(level,1.f,10.f)/10.f};continue;}
+            if(arg=="--clouds-dir"&&i+1<argc){cloud_dirs.emplace_back(argv[++i]);continue;} // ==== clouds ==== the Clouds pack's folder
             if(arg=="--weather-dir"&&i+1<argc){weather_dirs.emplace_back(argv[++i]);continue;} // ==== weather ==== the Weather pack's folder
             if(arg=="--tricks-dir"&&i+1<argc){tricks_dirs.emplace_back(argv[++i]);continue;} // ==== trick packs ====
             if(arg=="--christmas-dir"&&i+1<argc){christmas_dirs.emplace_back(argv[++i]);continue;} // ==== christmas ==== the Christmas pack's folder
@@ -6402,6 +6405,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // first scene lays the UI out for the window's aspect now; a travel keeps the size the last viewer drew at (set_apt_screen).
         if(!carried_window&&!carried_renderer)
             assets::set_apt_screen(render::internal_extent(options.resolution,{static_cast<std::uint32_t>(options.width),static_cast<std::uint32_t>(options.height)}));
+        // ==== clouds ==== whether the Clouds pack is there, found once a process and before the loading screen's renderer: that one starts the last map's shaders
+        skate3::render::host_shade_packs()=viewer::cloud_pack::load(viewer::cloud_pack::roots(cloud_dirs,playtest_layout::executable_path().parent_path())).has_value();
         std::unique_ptr<viewer::DebugViewer> preloader;
         viewer::host::PauseMenuHost* loading_host=previous_menu.get();
         const auto start_preloader=[&]{
@@ -7404,6 +7409,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             pack.changed=[plugin=p.get()](const std::string& key,int index){plugin->set_setting(key,index);
                 if(plugin->id==viewer::map_bend_play::switch_id)map_bend_play.pick(key,index); // ==== map bend ====
                 S3_RIDE_PICK(plugin->id,key,index)}; // (ride_points.hpp)
+            mod_manager.add_pack_mod(std::move(pack));
+        }
+        // ==== clouds ==== the Clouds pack as a mod on Game Settings > Mods, while it is installed
+        const auto& cloud_pack=viewer::cloud_pack::load(viewer::cloud_pack::roots(cloud_dirs,playtest_layout::executable_path().parent_path()));
+        skate3::render::HostClouds clouds_picked;
+        if(cloud_pack){
+            auto pack=viewer::cloud_pack::mod(*cloud_pack);
+            pack.changed=[&clouds_picked](const std::string& key,int index){viewer::cloud_pack::pick(clouds_picked,key,index);};
             mod_manager.add_pack_mod(std::move(pack));
         }
         for(const auto& [id,on]:mod_launcher)mod_manager.set_launcher_choice(id,on);   // config.ini [mods] / --mod
@@ -28585,6 +28598,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     :tas_view?static_cast<double>(*tas_view):std::max(0.0,ticks_run-2.0+alpha);
                 weather_time=static_cast<float>(std::fmod(weather_tick/60.0,1200.0));
                 skate3::render::set_host_weather_time(weather_time);
+                clouds_picked.pack=cloud_pack&&mod_manager.is_running(cloud_pack->id)?cloud_pack->files:nullptr; // ==== clouds ====
+                skate3::render::set_host_clouds(clouds_picked);
             }
             { // ==== skater photo ==== the Edit Skaters card shows the player's saved photo: TU3 82640EB0 builds
               // FrontEndState_TeamManagement_Profile_0.Texture from TeamData slot 1 (research/CAS_SKATER_PHOTO.md). No saved photo,

@@ -158,4 +158,7 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     // 4 the ambient occlusion, 8 the bounced light (host_ray_bounce), 16 the reflections (host_ray_mirror), 32 the glowing
     // things' light (host_ray_glow), 64 the lightning's shadows in the sun's place, 128 the sun's rays look for what moves alone; 0 none
     uvec4 host_rays;
+    // ==== clouds ==== their shade (map.frag host_cloud_light): xy the map's middle (world x / z where a sun ray meets height 0), z 1 / its half size, w how strong (0: none)
+    vec4 cloud_shade;
+    vec4 cloud_slope;            // xy the sun ray's way a metre up, z 1 / how far away the shade is lost in the haze
 } s3_frame;

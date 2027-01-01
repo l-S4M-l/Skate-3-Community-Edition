@@ -122,6 +122,22 @@ add_custom_command(
 add_custom_target(skate3_weather_pack DEPENDS "${CMAKE_BINARY_DIR}/Weather.sce")
 add_dependencies(skate3_weather_pack skate3_weather_shaders)
 add_dependencies(skate3_deck_viewer skate3_weather_pack) # (the playtest preset builds only the exe)
+# ==== clouds ==== The Clouds pack, as the Weather pack: ${CMAKE_BINARY_DIR}/Clouds.sce (nothing beside the exe: only who installs it has clouds)
+get_property(_cloud_shaders GLOBAL PROPERTY SKATE3_CLOUD_SHADERS)
+set(_cloud_pack "${CMAKE_BINARY_DIR}/clouds_pack")
+set(_cloud_files "${CMAKE_SOURCE_DIR}/assets/mods/clouds/info.json" "${CMAKE_SOURCE_DIR}/assets/mods/clouds/thumb.png" "${CMAKE_SOURCE_DIR}/assets/mods/clouds/mod/textures/cloud_noise.png")
+add_custom_command(
+  OUTPUT "${CMAKE_BINARY_DIR}/Clouds.sce"
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/assets/mods/clouds" "${_cloud_pack}"
+  COMMAND "${CMAKE_COMMAND}" -E rm -f "${CMAKE_BINARY_DIR}/Clouds.sce"
+  COMMAND "${CMAKE_COMMAND}" -E tar cf "${CMAKE_BINARY_DIR}/Clouds.sce" --format=zip info.json thumb.png mod
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/clouds_pack"
+  DEPENDS ${_cloud_files} ${_cloud_shaders}
+  COMMENT "The Clouds pack -> Clouds.sce"
+  VERBATIM)
+add_custom_target(skate3_clouds_pack DEPENDS "${CMAKE_BINARY_DIR}/Clouds.sce")
+add_dependencies(skate3_clouds_pack skate3_cloud_shaders)
+add_dependencies(skate3_deck_viewer skate3_clouds_pack)
 # ==== christmas ==== The Christmas pack (research/modding/CHRISTMAS.md, docs/MODDING.md "Christmas"): a plain .sce mod (type "christmas")
 # with the decorations' models (assets/mods/christmas/mod/models: the tree, tools/christmas/convert_tree_glb.py; the bulb,
 # tools/christmas/make_bulb_glb.py) and where they stand (mod/placements.txt, the Decoration Editor's file). Assembled in

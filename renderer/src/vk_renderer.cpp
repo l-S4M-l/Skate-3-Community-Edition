@@ -509,6 +509,7 @@ struct ShadowUniform {
     std::uint32_t host_lamp_far[4];       // xy: the volume's lamps a dynamic pixel takes from it, z 1 = this frame, w its share (float bits)
     float host_bend[3][4];                // ==== map bend ==== (map_bend.glsl) the centre, 1 / radius (0 off); across x / z, start, turn; one side, closed, how far the textures have slid
     std::uint32_t host_rays[4];           // ==== ray tracing ==== x what the rays give this frame (map.frag s3_read_rays), y one of how many pixels a side has paths (RayQuality::part)
+    float cloud_shade[4], cloud_slope[4]; // ==== clouds ==== (map.frag host_cloud_light)
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
 static_assert(sizeof(ShadowUniform) == frame_block_bytes); // (card_limits.hpp: checked against real cards)
@@ -1821,6 +1822,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (!to.empty() && to.back().first + to.back().count == first && to.back().cull_back == cull_back) to.back().count += count;
         else to.push_back({first, count, cull_back});
     }
+    VkImage cloud_shade_image = VK_NULL_HANDLE; // ==== clouds ==== how much sun the clouds let through (clouds_shadow.frag), 256 x 256; map.frag host_cloud_light
+    VkDeviceMemory cloud_shade_memory = VK_NULL_HANDLE;
+    VkImageView cloud_shade_view = VK_NULL_HANDLE;
     std::uint32_t prop_caster_indices = 0; // the leading prop indices that cast (skate.Park pieces after them do not)
     DynamicPropRanges prop_ranges;         // skate.Park item-state techniques (clamped to the index count at upload)
     std::uint32_t map_opaque_indices = 0, map_blend_indices = 0;
@@ -2137,13 +2141,17 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // A mask's bit 30 says which (map_frame_off).
     static constexpr std::uint32_t off_park_frame = 1u << 30, off_plain_frame = 1u << 31; // map.frag S3_NO_PLAIN_CHARACTERS / S3_NO_PARK_CHARACTERS
     std::array<ProgramBits, 2> map_programs{all_programs, all_programs};
-    const ProgramBits& programs_for(std::uint32_t off) const { return map_programs[(off & off_park_frame) ? 1 : 0]; }
+    // ==== clouds ==== Both of them set (no frame is neither): a plain frame without any of the clouds' shade, the mod off or not there. Its set is
+    // compiled without that shade (map.frag s3_shade_packs), and switching the mod on or off is a new mask like any other: the present set draws until the new one is ready.
+    static constexpr std::uint32_t off_host_shade = off_park_frame | off_plain_frame;
+    static bool park_set(std::uint32_t off) { return (off & off_host_shade) == off_park_frame; }
+    const ProgramBits& programs_for(std::uint32_t off) const { return map_programs[park_set(off) ? 1 : 0]; }
     // ==== quick set ==== (research/SHADER_LEAN.md 32) the few programs that shade most of the static world's triangles (eight at
     // most, nine tenths of the triangles): behind the stand-in they are compiled as a set of their own beside the frame's whole
     // one, ready in a fraction of its time, and drawn as the nearest kept set until it is (select_map_variant). The materials of
     // the other programs stay on the plain path meanwhile. The same bits as the census: no quick set for this map.
     std::array<ProgramBits, 2> map_quick_programs{all_programs, all_programs};
-    const ProgramBits& quick_programs_for(std::uint32_t off) const { return map_quick_programs[(off & off_park_frame) ? 1 : 0]; }
+    const ProgramBits& quick_programs_for(std::uint32_t off) const { return map_quick_programs[park_set(off) ? 1 : 0]; }
     // ==== fast compile ==== off: it is ready no sooner than the whole set now.
     bool quick_set_on = !(compile_cuts & cut_quick);
     bool program_census_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_PROGRAM_CENSUS") == 0 && v && *v == '0'; std::free(v); return !off; }();
@@ -2257,6 +2265,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // shader at 168 registers instead of 128 and the character shader at 247 instead of 168. SKATE3_MAP_CENSUS=0: the old masks.
     bool map_host_detail = false; // the map has visual_material_flags::host_detail materials (map.frag OFF_DETAIL can run)
     bool map_skate1_programs = false, map_skate2_programs = false; // ==== per-game programs ==== VisualMapData's (map_frame_off)
+    float map_sky_level = 1.f; std::array<float, 2> map_sky_hue{1.f, 1.f}; bool map_hall = false; // ==== clouds ==== VisualMapData's
     // The base set too is compiled without the programs of a game the map in hand does not need (the same bits of s3_frame_off):
     // map_base_off = the bits the present base set was compiled with (0: all games, or the stand-in set), map_base_want_off = the
     // bits a new one takes: the present map's (0x6000000 = Skate 3's programs alone; a set with more games than the map needs
@@ -4964,6 +4973,301 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         });
         weather_prev_size = size;
     }
+    // ==== clouds ==== (HOST; the Clouds pack's clouds_march.frag / clouds_draw.frag) A slab of the world filled with cloud:
+    // before the scene pass a small target walks through it (averaged with the last frame's, moved with the camera and the wind), then the
+    // scene pass draws it at the clouds' own distance under the depth test. Nothing is made until a pack is on.
+    struct CloudUniform { float to_world[16], to_clip[16], last_clip[16], camera[4], last_camera[4], sun[4], look[4], layer[4], size[4], storm[4], flash[4], ground[4], map[4]; };
+    struct Clouds {
+        std::shared_ptr<const HostCloudPack> pack; // what the pipelines and the noise were made from
+        VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        std::array<VkDescriptorSet, 2> sets{};     // [i] reads the images [i]
+        VkPipelineLayout layout = VK_NULL_HANDLE;
+        VkPipeline march = VK_NULL_HANDLE, draw = VK_NULL_HANDLE, shadow = VK_NULL_HANDLE;
+        bool ground = false; // this frame has shadows on the ground
+        std::array<float, 4> shade_at{}, shade_slope{}; // ... for map.frag host_cloud_light (frame_block.glsl)
+        VkSampler noise_sampler = VK_NULL_HANDLE;
+        VkImage noise_image = VK_NULL_HANDLE;
+        VkDeviceMemory noise_memory = VK_NULL_HANDLE;
+        VkImageView noise_view = VK_NULL_HANDLE;
+        std::array<std::array<VkImage, 2>, 2> images{}; // [i]: colour, place
+        std::array<std::array<VkDeviceMemory, 2>, 2> memory{};
+        std::array<std::array<VkImageView, 2>, 2> views{};
+        Buffer uniform;
+        void* mapped = nullptr;
+        Extent size{};
+        std::uint32_t at = 0, frames = 0;
+        bool failed = false, last_valid = false, shown = false, from_above = false; // from_above: the camera is over the clouds' bottom
+        std::array<float, 16> last_clip{};
+        std::array<float, 3> last_camera{};
+        float last_time = 0.f, last_cover = 0.f;
+        std::uint32_t last_wind = 0;
+    } clouds;
+    static constexpr VkDeviceSize cloud_ubo_stride = 512;
+    static_assert(sizeof(CloudUniform) <= cloud_ubo_stride);
+    static constexpr VkFormat cloud_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    void destroy_cloud_targets() {
+        for (std::size_t i = 0; i < 2; ++i) for (std::size_t k = 0; k < 2; ++k) destroy_image(clouds.images[i][k], clouds.memory[i][k], clouds.views[i][k]);
+        clouds.size = {};
+        clouds.last_valid = false;
+    }
+    void destroy_clouds() { // (the device idle)
+        destroy_cloud_targets();
+        for (VkPipeline pipeline : {clouds.march, clouds.draw, clouds.shadow}) if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
+        if (clouds.layout) vkDestroyPipelineLayout(device, clouds.layout, nullptr);
+        if (clouds.pool) vkDestroyDescriptorPool(device, clouds.pool, nullptr);
+        if (clouds.set_layout) vkDestroyDescriptorSetLayout(device, clouds.set_layout, nullptr);
+        if (clouds.noise_sampler) vkDestroySampler(device, clouds.noise_sampler, nullptr);
+        destroy_image(clouds.noise_image, clouds.noise_memory, clouds.noise_view);
+        if (clouds.mapped) vkUnmapMemory(device, clouds.uniform.memory);
+        destroy(clouds.uniform);
+        clouds = {};
+    }
+    void create_clouds(const std::shared_ptr<const HostCloudPack>& pack) {
+        clouds.pack = pack;
+        const VkShaderStageFlags fs = VK_SHADER_STAGE_FRAGMENT_BIT;
+        const VkDescriptorSetLayoutBinding bindings[] = {{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fs, nullptr}, {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fs, nullptr},
+                                                         {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fs, nullptr}, {3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, fs, nullptr}};
+        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        sl.bindingCount = 4;
+        sl.pBindings = bindings;
+        check(vkCreateDescriptorSetLayout(device, &sl, nullptr, &clouds.set_layout), "vkCreateDescriptorSetLayout(clouds)");
+        VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        pl.setLayoutCount = 1;
+        pl.pSetLayouts = &clouds.set_layout;
+        check(vkCreatePipelineLayout(device, &pl, nullptr, &clouds.layout), "vkCreatePipelineLayout(clouds)");
+        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 2}};
+        VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pi.maxSets = 2;
+        pi.poolSizeCount = 2;
+        pi.pPoolSizes = sizes;
+        check(vkCreateDescriptorPool(device, &pi, nullptr, &clouds.pool), "vkCreateDescriptorPool(clouds)");
+        const VkDescriptorSetLayout layouts[] = {clouds.set_layout, clouds.set_layout};
+        VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ai.descriptorPool = clouds.pool;
+        ai.descriptorSetCount = 2;
+        ai.pSetLayouts = layouts;
+        check(vkAllocateDescriptorSets(device, &ai, clouds.sets.data()), "vkAllocateDescriptorSets(clouds)");
+        clouds.uniform = make_buffer(cloud_ubo_stride * frames_in_flight, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        check(vkMapMemory(device, clouds.uniform.memory, 0, VK_WHOLE_SIZE, 0, &clouds.mapped), "vkMapMemory(clouds)");
+        VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
+        sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        check(vkCreateSampler(device, &sampler, nullptr, &clouds.noise_sampler), "vkCreateSampler(clouds)");
+        // the noise volume
+        VkImageCreateInfo d{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        d.imageType = VK_IMAGE_TYPE_3D;
+        d.format = VK_FORMAT_R8G8B8A8_UNORM;
+        d.extent = {64, 64, 64};
+        d.mipLevels = d.arrayLayers = 1;
+        d.samples = VK_SAMPLE_COUNT_1_BIT;
+        d.tiling = VK_IMAGE_TILING_OPTIMAL;
+        d.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        check(vkCreateImage(device, &d, nullptr, &clouds.noise_image), "vkCreateImage(clouds)");
+        VkMemoryRequirements req;
+        vkGetImageMemoryRequirements(device, clouds.noise_image, &req);
+        clouds.noise_memory = allocate_on_card(req, "vkAllocateMemory(clouds)");
+        check(vkBindImageMemory(device, clouds.noise_image, clouds.noise_memory, 0), "vkBindImageMemory(clouds)");
+        VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        v.image = clouds.noise_image;
+        v.viewType = VK_IMAGE_VIEW_TYPE_3D;
+        v.format = d.format;
+        v.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        check(vkCreateImageView(device, &v, nullptr, &clouds.noise_view), "vkCreateImageView(clouds)");
+        Buffer staging = make_buffer(pack->noise.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        void* to = nullptr;
+        check(vkMapMemory(device, staging.memory, 0, VK_WHOLE_SIZE, 0, &to), "vkMapMemory(cloud noise)");
+        std::memcpy(to, pack->noise.data(), pack->noise.size());
+        vkUnmapMemory(device, staging.memory);
+        one_time_submit([&](VkCommandBuffer cb) {
+            image_barrier(cb, clouds.noise_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            VkBufferImageCopy copy{};
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.imageExtent = d.extent;
+            vkCmdCopyBufferToImage(cb, staging.buffer, clouds.noise_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+            image_barrier(cb, clouds.noise_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
+        destroy(staging);
+        clouds.shadow = make_shadow_fullscreen(pack->shadow_frag, clouds.layout, VK_FORMAT_R8_UNORM);
+        clouds.march = make_shadow_fullscreen(pack->march_frag, clouds.layout, cloud_format, false, false, false, false, shadow_quad_vert_spv, 2);
+        const VkVertexInputBindingDescription none{0, 16, VK_VERTEX_INPUT_RATE_VERTEX};
+        clouds.draw = make_pipeline(shadow_quad_vert_spv, pack->draw_frag, none, {}, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, false, clouds.layout, true, true);
+    }
+    void create_cloud_targets(Extent size) { // (the device idle)
+        destroy_cloud_targets();
+        clouds.size = size;
+        for (std::size_t i = 0; i < 2; ++i) {
+            for (std::size_t k = 0; k < 2; ++k)
+                make_image(size, cloud_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, clouds.images[i][k], clouds.memory[i][k], clouds.views[i][k]);
+            const VkDescriptorImageInfo pictures[] = {{blur_sampler, clouds.views[i][0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {blur_sampler, clouds.views[i][1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                    {clouds.noise_sampler, clouds.noise_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+            const VkDescriptorBufferInfo block{clouds.uniform.buffer, 0, sizeof(CloudUniform)};
+            VkWriteDescriptorSet writes[4]{};
+            for (std::uint32_t b = 0; b < 4; ++b)
+                writes[b] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, clouds.sets[i], b, 0, 1, b < 3 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+                             b < 3 ? &pictures[b] : nullptr, b < 3 ? nullptr : &block, nullptr};
+            vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
+        }
+        one_time_submit([&](VkCommandBuffer cb) {
+            for (const auto& pair : clouds.images) for (const VkImage image : pair)
+                image_barrier(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                              VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
+    }
+    // Before the frame's commands: makes, drops or resizes what the clouds need. shown: this frame has them.
+    void prepare_clouds(const FrameParams& p, bool other_view) {
+        clouds.shown = clouds.ground = false;
+        if (p.capture_only) return; // ==== render layers ==== (the skater alone: no clouds, but the shade they were presented in)
+        clouds.shade_at = {};
+        if (other_view) return; // (a photo, an icon: the player's own view keeps its history)
+        const HostClouds want = host_clouds();
+        if (!want.pack) {
+            if (clouds.pack) { vkDeviceWaitIdle(device); destroy_clouds(); }
+            return;
+        }
+        if (clouds.pack != want.pack) {
+            vkDeviceWaitIdle(device);
+            destroy_clouds();
+            try { create_clouds(want.pack); std::cout << "CLOUDS on\n"; }
+            catch (const std::exception& e) { std::cout << "CLOUDS off: " << e.what() << '\n'; clouds.failed = true; }
+        }
+        if (clouds.failed || !map_set || !p.show_map || p.map_view != MapView::lit || host_performance_mode()) { clouds.last_valid = false; return; }
+        const std::uint32_t quality = map_hall ? 0u : std::min(want.quality, 2u); // (a skylight's worth of sky: the smallest picture does)
+        const std::uint32_t part = std::array{6u, 4u, 3u}[quality];
+        const Extent size{std::max(16u, render_size.width / part), std::max(16u, render_size.height / part)};
+        if (size.width != clouds.size.width || size.height != clouds.size.height) { vkDeviceWaitIdle(device); create_cloud_targets(size); }
+        const HostWeatherFrame weather = host_weather_frame();
+        double m[16], inverse[16];
+        const auto& vp = p.view_projection;
+        const double at[3] = {p.camera_position.x, p.camera_position.y, p.camera_position.z};
+        for (int i = 0; i < 16; ++i) m[i] = vp[static_cast<std::size_t>(i)];
+        for (int row = 0; row < 4; ++row) m[12 + row] = m[row] * at[0] + m[4 + row] * at[1] + m[8 + row] * at[2] + m[12 + row];
+        if (!invert4(m, inverse)) return;
+        CloudUniform u{};
+        for (int i = 0; i < 16; ++i) { u.to_world[i] = static_cast<float>(inverse[i]); u.to_clip[i] = static_cast<float>(m[i]); u.last_clip[i] = clouds.last_clip[static_cast<std::size_t>(i)]; }
+        for (int i = 0; i < 3; ++i) { u.camera[i] = static_cast<float>(at[i]); u.last_camera[i] = clouds.last_camera[static_cast<std::size_t>(i)]; }
+        u.camera[3] = weather.time;
+        float passed = weather.time - clouds.last_time;
+        if (passed < -600.f) passed += 1200.f; // the clock's turn
+        u.last_camera[3] = passed;
+        // the last frame's picture holds unless the view was cut (a teleport), the clock jumped (a replay's playhead) or the sky was set anew
+        const float moved = std::hypot(u.camera[0] - u.last_camera[0], u.camera[1] - u.last_camera[1], u.camera[2] - u.last_camera[2]);
+        const bool keeps = clouds.last_valid && moved < 60.f && std::abs(passed) < 2.f && clouds.last_cover == want.cover && clouds.last_wind == want.wind;
+        const HostLighting l = host_lighting();
+        Vec3 sun = p.world_shadow.sun;
+        float level = map_sky_level; // the map's own sky, or a custom one (as sun_rays_for)
+        if (l.sky) { sun = {l.sky_sun_seen[0], l.sky_sun_seen[1], l.sky_sun_seen[2]}; level = std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.06f, 1.f); }
+        else if (sun.y < 0.f) sun = {-sun.x, -sun.y, -sun.z};
+        float length = std::hypot(sun.x, sun.y, sun.z);
+        if (!(length > 0.f)) { sun = {0.3f, 0.8f, 0.5f}; length = std::hypot(sun.x, sun.y, sun.z); }
+        u.sun[0] = sun.x / length; u.sun[1] = std::max(sun.y / length, 0.05f); u.sun[2] = sun.z / length; u.sun[3] = level;
+        // ==== weather ==== the Weather mod's sky (HostWeatherFrame, all of it ramped): the clouds close up to its cover, take its colour, and the more
+        // sun it takes away (rain, a storm) the lower and taller they stand. Its painted deck stays behind them, in the gaps and past their reach.
+        const float overcast = std::clamp(weather.overcast, 0.f, 1.f), heavy = overcast * std::clamp(weather.sun_loss, 0.f, 1.f);
+        u.look[0] = std::lerp(want.cover * (1.f - 0.3f * std::clamp(weather.sunshine, 0.f, 1.f)), std::lerp(0.96f, 0.55f, std::clamp(weather.broken, 0.f, 1.f)), overcast);
+        for (int i = 0; i < 3; ++i) { u.storm[i] = weather.cloud[static_cast<std::size_t>(i)] / 1.41f; u.flash[i] = weather.flash_dir[static_cast<std::size_t>(i)]; } // (the post pass's gain, as the deck's)
+        u.storm[3] = overcast;
+        u.flash[3] = weather.flash;
+        // a custom sky is seen through map.frag tone_out: the clouds before it as light as that makes them, or they stand dark before a light sky
+        const float dim = 1.f - std::min(l.sky_median * l.sky_scale, 1.f), seen = l.sky ? std::clamp(std::sqrt(1.f - dim * dim) / 0.76f, 0.06f, 1.f) : level;
+        u.sun[3] = std::lerp(seen, std::sqrt(level), overcast); // (the deck's rule under it)
+        u.look[1] = static_cast<float>(std::array{28, 40, 56}[quality]);
+        u.look[2] = static_cast<float>(clouds.frames++ % 1024u);
+        u.look[3] = keeps ? 1.f : 0.f;
+        u.layer[0] = 900.f - 150.f * heavy; u.layer[1] = 1900.f + 500.f * heavy; // metres over the map's zero (over the lid University has at about 800)
+        u.layer[2] = 12.f * static_cast<float>(want.wind); u.layer[3] = 0.f; // 14400 m in 1200 s: one tile of the widest noise, so the clock's turn is not seen
+        u.size[0] = static_cast<float>(size.width); u.size[1] = static_cast<float>(size.height);
+        u.size[2] = static_cast<float>(render_size.width); u.size[3] = static_cast<float>(render_size.height);
+        // the shadows: the map lies round where the camera's own sun ray meets height 0; weaker as the weather takes the sun away by itself, none under a hall's
+        // roof or on a night map (its baked light is lamps and moon in one: a cloud took the lamps' away too)
+        const float slope = 1.f / std::max(u.sun[1], 0.3f);
+        u.ground[0] = u.camera[0] - u.sun[0] * slope * u.camera[1];
+        u.ground[1] = u.camera[2] - u.sun[2] * slope * u.camera[1];
+        u.ground[2] = 2000.f;
+        const float day = l.sky ? 1.f : std::clamp((level - 0.25f) / 0.25f, 0.f, 1.f);
+        u.ground[3] = map_hall ? 0.f : (1.f - overcast) * level * day;
+        // Skate 1's own sky has lighter undersides, and Skate 2's dark colour cubes and near haze make the same shadow far heavier (set by eye)
+        u.map[0] = map_skate1_programs || map_skate2_programs ? 1.15f : 1.f;
+        u.map[1] = map_skate2_programs ? 700.f : map_skate1_programs ? 1500.f : 2600.f;
+        if (!l.sky) { u.map[2] = map_sky_hue[0]; u.map[3] = map_sky_hue[1]; } // (clouds_march.frag: read under a dark sky; a custom sky keeps the look it had)
+        if (map_skate2_programs) u.ground[3] *= 0.55f; else if (map_skate1_programs) u.ground[3] *= 0.8f;
+        std::memcpy(static_cast<char*>(clouds.mapped) + frame * cloud_ubo_stride, &u, sizeof u);
+        std::copy(std::begin(u.to_clip), std::end(u.to_clip), clouds.last_clip.begin());
+        std::copy(u.camera, u.camera + 3, clouds.last_camera.begin());
+        clouds.last_time = weather.time; clouds.last_cover = want.cover; clouds.last_wind = want.wind;
+        clouds.last_valid = clouds.shown = u.look[0] > 0.01f;
+        clouds.from_above = u.camera[1] > u.layer[0];
+        clouds.ground = clouds.shown && u.ground[3] > 0.01f && !p.park_items.editing;
+        if (clouds.ground) { clouds.shade_at = {u.ground[0], u.ground[1], 1.f / u.ground[2], u.ground[3]}; clouds.shade_slope = {u.sun[0] * slope, u.sun[2] * slope, 1.f / u.map[1], 0.f}; }
+    }
+    void record_cloud_march(VkCommandBuffer cb) {
+        if (!clouds.shown) return;
+        clouds.at ^= 1u;
+        const auto& pictures = clouds.images[clouds.at];
+        VkRenderingAttachmentInfo attachments[2]{};
+        for (std::size_t k = 0; k < 2; ++k) {
+            image_barrier(cb, pictures[k], VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            attachments[k].sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+            attachments[k].imageView = clouds.views[clouds.at][k];
+            attachments[k].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            attachments[k].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            attachments[k].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        }
+        VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        info.renderArea = {{0, 0}, {clouds.size.width, clouds.size.height}};
+        info.layerCount = 1;
+        info.colorAttachmentCount = 2;
+        info.pColorAttachments = attachments;
+        vkCmdBeginRendering(cb, &info);
+        const VkViewport viewport{0.f, 0.f, static_cast<float>(clouds.size.width), static_cast<float>(clouds.size.height), 0.f, 1.f};
+        vkCmdSetViewport(cb, 0, 1, &viewport);
+        vkCmdSetScissor(cb, 0, 1, &info.renderArea);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.march);
+        const auto offset = static_cast<std::uint32_t>(frame * cloud_ubo_stride);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.layout, 0, 1, &clouds.sets[clouds.at ^ 1u], 1, &offset);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+        vkCmdEndRendering(cb);
+        for (const VkImage image : pictures)
+            image_barrier(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        if (!clouds.ground) return;
+        image_barrier(cb, cloud_shade_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        cloud_pass(cb, cloud_shade_view, Extent{256, 256}, clouds.shadow, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+        image_barrier(cb, cloud_shade_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    }
+    void cloud_pass(VkCommandBuffer cb, VkImageView target, Extent size, VkPipeline pipeline, VkAttachmentLoadOp load) {
+        VkRenderingAttachmentInfo attachment{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = target;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachment.loadOp = load;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        info.renderArea = {{0, 0}, {size.width, size.height}};
+        info.layerCount = 1;
+        info.colorAttachmentCount = 1;
+        info.pColorAttachments = &attachment;
+        vkCmdBeginRendering(cb, &info);
+        const VkViewport viewport{0.f, 0.f, static_cast<float>(size.width), static_cast<float>(size.height), 0.f, 1.f};
+        vkCmdSetViewport(cb, 0, 1, &viewport);
+        vkCmdSetScissor(cb, 0, 1, &info.renderArea);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        const auto offset = static_cast<std::uint32_t>(frame * cloud_ubo_stride);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.layout, 0, 1, &clouds.sets[clouds.at], 1, &offset);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+        vkCmdEndRendering(cb);
+    }
+    void record_cloud_draw(VkCommandBuffer cb) { // in the scene pass, after what writes depth and before the map's see-through parts
+        if (!clouds.shown) return;
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.draw);
+        const auto offset = static_cast<std::uint32_t>(frame * cloud_ubo_stride);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds.layout, 0, 1, &clouds.sets[clouds.at], 1, &offset);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+    }
     void destroy_weather_resources() {
         for (VkPipeline* pipeline : {&weather_fall_pipeline, &weather_bolt_pipeline, &weather_splash_pipeline})
             if (*pipeline) { vkDestroyPipeline(device, *pipeline, nullptr); *pipeline = VK_NULL_HANDLE; }
@@ -5446,6 +5750,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         make_image(tile, shadow_ds_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                    VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, world_shadow_ds, world_shadow_ds_memory, world_shadow_ds_view);
         world_shadow_depth_view = make_view(world_shadow_ds, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
+        make_image(Extent{256, 256}, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, cloud_shade_image, cloud_shade_memory, cloud_shade_view); // ==== clouds ====
+        one_time_submit([&](VkCommandBuffer cb) {
+            image_barrier(cb, cloud_shade_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
         make_image(Extent{host_lamp_shadow_tiles * shadow_tile, shadow_tile}, shadow_ds_format,
                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                    VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, lamp_shadow_ds, lamp_shadow_memory, lamp_shadow_ds_view);
@@ -6223,6 +6532,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if (*view) { vkDestroyImageView(device, *view, nullptr); *view = VK_NULL_HANDLE; }
         destroy_image(shadow_ds, shadow_ds_memory, shadow_ds_view);
         destroy_image(world_shadow_ds, world_shadow_ds_memory, world_shadow_ds_view);
+        destroy_image(cloud_shade_image, cloud_shade_memory, cloud_shade_view); // ==== clouds ====
         destroy_image(lamp_shadow_ds, lamp_shadow_memory, lamp_shadow_ds_view);
         lamp_shadow_ready = false;
         for (VkImageView& view : lamp_volume_part_views) // ==== lamp volume ====
@@ -6570,6 +6880,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const VkDescriptorImageInfo ray_glow_info{VK_NULL_HANDLE, ray_views[ray_light_from[1]] ? ray_views[ray_light_from[1]] : host_sky_texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo ray_soft_info{VK_NULL_HANDLE, ray_views[16] ? ray_views[16] : host_sky_texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         ray_view_changed = false;
+        const VkDescriptorImageInfo cloud_shade_info{VK_NULL_HANDLE, cloud_shade_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}; // ==== clouds ====
         ensure_map_frame_set(); // ==== texture limits ==== the frame block is map_layout's set 1
         const VkWriteDescriptorSet frame_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, map_frame_set, 0, 0, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
                                                nullptr, &frame_block, nullptr};
@@ -6597,7 +6908,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             image(24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_print_info), image(26, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &probe_info),
             image(27, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &lamp_volume_info), image(29, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_info),
             image(30, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_bounce_info), image(31, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_mirror_info),
-            image(32, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_glow_info), image(33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_soft_info)};
+            image(32, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_glow_info), image(33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ray_soft_info),
+            image(34, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &cloud_shade_info)};
         vkUpdateDescriptorSets(device, static_cast<std::uint32_t>(std::size(writes)), writes, 0, nullptr);
         }
     }
@@ -7008,6 +7320,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         std::memcpy(u.park_highlight, p.park_items.highlight.data(), sizeof u.park_highlight);
         u.park_flags[0] = p.park_items.skatepark ? 1u : 0u;
         if (world_shadow.pass) std::memcpy(u.world_row, world_shadow.rows.data(), sizeof u.world_row);
+        std::copy(clouds.shade_at.begin(), clouds.shade_at.end(), u.cloud_shade); std::copy(clouds.shade_slope.begin(), clouds.shade_slope.end(), u.cloud_slope); // ==== clouds ====
         // Park-world set (research/SHADOWS.md 9): the rows of the far set while it is drawn (zero otherwise: the atlas is cleared);
         // g_CSMExpBias / the three shadow colours are S-block values: the park world's (csm_park_edit, the world collection) or
         // TU3's S+0 != 1 values (0; (0.2, 0.2, 0.2, 1)).
@@ -13055,6 +13368,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         map_host_detail = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_detail) != 0; });
         map_failures.clear(); ray_set_waited = 0; // ==== gpu compatibility ==== (another map, another set)
         map_skate1_programs = data.skate1_programs; map_skate2_programs = data.skate2_programs; // ==== per-game programs ====
+        map_sky_level = data.sky_level; map_sky_hue = data.sky_hue; map_hall = data.hall; // ==== clouds ====
         map_base_want_off = (map_skate1_programs ? 0u : 1u << 25) | (map_skate2_programs ? 0u : 1u << 26); // (this map's games)
         ensure_base_games(progress); // (at once: a loading-screen frame presented below already has this map's mask)
         { // ==== performance ==== SKATE3_ALPHA_CENSUS=1 (diagnostic): the map's triangles by alpha mode and retail family
@@ -13899,7 +14213,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             {30, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {31, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {32, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {33, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {34, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== clouds ==== how much sun they let through
         VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         sl.bindingCount = static_cast<std::uint32_t>(std::size(bindings));
         sl.pBindings = bindings;
@@ -14036,7 +14351,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // ==== character variants ==== ==== park census ==== (research/SHADER_LEAN.md 32) a park world's frames run the characters'
         // and the world's `skatepark` programs, every other frame their `default` ones (park_flags.x): the frame's set holds the
         // half that runs (map.frag S3_NO_PLAIN_CHARACTERS / S3_NO_PARK_CHARACTERS; programs_for).
-        off |= u.park_flags[0] != 0u ? off_park_frame : off_plain_frame;
+        off |= u.park_flags[0] != 0u ? off_park_frame : u.cloud_shade[3] > 0.f || !host_shade_packs() ? off_plain_frame : off_host_shade;
         return off;
     }
     // A set's compile, started: select_map_variant's (`ahead`: from the cache alone, `with`: the programs in it), start_likely_set's.
@@ -14366,7 +14681,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (!found && frame_off != 0) {
             MapVariant* best = nullptr;
             for (auto& v : map_variants)
-                if ((v.off & ~frame_off) == 0 && programs_cover(v.programs, programs_for(frame_off)) && (!best || std::popcount(v.off) > std::popcount(best->off))) best = &v;
+                if ((v.off & ~frame_off) == 0 && park_set(v.off) == park_set(frame_off) && programs_cover(v.programs, programs_for(frame_off)) && (!best || std::popcount(v.off) > std::popcount(best->off))) best = &v;
             if (best) best->used = map_variant_clock, covering = &best->pipelines, using_off = best->off;
         }
         // ==== first boot ==== nothing covers the mask and the base is still the stand-in: plain shading (flat hair and skin, plain
@@ -14423,7 +14738,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // ==== squeeze ==== what the slim pipelines take for granted this frame: a set with every program of the map, no Performance Mode; the
         // world's also no skate park, and the light of the set's own block (map.frag host_dynamic: with the block in, every pixel is lit live)
         map_char_slim_frame = (perf & perf_char_slim) && char_slim_pipeline && (found || covering) && (frame_off & 262144u) == 0u;
-        map_slim_frame = (perf & perf_slim) && map_slim_pipeline && (found || covering) && (frame_off & (off_park_frame | 262144u)) == 0u &&
+        map_slim_frame = (perf & perf_slim) && map_slim_pipeline && (found || covering) && (frame_off & 262144u) == 0u && !park_set(frame_off) &&
                          ((map_drawn_off & 256u) || frame_live_light);
         if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact || (nearest != nullptr) != map_variant_in_use_nearest) {
             map_variant_in_use = using_off;
@@ -14687,6 +15002,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                                                          bool quick = false, const SweepWords* words = nullptr, // ==== squeeze ==== the quick set has no slim pipeline; a sweep try's own shaders
                                                          const std::array<std::uint32_t,5>& slim_programs = {}) { // and the programs with a slim pipeline of their own (the last: the sky's)
         if (!words) words = perf_shaders.get();
+        const bool shadeless = !base_set && (spec_off & off_host_shade) == off_host_shade;
+        if (shadeless) spec_off &= ~off_park_frame; // (what the shaders are told of it: s3_slim_word's bit 4, below)
         // (`base_set`: the base set, whose mask holds only the game bits it leaves out, map_base_want_off. `variant_off` below is 0
         // for it, as before the base set had a mask: what a variant alone has or lacks goes by it.)
         CompileSteps* const steps=std::exchange(map_compile_steps,nullptr); // ==== gpu compatibility ==== (this set's alone)
@@ -14740,10 +15057,15 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // it; not in Performance Mode, whose look it is.
         const std::uint32_t base_off = ((base_set || stand_in) && (compile_cuts & cut_probes) ? off_probes | off_probe_picture : 0u) |
                                        (stand_in && (compile_cuts & cut_stand_in) ? host_performance_mode() ? 0x3BFE00u : 0x3BFFFDu : 0u);
-        std::array<std::uint32_t, 10> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u), only_program};
-        std::array<VkSpecializationMapEntry, 10> spec_entries{off_entry};
+        static const bool no_packs = !host_shade_packs();
+        const std::uint32_t no_shade_packs = no_packs || shadeless ? 16u : 0u; // (map.frag s3_shade_packs)
+        const VkSpecializationMapEntry slim_entry{11, static_cast<std::uint32_t>(10 * sizeof(std::uint32_t)), sizeof(std::uint32_t)}; // constant_id 11: map.frag s3_slim_word
+        std::array<std::uint32_t, 11> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u), only_program};
+        spec_words[10] = no_shade_packs;
+        std::array<VkSpecializationMapEntry, 11> spec_entries{off_entry};
         std::uint32_t spec_count = 1;
         if (only_program) spec_entries[spec_count++] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)}; // constant_id 2: s3_only_program
+        if (no_shade_packs) spec_entries[spec_count++] = slim_entry;
         const std::uint32_t character_count = spec_count;
         if (programs)
             for (std::uint32_t k = 0; k < 8; ++k) {
@@ -14754,13 +15076,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // ==== first visit ==== nor a game's programs (map.frag S3_NO_SKATE1_PROGRAMS / S3_NO_SKATE2_PROGRAMS: the world shader
         // alone reads them): its mask always has both game bits, so the first map of another game links the character library the
         // cache already holds (their run: 14 s of a thread for Skate 1's first set, 13 s again for its next mask)
-        std::array<std::uint32_t, 10> character_words = spec_words;
+        std::array<std::uint32_t, 11> character_words = spec_words;
         // Nor painted glow (64) and Surface Detail (1), which follow the map too, so Edit Skater compiled both character libraries again: the
         // glow stays in, behind its own test of the frame, and the detail stays out, which only a custom map's own surfaces have.
         if (!stand_in) character_words[0] = (character_words[0] | map_game_bits | 1u) & ~64u;
         const VkSpecializationInfo character_spec{character_count, spec_entries.data(), sizeof character_words, character_words.data()};
-        const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program || programs ? &off_spec : nullptr;
-        const VkSpecializationInfo* const character_fragment_spec = character_words[0] || only_program ? &character_spec : nullptr;
+        const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program || programs || no_shade_packs ? &off_spec : nullptr;
+        const VkSpecializationInfo* const character_fragment_spec = character_words[0] || only_program || no_shade_packs ? &character_spec : nullptr;
         // ==== performance ==== (research/PERFORMANCE.md section 16) a variant's lean world opaque pipeline: map.frag with its mask and
         // S3_CLASS_NO_WATER | _NO_SKY | _NO_GLASS (the water, sky-pixel and glass code compiled out), for the clusters whose material
         // has none of those (DrawCluster::full_class). The base set (the start-up compile) has none: its first-boot compile is as before.
@@ -14771,44 +15093,39 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // A map with no plain material (another game's in a build without its programs, a custom one) draws nothing with the slim one but the sky: the
         // lean one, or the whole shader with its water, sky and glass would draw all of it.
         const bool none_plain = (perf_bits & perf_lean_rest) && !slim_programs[0];
-        const bool slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_slim) && !quick && (variant_off & (performance_variant | off_park_frame)) == 0u &&
+        const bool slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_slim) && !quick && (variant_off & performance_variant) == 0u && !park_set(variant_off) &&
                               (!none_plain || slim_programs[4]);
         const bool lean_set = variant_off != 0u && map_lean_on && !quick && (!slim_set || none_plain);
         const std::uint32_t lean_off = variant_off | 0x1C00000u; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
-        std::array<std::uint32_t, 10> lean_words = spec_words; // (its mask, the same programs)
+        std::array<std::uint32_t, 11> lean_words = spec_words; // (its mask, the same programs)
         lean_words[0] = lean_off;
-        std::array<VkSpecializationMapEntry, 9> lean_entries{off_entry};
-        std::uint32_t lean_count = 1;
+        std::array<VkSpecializationMapEntry, 10> lean_entries{off_entry, slim_entry};
+        std::uint32_t lean_count = 2;
         if (programs) for (std::uint32_t k = 0; k < 8; ++k) lean_entries[lean_count++] = {3 + k, static_cast<std::uint32_t>((2 + k) * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
         const VkSpecializationInfo lean_spec{lean_count, lean_entries.data(), sizeof lean_words, lean_words.data()};
-        std::array<std::uint32_t, 11> slim_words{};
-        std::copy(lean_words.begin(), lean_words.end(), slim_words.begin());
-        slim_words[10] = 1u;
-        std::array<VkSpecializationMapEntry, 10> slim_entries{};
-        std::copy(lean_entries.begin(), lean_entries.end(), slim_entries.begin());
-        slim_entries[lean_count] = {11, static_cast<std::uint32_t>(10 * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
-        const VkSpecializationInfo slim_spec{lean_count + 1, slim_entries.data(), sizeof slim_words, slim_words.data()};
+        std::array<std::uint32_t, 11> slim_words = lean_words;
+        slim_words[10] = 1u | no_shade_packs;
+        const VkSpecializationInfo slim_spec{lean_count, lean_entries.data(), sizeof slim_words, slim_words.data()};
         // and one for each of slim_programs: that program alone (s3_only_program, constant_id 2, and its census bit); the sky's with the sky's
         // code (S3_CLASS_NO_SKY clear) and s3_slim 2
         std::array<VkSpecializationMapEntry, 11> own_entries{};
-        std::copy(slim_entries.begin(), slim_entries.end(), own_entries.begin());
-        own_entries[lean_count + 1] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)};
+        std::copy(lean_entries.begin(), lean_entries.end(), own_entries.begin());
+        own_entries[lean_count] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)};
         std::array<std::array<std::uint32_t, 11>, 5> own_words{};
         std::array<VkSpecializationInfo, 5> own_spec{};
         for (std::size_t k = 0; k < own_words.size(); ++k) {
             const bool sky = k == 4;
             const std::uint32_t id = slim_set && programs && (perf_bits & (sky ? perf_sky : perf_program_slim)) ? slim_programs[k] : 0u;
             if (!id) continue;
-            own_words[k][0] = slim_words[0] & ~(sky ? 0x800000u : 0u), own_words[k][1] = id, own_words[k][10] = sky ? 2u : 1u;
+            own_words[k][0] = slim_words[0] & ~(sky ? 0x800000u : 0u), own_words[k][1] = id, own_words[k][10] = (sky ? 2u : 1u) | no_shade_packs;
             own_words[k][2 + ((id >> 5) & 7u)] = 1u << (id & 31u);
-            own_spec[k] = {lean_count + 2, own_entries.data(), sizeof own_words[k], own_words[k].data()};
+            own_spec[k] = {lean_count + 1, own_entries.data(), sizeof own_words[k], own_words[k].data()};
         }
         // and the characters' (visual_map.hpp plain_character_material)
         const bool char_slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_char_slim) && !quick && !performance_set;
-        std::array<std::uint32_t, 11> char_slim_words{};
-        std::copy(character_words.begin(), character_words.end(), char_slim_words.begin());
-        char_slim_words[10] = 1u;
-        const std::array<VkSpecializationMapEntry, 2> char_slim_entries{off_entry, slim_entries[lean_count]};
+        std::array<std::uint32_t, 11> char_slim_words = character_words;
+        char_slim_words[10] = 1u | no_shade_packs;
+        const std::array<VkSpecializationMapEntry, 2> char_slim_entries{off_entry, slim_entry};
         const VkSpecializationInfo char_slim_spec{2, char_slim_entries.data(), sizeof char_slim_words, char_slim_words.data()};
         {
             load_map_pipeline_cache();
@@ -16179,6 +16496,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const bool lamp_casters = casters && p.host_skater_bounds[3] > 0.f && !player_shadow_runs.empty();
         fit_weather_frame(p, offscreen != nullptr); // ==== weather ====
         if (!unseen) update_probes(p.camera_position); // ==== baked reflections ==== (a picture's own camera moves no probes)
+        prepare_clouds(p, offscreen != nullptr || offscreen_swapped); // ==== clouds ==== (the frame block below tells of their shade)
         const auto lamp_shadows = write_shadow_uniform(p, lamp_casters);
         if (!p.capture_only) select_map_variant(!p.show_map);
         if (capture && !capture->metering && !p.capture_only) wait_for_ray_set(!p.show_map); // ==== frame feature variants ==== this frame's map pipelines (==== render layers ==== the presented frame's)
@@ -16416,6 +16734,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         record_lamp_volume(cb); // ==== lamp volume ==== the street lamps' light for this frame's world pixels
         record_weather_occlusion(cb); // ==== weather ==== (only when its square or casters changed)
         record_god_ray_shadow(cb); // ==== god rays ==== (likewise)
+        record_cloud_march(cb);    // ==== clouds ====
         record_weather_tracks(cb); // ==== weather ==== the wheels' tracks in snow (the rectangles that changed)
         record_probe_upload(cb);   // ==== baked reflections ==== this frame's probe
         checkpoint(3);
@@ -17078,6 +17397,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             // characters write depth with and cover what is behind them. The characters' see-through parts write no depth: they go between
             // the blends behind the skater (hair edges in front of a shop window) and those in front.
             const BlendParts& blend = map_blend_parts;
+            // ==== clouds ==== before the see-through parts, which are nearer (glass, leaves' edges); from up among the clouds after them
+            if (clouds.shown && !clouds.from_above) { // (their set takes the map's place)
+                record_cloud_draw(cb);
+                vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
+                vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
+            }
             map_blend(0, blend.pulled, map_blend_pipeline); // Skate 1's decals first: pulled over anyone just in front of their wall otherwise
             checkpoint(10);
             characters(true);
@@ -17167,6 +17492,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 }
             }
         }
+        if (!skater_layer && clouds.shown && clouds.from_above) record_cloud_draw(cb); // ==== clouds ====
         if (!skater_layer) record_weather_draws(cb); // ==== weather ==== the bolt and the falling rain / snow, over the world and the characters
         checkpoint(12);
         if (p.show_collision && collision.count) {
@@ -18245,6 +18571,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             destroy_rays(); // ==== ray tracing ====
             destroy_ambient_occlusion();
             destroy_depth_of_field();
+            destroy_clouds(); // ==== clouds ====
             if (fisheye_pipeline) vkDestroyPipeline(device, fisheye_pipeline, nullptr);
             if (replay_fx_pipeline) vkDestroyPipeline(device, replay_fx_pipeline, nullptr); // ==== replay studio ====
             if (replay_fx_layout) vkDestroyPipelineLayout(device, replay_fx_layout, nullptr);

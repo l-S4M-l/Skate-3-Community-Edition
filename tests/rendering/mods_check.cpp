@@ -7,6 +7,7 @@
 //  - Options > Mods > Enabled: switching a mod off undoes what it set, on restores it from its saved values;
 //  - the launcher's word (config.ini [mods] / --mod) wins over the saved choice at start.
 // Run with the working directory set to a folder with the front end's game data; it writes only to its temporary folder.
+#include "../../tools/deck_viewer/cloud_pack.hpp" // ==== clouds ====
 #include "../../viewer/examples/pause_menu_host.hpp"
 #include "../../tools/deck_viewer/hdr_settings.hpp"
 #include "../../tools/deck_viewer/video_settings.hpp"
@@ -2961,6 +2962,13 @@ int main() {
                           std::find(picks.begin(), picks.end(), std::pair<std::string, int>("style", 0)) != picks.end(),
                       "the next start: switched on again (local mods.txt) with its saved pick");
             }
+        }
+
+        // ---- ==== clouds ==== the Clouds pack's id names the folder its picks are kept in
+        {
+            std::string problem;
+            write(root / "clouds-pack" / "info.json", R"({"id":"../clouds","type":"clouds","name":"Clouds"})");
+            check(!viewer::cloud_pack::read(root / "clouds-pack", problem) && problem == "its id is not a plain name", "a cloud pack's id is not a way out of the mods' data folder");
         }
 
         // ---- ==== packs ==== Weather / Christmas without their pack: greyed out on the Mods list and not started, whatever the choice

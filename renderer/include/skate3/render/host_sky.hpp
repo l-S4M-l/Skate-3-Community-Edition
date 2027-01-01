@@ -290,6 +290,23 @@ inline HostWeatherFrame& host_weather_storage() { static HostWeatherFrame w; ret
 inline HostWeatherFrame host_weather_frame() { std::scoped_lock lock(host_weather_mutex()); return host_weather_storage(); }
 inline void set_host_weather_frame(const HostWeatherFrame& w) { std::scoped_lock lock(host_weather_mutex()); host_weather_storage() = w; }
 inline void set_host_weather_time(float seconds) { std::scoped_lock lock(host_weather_mutex()); host_weather_storage().time = seconds; }
+// ==== clouds ==== the Clouds pack (a `clouds` .sce mod: tools/deck_viewer/cloud_pack.hpp): its shaders and noise, and what
+// the player picked. No pack, or its mod off: none, and the renderer makes nothing for them.
+struct HostCloudPack {
+    std::vector<std::uint32_t> march_frag, draw_frag, shadow_frag; // SPIR-V
+    std::vector<std::uint8_t> noise;                  // 64 x 64 x 64 RGBA8
+};
+struct HostClouds {
+    std::shared_ptr<const HostCloudPack> pack; // null: off
+    float cover = 0.4f;                        // 0..1
+    std::uint32_t quality = 1;                 // 0 low, 1 medium, 2 high
+    std::uint32_t wind = 1;                    // whole noise tiles in one turn of the weather clock (12 m/s each)
+};
+inline HostClouds& host_clouds_storage() { static HostClouds c; return c; }
+inline HostClouds host_clouds() { std::scoped_lock lock(host_weather_mutex()); return host_clouds_storage(); }
+inline void set_host_clouds(HostClouds c) { std::scoped_lock lock(host_weather_mutex()); host_clouds_storage() = std::move(c); }
+// Whether the Clouds pack is there at all, its mod on or off (set before the first renderer): without it the world's shaders are compiled without the clouds' shade.
+inline std::atomic<bool>& host_shade_packs() { static std::atomic<bool> there{false}; return there; }
 inline std::mutex& host_sky_mutex() { static std::mutex m; return m; }
 inline HostLighting& host_lighting_storage() { static HostLighting l; return l; }
 inline std::shared_ptr<const HostSkyImage>& host_sky_image_storage() { static std::shared_ptr<const HostSkyImage> i; return i; }
