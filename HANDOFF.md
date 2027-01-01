@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 SET: THE 3x IN AN ONLINE SPOT BATTLE, AND A TESTER'S LIST (2027-01-01, branch `skate1-2-physics`; a tester's list, passed on by the user).
+- "theres no 3x in spot battle under skate 1 physics either": Skate 1 8233D1D0 turns the multiplier off in Photo, Best Trick and Mega Ramp only, so its Own the Spot
+  scores with it. Who rides the Skate 1 set now has x1.5 / x2 / x3 in an online Spot Battle (`online_challenge.hpp scores_with_multiplier`, `SKATE1_PHYSICS.md` P20).
+  1-Up and Domination, which Skate 1 does not have, stay without. Party Play rides Skate 3's set, as before.
+- OPEN, "grinding doesnt work at all": not reproduced. Along a kerb an ollie still locks from 0.8, 1.1 and 1.4 m aside, as on 2026-12-29. Rails, ledges and angles not ridden yet.
+- OPEN, "i cant pop glitch": a pop out of a revert starts as on Skate 2, then the deck touches the ground inside the clip's danger zone (limit 0.1, 826A1340) and he falls at
+  10 and 12 ticks; at 14 he rises 0.44 m. Whether the real Skate 1 falls there is not known.
+- OPEN, "doesnt seem to spin as fast" and grabbed 1260s: rule and counting are Skate 1's (a 1260 counts from 1180 degrees), no long air with a grab ridden yet.
+- Joined with GitHub main 8495a10e. Built, 309 tests. NOT checked: the stock gate and any ride on this build, a Spot Battle played online.
+
 RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
   tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
 - High / Medium / Low at 2560 x 1440, everything on, dusk, still camera: University 106 / 144 / 162 fps (before 93 / 93), San Vanelona 91 / 143 / 171 (76 / 79), Industrial 117 / 174 / 193 (98 / 101).
