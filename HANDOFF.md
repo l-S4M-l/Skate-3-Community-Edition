@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NOBODY'S TURN IS SKIPPED WHEN SOMEBODY LEAVES OR COMES BACK (2027-01-01, branch `online-turn-skips` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`,
+  session Online; user: "also sometimes it just skips peoples rounds especially when someone rejoins a session while its running"; not merged, not pushed)
+- The fault is in Skate 3's own scripts: the online 1-Up, and the Spot Battle where it runs on Skate 3's script. Skate 2's scripts do not have it.
+- 1-Up: when the runner leaves, the script also takes the next player out of the round, and out of the whole 1-Up. Five such cases, all in
+  research/ONLINE.md "Turns kept when somebody leaves, joins or comes back".
+- Spot Battle: after somebody joined or came back, players who had gone went again, and the last run ended in the loading screen without its 2 s.
+- `kOneUpLeaverSource` and `kTu3SpotBattleEndSource` (missions/src/skate2_challenge.cpp); a leave is delivered before that tick's timers (online_challenge.hpp).
+- ONLY WHEN EVERY GAME IN THE ROUND HAS IT: each says so in its tick 0 notes; with a V.0.5.5 game or the Rust port in the round the old turns stay, the
+  same for all. The log says "turns after a leave or a join: kept" or "the game's own". No server change.
+- Checked: new ctest `online_turns` (about 1,460 games with a leave, a join or both at every part of a run: nobody skipped; with the old rule hundreds are),
+  `online_round_load_retail` (three games' 1-Up, the runner leaves), full build without warnings, ctest 300 of 300;
+  console players on a local server (1-Up and Spot Battle, the runner vanishes and signs in again, one with an older game): right order, same states.
+- NOT checked: the whole game with a window, over the internet, a 1-Up / Spot Battle with more than four players, team games (they keep the old rule).
+- Left: the Rust port runs the same Skate 3 1-Up script; the fix would have to go there too before its players have it.
+
 OLDER INTEL CHIPS CRASHED AT EVERY START (2026-12-31, branch `intel-old-driver` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
   session bug shi; user sent GitHub issue 41; same crash as issue 30; merged into CE main 2027-01-01; not pushed)
 - HD 530, Intel driver 101.2115 (the last one for 6th to 10th generation chips): the driver reads a null pointer in vkCmdBeginRendering, in the first
