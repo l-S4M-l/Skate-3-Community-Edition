@@ -3943,7 +3943,8 @@ private:
                 // ==== skate 1 world ==== a Skate 1 place: its photo in Skate 1's own front end (assets/skate1_world.hpp
                 // skate1_place_photo); map_photo reads "fe\skate1\<photo>" from the Skate 1 disc's fe/screens.big
                 if(id.starts_with("fe:skate1_")){const auto photo=assets::skate1_place_photo(id.substr(10));return photo.empty()?std::string{}:"fe\\skate1\\"+std::string(photo);}
-                if(id.starts_with("fe:cm_")){ // ==== custom maps ==== a custom map's rows: the map's picture (add_custom_map_picture), the longest map name that fits
+                if(id.starts_with("fe:cm_")){ // ==== custom maps ==== a custom map's rows: the row's own photo, else the map's picture (add_custom_map_picture), the longest map name that fits
+                    if(const auto own=location_photo_name(id);!custom_photo_file(own).empty())return "fe\\ce\\"+own;
                     static constexpr std::string_view folder="fe\\source\\images\\skatepark\\custom_";
                     std::string best;
                     for(const auto& [key,binding]:fe_images)
@@ -6584,6 +6585,13 @@ private:
     // skate 3s res"): a 16:9 shot squeezed, which the details panel's 16:9 photo box stretches back
     static constexpr std::string_view kOwnPhotoPrefix="fe/ce/";
     static constexpr std::uint32_t kOwnPhotoWidth=512,kOwnPhotoHeight=256;
+    // ==== custom maps ==== a custom map row's photo: <maps folder>\photos\<location_photo_name>.jpg or .png (the photo mode writes
+    // it there, SKATE3_LOCATION_PHOTOS_CUSTOM); "" when it has none
+    static std::filesystem::path custom_photo_file(std::string_view own){
+        std::error_code ec;
+        for(const char* type:{".jpg",".png"})if(auto file=viewer::custom_maps_folder()/"photos"/(std::string(own)+type);skate3::io::is_regular_file(file,ec))return file;
+        return {};
+    }
     static std::string own_photo_resource(std::string_view key){return "LP_"+std::string(key.substr(kOwnPhotoPrefix.size()));}
     std::optional<std::vector<std::shared_ptr<const assets::BigArchive>>> map_skate2_bigs_; // opened on first Skate 2 lookup
     // a file of Skate 2's front end, `path` under data/fe/source/images/ without ".rx2"
@@ -6668,6 +6676,7 @@ private:
             catch(const std::exception& e){std::cout<<"MAP_PHOTO Skate It's map unreadable "<<key<<": "<<e.what()<<'\n';}
         }else if(key.starts_with(kOwnPhotoPrefix)){ // ==== location photos ==== a generated one in the exe
             auto photo=assets::decode_image_resource(own_photo_resource(key),kOwnPhotoWidth,kOwnPhotoHeight);
+            if(!photo)if(const auto file=custom_photo_file(key.substr(kOwnPhotoPrefix.size()));!file.empty())photo=assets::decode_image_file(file,kOwnPhotoWidth,kOwnPhotoHeight); // ==== custom maps ====
             if(!photo){std::cout<<"MAP_PHOTO not built into the game: "<<key<<'\n';return nullptr;}
             decoded.push_back(std::move(*photo));
         }else{
@@ -6700,7 +6709,7 @@ public:
         if(fe_images.find(name)!=fe_images.end())return true;
         const auto key=map_photo_key(name);
         if(key.starts_with(kSkate1PhotoPrefix))return skate1_map_photo(key).has_value();
-        if(key.starts_with(kOwnPhotoPrefix))return assets::has_image_resource(own_photo_resource(key));
+        if(key.starts_with(kOwnPhotoPrefix))return assets::has_image_resource(own_photo_resource(key))||!custom_photo_file(key.substr(kOwnPhotoPrefix.size())).empty();
         std::vector<std::uint8_t> bytes;return map_photo_bytes(name,bytes);
     }
     // ==== challenge map panel ==== reserves the photo slots before the UI textures are uploaded: the images the map's rows name

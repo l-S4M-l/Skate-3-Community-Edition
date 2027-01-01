@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CUSTOM MAPS: FAR LEVELS ACROSS TEXTURE SEAMS, AND A PHOTO FOR EACH TELEPORT (2027-01-01, branch `prototype2-fixes` = `lod-seams` + `teleport-photos` on
+  CE main 65309a66, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "Yes, fix the LODs", "setup a build so we can get
+  screenshots of all spawns for teleports", "Merge both"; merged into CE main 2027-01-01, not pushed)
+- Far levels: the packer locked every double corner, so a real town kept 99 % of its solid triangles far away; now about 72 %. From high above
+  206 -> 223 fps, in a street 518 -> 557. Made on every core; no vertex gathers more than 128 triangles. Numbers: research/CUSTOM_MAPS.md.
+  Only a map packed again gets it.
+- Photos: a custom map's teleport shows `<maps folder>\photos\<name>.jpg / .png` when there is one; `SKATE3_LOCATION_PHOTOS_CUSTOM=1` is the photo mode over
+  those teleports. research/CHALLENGE_MAP_PANEL.md section 6.
+- Checked: full build, 301 of 301 tests (4 skipped: need discs). The photo mode hidden on build 955708's code: travel between maps, take, skip, the photo on
+  the teleport's page. NOT checked: a whole game built from the joined code, a real controller in the photo mode.
+
 THE GAME'S OWN SEA ON CUSTOM MAPS (2027-01-01, branch `custom-map-sea` on `foot-probe-custom-maps`, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`,
   custom map session; user: "please do a better water shader"; merged into CE main 2027-01-01, not pushed)
 - A custom map's water was drawn as any plain colour: one flat sheet. Its open water (surface `water`, a plain colour, opaque, flat) now takes over

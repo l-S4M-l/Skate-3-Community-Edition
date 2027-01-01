@@ -3650,13 +3650,17 @@ std::size_t g_test_teleport_next=0;
 // SKATE3_LOCATION_PHOTOS_LIST=<file> (user 2026-12-26: "lets remake all the photos for the challenges", for SKATE.RECORDS): the challenges
 // of that list instead of the rows (a line: challenge id, game, type, name, tab separated), each at its first round's start, those with a
 // <id>.png in the folder left out: the player can close the game and carry on later.
-struct LocationPhotos{struct Place{std::string world,label;std::array<float,16> transform{};};std::filesystem::path folder,list;std::map<std::string,Place> places;std::size_t total=0;bool manual=false;std::vector<std::string> todo;std::size_t next=0;bool listed=false;std::string current;
+// SKATE3_LOCATION_PHOTOS_CUSTOM=1 (user 2027-01-01, a custom map of a whole city): the custom maps' rows instead of the game's, those
+// with a PNG in the folder left out; with <maps folder>\photos as the folder the rows show their photos at once.
+struct LocationPhotos{struct Place{std::string world,label;std::array<float,16> transform{};};std::filesystem::path folder,list;std::map<std::string,Place> places;std::size_t total=0;bool manual=false,custom=false;std::vector<std::string> todo;std::size_t next=0;bool listed=false;std::string current;
     std::uint64_t shoot_at=0,last_frame=0;bool enter_camera=false,captured=false;};
 std::optional<LocationPhotos> g_location_photos=[]()->std::optional<LocationPhotos>{
     char* v=nullptr;std::size_t n=0;std::optional<LocationPhotos> out;
     if(_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS")==0&&v&&*v)out=LocationPhotos{std::filesystem::path(v)};
     std::free(v);v=nullptr;
     if(out&&_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS_MANUAL")==0&&v&&*v=='1')out->manual=true;
+    std::free(v);v=nullptr;
+    if(out&&_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS_CUSTOM")==0&&v&&*v=='1')out->custom=true;
     std::free(v);v=nullptr;
     if(out&&_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS_LIST")==0&&v&&*v)out->list=v;
     std::free(v);return out;}();
@@ -23761,7 +23765,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::vector<std::pair<std::string,std::string>> rows; // (world, "" for this one), id
                         for(const auto& entry:mission_host->location_ids()){
                             const auto eq=entry.rfind('=');const auto id=entry.substr(0,eq),row_world=entry.substr(eq+1);
-                            if(viewer::host::custom_challenges::custom_location(id)||id.starts_with("park:")||row_world.empty())continue; // (user: "dont do the parks")
+                            if(viewer::host::custom_challenges::custom_location(id)!=lp.custom||id.starts_with("park:")||row_world.empty())continue; // (user: "dont do the parks")
+                            if(lp.custom){std::error_code none;
+                                if(!skate3::io::exists(lp.folder/(viewer::host::PauseMenuHost::location_photo_name(id)+".png"),none))rows.push_back({viewer::host::MissionHost::iequals(row_world,mission_host->active_district())?std::string():row_world,id});
+                                continue;}
                             auto name=image?image(id):std::string{};
                             if(name.empty())if(const auto* l=mission_host->map_location(id))name=l->image;
                             if(!name.empty()&&!name.ends_with("\\locked")&&menu->map_photo_exists(name))continue;
@@ -23774,7 +23781,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     lp.last_frame=frame;
                     // a same-world Teleport toggles the pause menu (open when a player picks it; closed here): closed again before the shot
                     if(!lp.current.empty()&&frame+120==lp.shoot_at&&menu->active())menu->toggle();
-                    if(!lp.places.empty()&&!lp.current.empty()&&frame==lp.shoot_at&&!viewer.world_shaders_final())++lp.shoot_at; // (a first boot after a new build: minutes in the old look; the game says it compiles)
+                    if((lp.custom||!lp.places.empty())&&!lp.current.empty()&&frame==lp.shoot_at&&!viewer.world_shaders_final())++lp.shoot_at; // (a first boot after a new build: minutes in the old look; the game says it compiles)
                     if(!lp.current.empty()&&frame==lp.shoot_at){
                         if(lp.manual){lp.enter_camera=true;std::cout<<"LOCATION_PHOTOS frame "<<lp.current<<" ("<<lp.next<<" of "<<lp.todo.size()<<"): A takes it, B skips"<<std::endl;
                             // its world, section and name at the top left (user: "show the name of the map in the top left")

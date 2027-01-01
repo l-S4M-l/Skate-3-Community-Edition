@@ -16,6 +16,7 @@
 #include <bcrypt.h>
 #include <compressapi.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <map>
@@ -23,11 +24,13 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <future>
 #include <iterator>
 #include <set>
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace skate3::viewer {
@@ -311,8 +314,36 @@ Bytes welded_mesh(const Bytes& mesh, MapPackReport& report) {
 // each is drawn at. Blended materials keep their one level. MESH is rewritten with every level's triangles, run by run.
 constexpr float kCellSize = 32.f;
 constexpr float kLevel1From = 48.f, kLevel2From = 128.f;           // metres from the eye to the cell's box
-constexpr double kLevel1Error = 0.011, kLevel2Error = 0.27;          // quadric error caps (about 3 cm / 15 cm of movement)
-constexpr std::size_t kSimplifyFrom = 32;                            // pieces smaller than this keep one level
+constexpr double kLevel1Error = 0.02, kLevel2Error = 0.5;            // quadric error caps (about 4 cm / 20 cm of movement)
+constexpr double kLevel1Slide = 0.06, kLevel2Slide = 0.3;            // metres a texture may slide
+constexpr double kLevel1Loose = 0.2, kLevel2Loose = 0.5;             // metres: loose pieces smaller than this are left out (about 5 pixels at 1440p)
+constexpr std::size_t kSimplifyFrom = 16;                            // pieces smaller than this keep one level
+
+// The triangles without the loose parts (joined by position) whose box is smaller than `size` metres across.
+std::vector<std::uint32_t> without_loose(const std::vector<std::array<float, 3>>& positions, const std::vector<std::uint32_t>& indices, double size) {
+    std::map<std::array<float, 3>, std::uint32_t> points;
+    std::vector<std::uint32_t> up, corner(indices.size());
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        const auto [it, added] = points.try_emplace(positions[indices[i]], static_cast<std::uint32_t>(up.size()));
+        if (added) up.push_back(it->second);
+        corner[i] = it->second;
+    }
+    const auto root = [&](std::uint32_t a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; };
+    for (std::size_t i = 0; i + 2 < corner.size(); i += 3)
+        for (std::size_t k = 1; k < 3; ++k) up[root(corner[i + k])] = root(corner[i]);
+    std::vector<std::array<float, 3>> lo(up.size(), {INFINITY, INFINITY, INFINITY}), hi(up.size(), {-INFINITY, -INFINITY, -INFINITY});
+    for (const auto& [p, id] : points)
+        for (std::size_t a = 0; a < 3; ++a) {
+            lo[root(id)][a] = std::min(lo[root(id)][a], p[a]);
+            hi[root(id)][a] = std::max(hi[root(id)][a], p[a]);
+        }
+    std::vector<std::uint32_t> out;
+    for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const auto r = root(corner[i]);
+        if (std::hypot(double(hi[r][0]) - lo[r][0], double(hi[r][1]) - lo[r][1], double(hi[r][2]) - lo[r][2]) >= size) out.insert(out.end(), {indices[i], indices[i + 1], indices[i + 2]});
+    }
+    return out;
+}
 
 struct LodResult {
     Bytes mesh, lods;
@@ -323,9 +354,13 @@ LodResult build_lods(const Bytes& welded, const cm::File& file, MapPackReport& r
     const std::uint8_t* vertices = welded.data() + 8;
     const std::uint8_t* index_bytes = vertices + std::size_t(nv) * kVertex;
     std::vector<std::array<float, 3>> positions(nv);
+    std::vector<assets::simplify::Corner> corners(nv);
     std::vector<std::uint32_t> material_of(nv);
     for (std::uint32_t v = 0; v < nv; ++v) {
         std::memcpy(positions[v].data(), vertices + std::size_t(v) * kVertex, 12);
+        std::memcpy(corners[v].normal.data(), vertices + std::size_t(v) * kVertex + offsetof(cm::Vertex, normal), 12);
+        std::memcpy(corners[v].uv.data(), vertices + std::size_t(v) * kVertex + offsetof(cm::Vertex, uv), 8);
+        std::memcpy(corners[v].light.data(), vertices + std::size_t(v) * kVertex + offsetof(cm::Vertex, lightmap_uv), 8);
         material_of[v] = get32(vertices + std::size_t(v) * kVertex + offsetof(cm::Vertex, material));
     }
     std::vector<std::uint32_t> indices(ni);
@@ -356,44 +391,50 @@ LodResult build_lods(const Bytes& welded, const cm::File& file, MapPackReport& r
     }
     for (auto& c : cells) std::sort(c.pieces.begin(), c.pieces.end(), [](const Piece& a, const Piece& b) { return a.material < b.material; });
 
-    // locked vertices: shared positions (seams), vertices of two pieces, open edges of a piece
+    // locked: every position two pieces share (the simplifier itself keeps seams and open edges in their line)
     std::vector<std::uint8_t> locked(nv, 0);
     {
-        std::map<std::array<float, 3>, std::uint32_t> at_position;
-        for (std::uint32_t v = 0; v < nv; ++v) ++at_position[positions[v]];
-        for (std::uint32_t v = 0; v < nv; ++v)
-            if (at_position[positions[v]] > 1) locked[v] = 1;
-        std::vector<std::uint32_t> owner(nv, UINT32_MAX);
+        std::map<std::array<float, 3>, std::uint32_t> owner; // (UINT32_MAX: more than one)
         std::uint32_t piece_id = 0;
         for (const auto& c : cells)
             for (const auto& p : c.pieces) {
-                std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> edges;
                 for (const auto t : p.triangles)
                     for (std::size_t k = 0; k < 3; ++k) {
-                        const auto a = indices[3 * t + k], b = indices[3 * t + (k + 1) % 3];
-                        ++edges[{std::min(a, b), std::max(a, b)}];
-                        if (owner[a] == UINT32_MAX) owner[a] = piece_id;
-                        else if (owner[a] != piece_id) locked[a] = 1;
+                        const auto it = owner.try_emplace(positions[indices[3 * t + k]], piece_id).first;
+                        if (it->second != piece_id) it->second = UINT32_MAX;
                     }
-                for (const auto& [e, n] : edges)
-                    if (n == 1) locked[e.first] = locked[e.second] = 1;
                 ++piece_id;
             }
+        for (std::uint32_t v = 0; v < nv; ++v) {
+            const auto it = owner.find(positions[v]);
+            locked[v] = it != owner.end() && it->second == UINT32_MAX;
+        }
     }
 
-    // the levels
-    for (auto& c : cells)
+    // the levels: no piece depends on another, so the cells are shared out over the processor
+    const auto make_levels = [&](Cell& c) {
         for (auto& p : c.pieces) {
             auto& full = p.levels[0];
             for (const auto t : p.triangles) full.insert(full.end(), {indices[3 * t], indices[3 * t + 1], indices[3 * t + 2]});
             const bool blended = p.material < file.materials.size() && file.materials[p.material].alpha_mode == 2;
             if (blended || p.triangles.size() < kSimplifyFrom) continue;
-            auto one = assets::simplify::simplify(positions, full, locked, std::max<std::size_t>(p.triangles.size() / 4, 8), kLevel1Error);
-            if (one.indices.size() > full.size() * 8 / 10 || one.indices.empty()) continue;
-            p.levels[1] = std::move(one.indices);
-            auto two = assets::simplify::simplify(positions, p.levels[1], locked, std::max<std::size_t>(p.triangles.size() / 16, 4), kLevel2Error);
-            if (two.indices.size() <= p.levels[1].size() * 8 / 10 && !two.indices.empty()) p.levels[2] = std::move(two.indices);
+            const auto lighter = [&](const std::vector<std::uint32_t>& from, std::size_t part, std::size_t least, double error, double slide, double loose) {
+                return assets::simplify::simplify(positions, without_loose(positions, from, loose), locked, std::max(p.triangles.size() / part, least), error, corners, slide).indices;
+            };
+            auto one = lighter(full, 4, 8, kLevel1Error, kLevel1Slide, kLevel1Loose);
+            if (one.size() <= full.size() * 8 / 10 && !one.empty()) p.levels[1] = std::move(one);
+            const auto& last = p.levels[1].empty() ? full : p.levels[1];
+            auto two = lighter(last, 16, 4, kLevel2Error, kLevel2Slide, kLevel2Loose);
+            if (two.size() <= last.size() * 9 / 10 && !two.empty()) p.levels[2] = std::move(two);
         }
+    };
+    {
+        std::atomic<std::size_t> next{0};
+        std::vector<std::future<void>> workers;
+        for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
+            workers.push_back(std::async(std::launch::async, [&] { for (std::size_t c; (c = next++) < cells.size();) make_levels(cells[c]); }));
+        for (auto& w : workers) w.get();
+    }
 
     // runs: per cell, per level, per material
     std::vector<std::uint32_t> out_indices;
@@ -407,7 +448,7 @@ LodResult build_lods(const Bytes& welded, const cm::File& file, MapPackReport& r
                 if (list.empty()) continue;
                 const bool has1 = !p.levels[1].empty(), has2 = !p.levels[2].empty();
                 const float from_distance = level == 0 ? 0.f : level == 1 ? kLevel1From : kLevel2From;
-                const float to_distance = level == 0 ? (has1 ? kLevel1From : INFINITY) : level == 1 ? (has2 ? kLevel2From : INFINITY) : INFINITY;
+                const float to_distance = level == 0 ? (has1 ? kLevel1From : has2 ? kLevel2From : INFINITY) : level == 1 ? (has2 ? kLevel2From : INFINITY) : INFINITY;
                 std::array<float, 3> lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY};
                 for (const auto v : list)
                     for (std::size_t a = 0; a < 3; ++a) {

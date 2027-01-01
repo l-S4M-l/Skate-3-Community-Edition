@@ -105,7 +105,7 @@ unresolved base-XEX / TU3 identity and signature warning still applies). IDA: th
 - The photo a Locations row shows (`ChallengeMapScreen::refresh_cic` asks `PauseMenuHost::location_image` first): a photo packed in
   the exe (RCDATA `LP_<name>`), else the row's own image: Skate 3's record; Skate 2's (`fe\skate2\<image>`, from Skate 2's
   `fe/locations.big` or a DLC pack, `<image>` or `<image>_sm`; the fe_locations record's layout text word 3, else the challenge's
-  FELargeImage unless it is "default"); Skate 1's (`fe\skate1\...`). skate.Park, custom and Skater XL rows are left alone.
+  FELargeImage unless it is "default"); Skate 1's (`fe\skate1\...`). skate.Park rows are left alone; custom maps: below.
 - `<name>` = `PauseMenuHost::location_photo_name(id)`: the row id without `fe:`, lower case, any other character `_`
   (`fe:skate2_dlc_c_1x_41_jam-comm` -> `skate2_dlc_c_1x_41_jam_comm`). mods_check checks it.
 - 60 rows had no photo (23 Skate 1, 35 Skate 2 DLC, 2 Danny Way). The user took all 60 in the photo mode:
@@ -118,6 +118,8 @@ unresolved base-XEX / TU3 identity and signature warning still applies). IDA: th
   game, type, name, tab separated; the site's list has 333). Each opens at its first round's start (`party_play::locations` with
   `starts`, then Party Play's Skate 1 / Skate 2 / challenge pack rows; the Hall of Meat Spots of type 31 are online only and come from
   the bank). A challenge with a `<id>.png` in the folder is left out, so a second start carries on. It waits for the world's final shaders.
+- `SKATE3_LOCATION_PHOTOS_CUSTOM=1` (2027-01-01): the same mode over the custom maps' teleports, one map after another. A row of a custom
+  map shows `<maps folder>\photos\<name>.jpg` (or `.png`, as the mode writes it; any 16:9 size) when there is one, else its map's picture.
 - tools/render_location_photos.py `--from-renders <folder>`: the whole 16:9 frame squeezed to 512 x 256 (Skate 3's own size; the
   panel stretches it back), JPEG quality 85, into assets/art/location_photos/<name>.jpg. tools/deck_viewer/CMakeLists.txt packs every
   .jpg there (GLOB CONFIGURE_DEPENDS: picked up by the next build; with MSBuild, by the build after the one that reconfigured).
