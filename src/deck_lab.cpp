@@ -2,6 +2,7 @@
 #include "skate3/io/long_path.hpp"
 #include "skate3/body_update.hpp"
 #include "skate3/joint_builder.hpp"
+#include "skate3/skate1_drives.hpp"
 #include "feature_vmx.hpp"
 #include <algorithm>
 #include <array>
@@ -469,6 +470,8 @@ void DeckLab::tick(const CollisionWorld& world){
         for(unsigned n:{0u,8u}){auto quat=load(hook_->drive.frames,n);const auto squared=backend.dot4(quat,quat);store(hook_->drive.frames,n,ho.scaled(quat,ho.rsqrt(squared,2)));}
         if((hook_->body[35]|bodies_[deck_index_][35])&4){
             DriveBuildInputs in;in.frames=hook_->drive.frames;in.parameters=hook_->drive.dynamics;in.body_a=hook_->body;in.body_b=bodies_[deck_index_];in.context=profile_.simulation;
+            if(profile_.skate1_solver&&in.parameters[7]==1u){ // ==== skate 1 physics ==== 8265E1D0 (spring 3600, damping 62.4): the board turns to the clip's pose in one tick, by the same greatest push (10)
+                const auto own=skate1::soft_drive(1.f,timestep(),10.f);std::copy(own.begin(),own.end(),in.parameters.begin()+4);}
             drives.push_back({build_drive_row_candidate(in,reference_joint_build_candidate()),body_count_,deck_index_});}
 #endif
     }
