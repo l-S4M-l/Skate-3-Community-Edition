@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GITHUB'S 21 COMMITS JOINED, AND TAGS OVER THE SKATERS (2027-01-01, branch `join-github-jan01` on CE main 172c8a7c + GitHub main 28c3dbe1;
+  merged into CE main 2027-01-01; not pushed)
+- The join: ten clashes, all in the ray tracing and the notes. Ray Quality's half and quarter size reflection passes read the surface's bumps, grain and
+  gloss as the full-size one does; wet ground keeps its own look. Two renderer performance switches moved to free bits (research/PERFORMANCE.md).
+- Skater tags: a mod option (replay/demo mod_options.hpp, a list that can be added to) can have a tag. Its name stands over the skater while it is on, drawn with
+  him and kept inside the picture while he is in it: live, in the Replay Editor, in videos (Skater Only and its mask too), and over other players online. None of the
+  built-in options has one. Demos: research/DEMO_FILES.md; online: two bits of the flags word, research/ONLINE.md. `tools/deck_viewer/ride_points.hpp`: your own PC's additions.
+- Checked: full build, 300 of 300 tests (without world_query_candidate; Skate 1 and 2 discs there). Hidden on University, 1080p, ray quality High: night in the
+  rain and day against the exe before the join, at most 0.3 of 255 apart in the mean, no mirror on the wet ground, no dot patterns. Three PB demos of older builds
+  play back bit for bit. A tag: live, in the editor, in a video, in a Skater Only video and its mask, in a demo saved and loaded again.
+- NOT checked: Ray Quality Low, Medium and Ultra, AMD and Intel cards, speed, by hand in play.
+
 OLDER INTEL CHIPS CRASHED AT EVERY START (2026-12-31, branch `intel-old-driver` on CE main 061929d1, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`,
   session bug shi; user sent GitHub issue 41; same crash as issue 30; merged into CE main 2027-01-01; not pushed)
 - HD 530, Intel driver 101.2115 (the last one for 6th to 10th generation chips): the driver reads a null pointer in vkCmdBeginRendering, in the first
