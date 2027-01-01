@@ -1104,8 +1104,10 @@ unsigned one is refused, by the game too. A checkout's game reads `plugins` besi
 
     info.json ("type": "plugin"), thumb.png
     mod/plugin.dll, mod/plugin.dll.sig   the code and its signature
+    mod/launcher_page.py, mod/launcher_page.py.sig   optional: a page of the mod's own in the launcher
     mod/...                               the plugin's own files
 
+A pack with a `launcher_page.py` has a button in the launcher's sidebar, under the launcher's own pages, for as long as it is installed.
 ## Tournaments (`tournaments`, Tournaments.sce)
 
 For whoever hosts one, a plugin (above): with `Tournaments.sce` installed and Game Settings > Mods > Tournaments on (as it comes), Host
