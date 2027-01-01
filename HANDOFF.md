@@ -22,6 +22,10 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+A PLUGIN MOD CAN HAVE A PAGE IN THE LAUNCHER (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/modding/PLUGINS.md "A page in the launcher".
+- A plugin pack with a signed `mod/launcher_page.py` has a button in the sidebar while it is installed (launcher/gui/mod_pages.py, main_window.py `_show_mod_pages`). Without such a pack nothing changes.
+- Checked: every launcher test (426 with the 6 new ones; the four about window sizes need a real screen, offscreen they fail with and without this), and a real pack in the real window.
+- State: on main. In players' hands with the next launcher release.
 DEMO FILES: ONE MORE LINE A SECOND (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/DEMO_FILES.md "The beat line".
 - A run keeps one `beat` event about once a second; the seal covers it, a playback does nothing with it. Older builds skip it: tried with the readers of c9a810ef^, v.0.5.2 and V.0.5.5.
 - The check (`--demo-verify`, Validate) says when a demo was made with the TAS tools (`set tas 1`). The verdict and the exit code are as before.

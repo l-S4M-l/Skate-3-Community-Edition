@@ -25,7 +25,7 @@ from backend.custom_maps import PACK as MAP_PACK
 from backend.reel import DEMO, REPLAY
 from backend.services import Services
 from generated.mainui import Ui_MainWindowForm
-from . import ui_scale
+from . import mod_pages, ui_scale
 from .controllers_page import ControllersPage, input_configs_for
 from .cosmetic_builder_page import CosmeticBuilderPage
 from .export_assets_page import ExportAssetsPage
@@ -263,9 +263,7 @@ class MainWindow(QMainWindow):
                     (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE), (self.saved_skaters_button, self.SAVED_SKATERS_PAGE),
                     (self.reel_button, self.REEL_PAGE), (self.custom_maps_button, self.CUSTOM_MAPS_PAGE)]
         names = ("home", "mods", "profiles", "settings", "controllers", "builder", "export", "import", "skaters", "reel", "map")
-        for (button, _), name in zip(self.nav, names): button.setIcon(icon(name, "#a6b0b6", on=INK)); button.setIconSize(QSize(18, 18))
-        for button, page in self.nav:
-            button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i)); button.setFocusPolicy(Qt.TabFocus)
+        for (button, page), name in zip(self.nav, names): self._add_nav(button, page, name)
         self.ui.manageProfilesButton.clicked.connect(lambda: self.navigate(2)); self.ui.playButton.clicked.connect(self.launch_game)
         self.ui.supportButton.setCursor(Qt.PointingHandCursor); self.ui.supportButton.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))
         self.ui.changeExeButton.clicked.connect(self.choose_executable); self.browse_exe_button.clicked.connect(self.choose_executable); self.verify_exe_button.clicked.connect(self.verify)
@@ -525,10 +523,32 @@ class MainWindow(QMainWindow):
         self.custom_maps_button = QPushButton("Custom Maps")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.ui.modsButton) + 1, self.custom_maps_button)
         QWidget.setTabOrder(self.ui.modsButton, self.custom_maps_button)
+        self._mod_pages: list[tuple[QPushButton, QWidget]] = []; self._mod_pages_of: dict[str, int] = {}
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         self.testing_settings = GameSettingsPanel(developer=True)  # config.ini's [dev] keys
         layout.addWidget(self.testing_settings, 1)
         self.ui.settingsTabs.addTab(developer, "Developer")
+
+    # ==== mod pages ==== an installed plugin mod's own page (gui/mod_pages.py), under the launcher's; gone when the mod is removed
+    def _show_mod_pages(self, mods: dict) -> None:
+        now = {m.id: when for m in mods.values() if m.type == PLUGIN_TYPE and (when := mod_pages.written(self.services.paths.mods / m.id))}
+        if now == self._mod_pages_of: return
+        self._mod_pages_of = now; current = self.ui.pages.currentWidget()
+        for button, page in self._mod_pages:  # (the last ones of the stack: no other page's number changes)
+            if page is current: self.navigate(1)
+            self.nav.remove((button, self.ui.pages.indexOf(page))); page.close(); button.deleteLater(); page.deleteLater()
+        for button, page in self._mod_pages: self.ui.sideLayout.removeWidget(button); self.ui.pages.removeWidget(page)
+        self._mod_pages = []
+        for mod_id in now:
+            if (made := mod_pages.load(self.services.paths.mods / mod_id)) is None: continue
+            title, mark, page = made; button = QPushButton(title); index = self.ui.pages.addWidget(page)
+            self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.reel_button) + 1 + len(self._mod_pages), button)
+            self._mod_pages.append((button, page)); self._add_nav(button, index, mark)
+
+    def _add_nav(self, button: QPushButton, page: int, mark: str) -> None:
+        button.setIcon(icon(mark, "#a6b0b6", on=INK)); button.setIconSize(QSize(18, 18))
+        button.setCheckable(True); button.clicked.connect(lambda: self.navigate(page)); button.setFocusPolicy(Qt.TabFocus)
+        if (button, page) not in self.nav: self.nav.append((button, page))
 
     def _enable_imported_pack(self, mod_id: str) -> None: # ==== Saved Skaters ==== an imported skater's pack, on in the active profile
         self.services.mods.set_enabled(mod_id, self.services.settings.get("active_profile"), True, confirmed=True)
@@ -564,7 +584,7 @@ class MainWindow(QMainWindow):
             item.setData(PROFILE_NAME, p.name); item.setData(PROFILE_DETAIL, f"{count} installed mod{'' if count == 1 else 's'} enabled{hours}"); item.setData(PROFILE_ACTIVE, p.id == active)
             if p.id == active: item.setData(Qt.AccessibleTextRole, item.text() + ", active")
             if p.id == chosen: self.ui.profilesList.setCurrentItem(item)  # (the data folder's watcher refreshes while you choose)
-        self._update_profile_buttons()
+        self._update_profile_buttons(); self._show_mod_pages(mods)
         self.ui.profileCombo.setCurrentIndex(max(0, self.ui.profileCombo.findData(active))); self.ui.profileCombo.blockSignals(False)
         self.set_mod_view(settings["ui"].get("mod_view", "grid"), save=False)
         self.controllers.set_input_configs(self.controllers_override or input_configs_for(settings["game"]["executable"]))
