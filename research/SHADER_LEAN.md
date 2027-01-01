@@ -1552,6 +1552,26 @@ to play. Then `SKATE3_MAP_VARIANTS=1` with `SKATE3_LEAN_WORLD=0`: the same set w
 .. world ..` alone in the `MAP_VARIANT off=` line). Plays: the slim pipelines are it. Crashes: the `GPU_CHECKPOINT` lines name the pass.
 The slim pipelines' source is needed for more.
 
+**Again in build 955708 (2027-01-01, GitHub issue 44; branch `rtx50-world-reads`).** RTX 5070 Ti, driver 621.24, University, 4x MSAA, Graphics
+Overhaul off. The start-up draws loading frames alone; the first world frames are drawn with the set `0xbe3807fd`; four of them are shown, then
+`vkWaitForFences` says the card is lost. New since 37 was written: the crash report asks the driver (VK_EXT_device_fault), and it names an
+instruction pointer, "invalid": the card was given an instruction it does not take, which is the driver compiler's work, not an address of ours.
+- **The safety net did not hold.** It counted from the switch to the moment the wait came back, and Windows took about ten seconds to say that the
+  card was lost; the net's window is five. So nothing was kept and every start would crash again (INFERRED: the player wrote one report). It
+  counts to the last frame handed to the card now (`map_last_submit`).
+- **The reads.** Counted in the SPIR-V the card gets (spirv-opt with the set's constants, as the exe trims it): the skaters' two shaders have
+  no read with its own mip inside their program switch, since v.0.5.1. The world's has 222, and two derivatives, in every set: `world`, `world_slim`,
+  `slim_a` .. `_d`, sky. The other shaders of the frame have none under a branch that differs by pixel (`shadow_post` has derivatives in a switch, but
+  on a push constant). The same world reads were in v.0.5.0, whose base set drew for 8 s on the RTX 5070, so the pattern alone is not always fatal:
+  it depends on what the compiler makes of a set. That it is the cause here is INFERRED from the characters' case, not shown.
+- **Early mips (map.frag `s3_early_mips`, constant 14; `tools/generate_world_shader.py` `early_gradients`).** The generator follows each texture
+  coordinate back to the program's inputs by the chain rule and writes its step per pixel as an expression of the inputs' steps, which main() works
+  out before the switch. All 131 programs of the three games trace; one that does not stops the build. What comes from a texel or a branch counts
+  as standing still, and so does a parallax offset (Skate 2's painted ceilings: the wall's own step). A cube map takes the step of the direction
+  mirrored by the surface without its normal map. Left inside the switch: nothing, in all seven shapes.
+- **Only on RTX 50** (`needs_early_mips`: NVIDIA, device 0x2B00 to 0x2FFF, NVIDIA's own list). Every other card keeps the reads it had: with the
+  constant off the trimmed base set is the same but for the sky's ramp, which shares the steps (50,292 instructions, 50,294 before). `SKATE3_EARLY_MIPS=1` / `0` turns it on / off on any card (HOST diagnostic).
+
 ## 38. Light cards are light, not a surface (built 2026-12-24, branch `claude/snow-on-glows-7a0dfc`)
 
 User, two pictures of one New San Van billboard (Graphics Overhaul on in snow, and off): the three floodlights were solid white splats

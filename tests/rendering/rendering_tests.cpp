@@ -654,6 +654,9 @@ void test_map_set_guard() {
     require(map_set_loss(0xb6380139u, 0.05) && map_set_loss(0xb6380139u, 2.5), "map set guard: a fault at once or after Windows' 2 s time-out counts");
     require(!map_set_loss(0xb6380139u, 60.0), "map set guard: a card lost a minute later is not put down to the set");
     require(!map_set_loss(0u, 0.05), "map set guard: nor one lost on the base set");
+    require(!map_set_loss(0xb6380139u, -0.1), "map set guard: nor one lost before the set's first frame was handed over");
+    require(needs_early_mips(0x10DEu, 0x2C05u) && needs_early_mips(0x10DEu, 0x2B85u) && needs_early_mips(0x10DEu, 0x2F58u), "early mips: RTX 5070 Ti, 5090, 5070 Ti laptop");
+    require(!needs_early_mips(0x10DEu, 0x2705u) && !needs_early_mips(0x1002u, 0x2C05u) && !needs_early_mips(0x8086u, 0x4680u), "early mips: not an RTX 40, AMD or Intel card");
     const auto file = std::filesystem::temp_directory_path() / "skate3-map-set-guard-test" / "map-set-lost.txt";
     std::filesystem::remove(file);
     require(!read_map_set_loss(file, "vulkan-map-1-2-4318-12036-7"), "map set guard: no file, nothing held");

@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RTX 50 CARD LOST AT THE FIRST WORLD FRAMES, AGAIN (2027-01-01, branch `rtx50-world-reads` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`,
+  session performance bugs; user sent GitHub issue 44: "vk fences bug again"; merged into CE main 2027-01-01; not pushed)
+- RTX 5070 Ti, build 955708: `vkWaitForFences` -4 after four world frames; the driver's fault report names an invalid instruction pointer. v.0.5.1 took the
+  textures' own mips out of the skaters' program switch for these cards; the world's still had 222 reads and 2 derivatives in it.
+- Fix 1, certain: after such a loss the next start is meant to stay on the base map shaders. It never did when Windows was slow to say that the card was lost
+  (ten seconds, the limit is five). It counts to the last frame handed to the card now.
+- Fix 2, the likely cause: on RTX 50 cards only, every world texture's step is worked out before the switch (map.frag `s3_early_mips`, constant 14,
+  written by tools/generate_world_shader.py). `SKATE3_EARLY_MIPS=1` / `0` forces it on / off on any card. research/SHADER_LEAN.md end of section 37.
+- Checked: full build without warnings, ctest 299 of 299 (without world_query_candidate), `python tools/test_generate_world_shader.py`; on an RTX 4070 Ti
+  Super the new reads forced on, against the old ones: University at the player's own spot with
+  the report's settings (validation layer silent, the same shader set as in the report) and at the spawn in night rain: the same to the eye, at most 0.03 % of the
+  pixels differ by more than 8 of 255.
+- NOT checked: an RTX 50 card (none here): an owner has to confirm. That the reads are the cause is inferred from v.0.5.1, not shown.
+
 GHOST SECONDS IN THE CHALLENGE MAKER (2027-01-01, branch `ghost-seconds` on CE main 172c8a7c, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
   "CE New Mods"; user: "make it so in the challenge builder you can decide to add ghost seconds in or not on like session and manual revert"; GitHub issue 40)
 - Ghost seconds = the 2 s Skate 3 gives a Spot Battle's turn after its timer. Pack challenges always cut them (user, 2026-12-14). The editor's Details now

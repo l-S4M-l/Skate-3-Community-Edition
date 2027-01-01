@@ -654,6 +654,12 @@ vec4 s3_skin_ink(uint bank,int word,vec4 none){
 #endif
 #ifdef SKATE3_NATIVE_WORLD
 float s3_world_footprint = 1.0;
+// ==== early mips ==== (GitHub issue 44; research/SHADER_LEAN.md 37) NVIDIA's RTX 50 loses the card over a read that finds its own mip
+// inside the program switch. There each read takes how far its place moves per pixel, worked out from these before the switch
+// (tools/generate_world_shader.py early_gradients). A constant: other cards keep the cheaper read.
+layout(constant_id = 14) const bool s3_early_mips = false;
+vec4 s3_step_dx[6], s3_step_dy[6]; // the programs' inputs 0..5, per pixel
+vec3 s3_cube_dx, s3_cube_dy; // and the direction a surface without its normal map mirrors: for the cube maps
 float s3_live_cube_weight = 1.0;
 #define s3_world_own_grad(image,p,dx,dy) textureGrad(image,vec2((p).x,1.0-(p).y),vec2((dx).x,-(dx).y)*s3_world_footprint,vec2((dy).x,-(dy).y)*s3_world_footprint)
 #define s3_world_own_lod(image,p,lod) textureLod(image,vec2((p).x,1.0-(p).y),lod)
@@ -668,8 +674,8 @@ float s3_live_cube_weight = 1.0;
 #define s3_world_atlas_lod(image,p,lod) textureLod(image,(p).xy,lod)
 #ifdef SKATE3_PC_MATH
 float s3_world_bias = 0.0; // log2(s3_world_footprint)
-#define s3_world_own_tex(image,p,dx,dy) texture(image,vec2((p).x,1.0-(p).y),s3_world_bias)
-#define s3_world_cube_tex(image,p,dx,dy) s3_host_cube(s3_host_live_reflect ? vec4(0.0) : texture(image,p), s3_host_reflect_dir(p), s3_live_cube_weight)
+#define s3_world_own_tex(image,p,dx,dy) (s3_early_mips ? s3_world_own_grad(image,p,dx,dy) : texture(image,vec2((p).x,1.0-(p).y),s3_world_bias))
+#define s3_world_cube_tex(image,p,dx,dy) s3_host_cube(s3_host_live_reflect ? vec4(0.0) : s3_early_mips ? textureGrad(image,p,s3_cube_dx*length(p),s3_cube_dy*length(p)) : texture(image,p), s3_host_reflect_dir(p), s3_live_cube_weight)
 // (Dynamic Lighting's lightmap is white: bank word 33 below. No fetch for it.)
 #define s3_world_lightmap_tex(image,p,dx,dy) s3_world_lightmap_lod(image,p,0.0)
 #define s3_world_lightmap_grad(image,p,dx,dy) s3_world_lightmap_lod(image,p,0.0)
@@ -3066,6 +3072,9 @@ void main() {
         const uint program=park_technique!=0u?s3_world_technique_program(material_program,park_technique):material_program;
         park_highlight_in_program=park_technique==1u&&program!=material_program;
         dmo_ghost_program=dmo_ghost&&program!=material_program; // dynamicobject_ghostPS (5 -> 83084A30); alphatest: none (I: keeps `default`)
+        // (on every card: the sky's ramp and the Chowder mod read by these too; what nothing reads, the compiler drops)
+        for(int i=0;i<6;++i){s3_step_dx[i]=dFdx(inputs[i]);s3_step_dy[i]=dFdy(inputs[i]);}
+        {const vec3 mirrored=reflect(normalize(world_position-s3_eye),normalize(native_n));s3_cube_dx=dFdx(mirrored);s3_cube_dy=dFdy(mirrored);}
         // (asked of the set, not of the frame as performance_world: only Performance Mode's sets hold its copy of the sky's and water's programs)
         vec4 result=!s3_on(OFF_PROGRAMS)?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(s3_only_program!=0u?s3_only_program:program,m3.w,material,inputs);
         // ==== skate 2 programs ==== PROVISIONAL (HOST): x 1.41 on their output. Skate 2's exposure (its PostFX auto exposure,
