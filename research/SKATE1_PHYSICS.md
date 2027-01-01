@@ -578,6 +578,7 @@ multiplier, line, names). The older scorer and its data class `scoring_general` 
 | P17 | A deck on its side holds the sequence only where the running challenge says so. 827A1EE0. CE has no such challenge: never (INFERRED) | By the deck. Also 8 frames of patience on the ground | |
 | P18 | A trick called off is not announced. 8279F678, 827A08A8, 827A0F48 | Announced | |
 | P19 | The spin angle comes from the game's own arccosine. 827A2DF0, 82BC5728, 8224B810 | The same code, but CE's Skate 3 path uses atan2 (below) | 0.02 degrees in 112 |
+| P20 | **The multiplier counts in Own the Spot**, its Spot Battle. 8233D1D0: off in Photo, Best Trick and Mega Ramp only, in Street Skating by the run | Off in Spot Battle (`research/ONLINE.md`) | x1.5, x2 and x3 in an online Spot Battle for who rides the Skate 1 set; 1-Up and Domination, which Skate 1 does not have, stay without |
 
 ### What the tricks are called
 

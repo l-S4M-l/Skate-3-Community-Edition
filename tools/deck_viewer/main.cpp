@@ -13368,7 +13368,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         &&(!challenge_bridge||challenge_bridge->manuals_connect()); // ==== manuals connect ==== a career challenge's rule (Own the Spot: off)
                     // ==== online ==== Spot Battle and 1-Up score without the multiplier. ==== Party Play ==== a local party's game
                     // too (user, 2026-11-26: "in party play points shouldnt have multipliers"; the trick display shows none)
-                    score_feed.reward_delay_extra=0; /* the reward must land before the combo banks or the HUD never shows CLEAN */score_feed.multiplier_active=score_multiplier&&!(party&&party->running())&&(!(online_host&&online_host->running())||online_host->multiplier_active()); // ==== score parity ==== score_multiplier = off
+                    score_feed.reward_delay_extra=0; /* the reward must land before the combo banks or the HUD never shows CLEAN */score_feed.multiplier_active=score_multiplier&&!(party&&party->running())&&(!(online_host&&online_host->running())||online_host->multiplier_active(physics_set==PhysicsSet::skate1)); // ==== score parity ==== score_multiplier = off
                     // ==== demo files v2: round events ==== a playback: the run's rules (an online round is not here to give them: a "revert
                     // map" such as Library Exit banks the trick at its landing, a Spot Battle has no multiplier); a recording notes them
                     if(demo_round_playing()&&demo_round_play.rules.size()==3){score_feed.manuals_are_connectors=demo_round_play.rules[0]=='1';score_feed.multiplier_active=demo_round_play.rules[2]=='1';}

@@ -242,7 +242,9 @@ public:
     // contest) reads the challenge's own setting (key 0xCB837EEF50958FBB): false in the 1-Ups' data (the Rust port's reading
     // of it), and the user's retail capture of a Session Spot Spot Battle shows no multiplier through an 11 trick sequence.
     // HOST: the setting itself is not read; Spot Battle (53), 1-Up (32) and Domination (51, false in its data too) are off, every other type on.
-    bool multiplier_active() const { return challenge_.type != 53 && challenge_.type != 9 && challenge_.type != 32 && challenge_.type != 51; } // ==== skate 2 world ==== 9: Skate 2's own Own the Spot
+    // ==== skate 1 / 2 physics ==== RECOVERED, Skate 1 8233D1D0: off for Photo, BestTrick and MegaRamp only, so its Own the Spot scores with it.
+    static bool scores_with_multiplier(int type, bool skate1) { return ((type != 53 && type != 9) || skate1) && type != 32 && type != 51; } // ==== skate 2 world ==== 9: Skate 2's own Own the Spot
+    bool multiplier_active(bool skate1) const { return scores_with_multiplier(challenge_.type, skate1); }
     // ==== online ==== The wipeout cap of an online round: the Rust port's TURN_BAIL_LIMIT 5.0 s for S.K.A.T.E. (4) and
     // SPOT_BATTLE_BAIL_LIMIT 4.0 s for Spot Battle (53 Skate 3's, 9 Skate 2's own Own the Spot), none for the other types
     // (Hall of Meat, 1-Up). That port sets it by the game's type whichever graph runs the round (online_challenge.rs:

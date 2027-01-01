@@ -44,6 +44,11 @@ int main(int argc, char** argv) try {
     std::vector<fs::path> packs;
     try { packs = sa::find_dlc_bigs(); } catch (const std::exception&) {}
 
+    // ==== skate 1 / 2 physics ==== 53 Spot Battle, 9 Own the Spot, 32 1-Up, 51 Domination, 4 S.K.A.T.E.
+    check(Host::scores_with_multiplier(53, true) && Host::scores_with_multiplier(9, true) && !Host::scores_with_multiplier(53, false) && !Host::scores_with_multiplier(9, false),
+          "a Spot Battle has the multiplier on Skate 1's physics only");
+    check(!Host::scores_with_multiplier(32, true) && !Host::scores_with_multiplier(51, true) && Host::scores_with_multiplier(4, true) && Host::scores_with_multiplier(4, false),
+          "the other rounds score alike on every set");
     { // files that are not there: an error, and the next load reads the right ones
         Host host;
         check(!host.load(data / "none" / "db.big", packs, content, "ots_univ_04_ol") && !host.error.empty(), "no db.big: the load says so");
