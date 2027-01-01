@@ -4520,9 +4520,7 @@ SkateTexture marquee_deck_texture(const SkateTexture& atlas, const CasPartGeomet
     auto to_frame = deck_frame(deck, deck_keep);
     if (to_frame.up == from_frame.up) to_frame.sign = from_frame.sign; // a deck alone has no trucks to tell its grip side: both boards share the rig's frame
     const auto from = deck_faces(board, board_keep, from_frame), to = deck_faces(deck, deck_keep, to_frame);
-    const DeckLookup spot(from), to_spot(to);
-    // the deck laid out; `turned`: the marquee deck read end for end (turned 180 degrees about its up)
-    const auto lay = [&](bool turned) {
+    const DeckLookup spot(from);
     SkateTexture out;
     out.name = atlas.name + "_deck";
     out.width = out.height = size;
@@ -4541,7 +4539,7 @@ SkateTexture marquee_deck_texture(const SkateTexture& atlas, const CasPartGeomet
                 const std::array<float, 2> p{(static_cast<float>(x) + 0.5f) / side, (static_cast<float>(y) + 0.5f) / side};
                 if (!deck_barycentric(d.uv[0], d.uv[1], d.uv[2], p, w) || w[0] < -1e-3f || w[1] < -1e-3f || w[2] < -1e-3f) continue;
                 const float s = w[0] * d.at[0][0] + w[1] * d.at[1][0] + w[2] * d.at[2][0], t = w[0] * d.at[0][1] + w[1] * d.at[1][1] + w[2] * d.at[2][1];
-                const auto uv = turned ? spot(d.face, -s, -t) : spot(d.face, s, t);
+                const auto uv = spot(d.face, s, t); // (the same end of both: every board stands nose to +z in the one rig)
                 if (!uv) continue;
                 const auto c = sample_bilinear(atlas, (*uv)[0], (*uv)[1]);
                 const auto at = static_cast<std::size_t>(y) * size + static_cast<std::size_t>(x);
@@ -4585,20 +4583,18 @@ SkateTexture marquee_deck_texture(const SkateTexture& atlas, const CasPartGeomet
         if (!done[i])
             for (std::size_t k = 0; k < 4; ++k) out.rgba[i * 4 + k] = filled ? static_cast<std::uint8_t>(mean[k] / static_cast<double>(filled)) : 128;
     return out;
-    };
-    // Which way round: the graphic runs along the deck as its atlas holds it (upright, as Skate 3's decks' maps hold theirs: u along the
-    // deck). Some marquee boards carry theirs end for end on the mesh (ai_skater_02's "ZERO" came out upside down beside "KROOKED" and
-    // "BAKER"; a fit of the underside's coordinates does not tell, its baseplates and kicks muddle it): along the middle of the underside,
-    // from 40 % of the way to one end to 40 % of the way to the other, the map's u grows one way on the marquee deck and the other on
-    // Skate 3's: the deck is read turned 180 degrees about its up.
-    const auto run = [](const DeckLookup& lookup) {
-        const auto a = lookup(1, -0.4f, 0.f), b = lookup(1, 0.4f, 0.f);
-        return a && b ? (*b)[0] - (*a)[0] : 0.f;
-    };
-    const float from_run = run(spot), to_run = run(to_spot);
-    if (char* debug = nullptr; _dupenv_s(&debug, nullptr, "SKATE3_DECK_DEBUG") == 0 && debug && (std::free(debug), true))
-        std::printf("DECK %s: the underside's u from end to end %.3f on the marquee deck, %.3f on Skate 3's\n", atlas.name.c_str(), from_run, to_run);
-    return lay(from_run * to_run < 0.f);
+}
+
+// MEASURED (both discs' deck meshes, the same 472 points): Skate 1's underside has u = 0.8943 - Skate 3's u, v = 1.502 - Skate 3's v; the grip and
+// the ply are the same. On its 512 x 256 maps that is columns 0 .. 457 of the lower half, turned to the texel (0.1 texel off along, 0.5 across).
+void turn_skate1_deck(SkateTexture& map, bool normal) {
+    const std::size_t w = map.width, top = map.height / 2, last = top * 3 - 1, edge = w * 458 / 512;
+    if (map.rgba.size() < w * top * 2 * 4) return;
+    const auto from = map.rgba;
+    for (std::size_t y = top; y < top * 2; ++y)
+        for (std::size_t x = 0; x < edge; ++x)
+            for (std::size_t c = 0; c < 4; ++c) // (a bump's two directions turn with it: 255 - each)
+                map.rgba[(y * w + x) * 4 + c] = static_cast<std::uint8_t>(from[((last - y) * w + edge - 1 - x) * 4 + c] ^ (normal ? 0xff : 0));
 }
 
 // ==== griptape ==== (griptape.hpp) the deck map's texels under the grip faces, with a margin of 6 texels no other face reads

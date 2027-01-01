@@ -1566,6 +1566,8 @@ private:
         // specular, a flat normal, an opaque alpha) keeps the part on its native bank, lit and shadowed like the rest
         if (assets::foreign_model_source(p.asset) == assets::CosmeticSource::skate1) // (its maps in Skate 3's terms: foreign_cosmetics.hpp)
             assets::skate1_maps_to_skate3(in.textures, p.slot == "Hair" ? assets::Skate1Maps::hair : assets::Skate1Maps::cloth, marquee);
+        if (p.slot == "SkateBoard" && !marquee && assets::foreign_model_source(p.asset) == assets::CosmeticSource::skate1)
+            for (auto& [channel, t] : in.textures) assets::turn_skate1_deck(t, channel == "normal"); // (drawn on Skate 3's deck)
         // ==== marquee items ==== a Skate 1 pro's own cut: its fringe without shine, in his colours (the one picked for it: greyed, tinted later)
         if (marquee && p.slot == "Hair" && !g.hair_blend.empty())
             for (auto& [channel, t] : in.textures)

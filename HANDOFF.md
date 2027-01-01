@@ -35,6 +35,24 @@ SKATE 1 SET: THE 3x IN AN ONLINE SPOT BATTLE, AND A TESTER'S LIST (2027-01-01, b
   Skate 1's formula with the disc's numbers gives 880. Skate 3's set turns 844 in the same air. A 1260 counts from 1180 degrees, which takes 4.0 s of air after an ollie, 4.7 s without one.
 - Joined with GitHub main 8495a10e. Built, 309 tests, launcher 421, stock gate 21 of 21. NOT checked: a Spot Battle played online, the spins on a vert ramp.
 
+DEMO FILES: ONE MORE LINE A SECOND (2027-01-01, branch `claude/relaxed-haslett-550f76`, a side session of "Core: S3CE"). research/DEMO_FILES.md "The beat line".
+- A run keeps one `beat` event about once a second; the seal covers it, a playback does nothing with it. Older builds skip it: tried with the readers of c9a810ef^, v.0.5.2 and V.0.5.5.
+- The check (`--demo-verify`, Validate) says when a demo was made with the TAS tools (`set tas 1`). The verdict and the exit code are as before.
+- Checked on 4b8b1368: full build, ctest 298 of 298 (-E world_query_candidate); hidden University rides recorded and verified (2522 ticks), one with a pause, one at 200 ms a frame;
+  a demo of 2026-12-25 still verifies; Validate in the Replay Editor.
+- NOT checked: HDR, the playtest build, and a build together with e654a3ce (queued). State: on main.
+SKATE 1'S BOARDS ARE THE RIGHT WAY UP (2027-01-01, branch `claude/s1-boards-way-round-8ca046`, a side session of "Core: S3CE"; user: "the skate 1 boards are
+  upside down"). research/CREATE_A_SKATER.md "Skate 1's boards were upside down".
+- Skate 1's decks have their graphic half a turn round on the map; the game laid it on Skate 3's deck as it was, so every Skate 1 graphic was end for end
+  (Edit Skater, on the street, online, replays). `turn_skate1_deck` turns it. Skate 2's own decks were right.
+- The pros' boards in Edit Skater had a rule that turned all of Skate 1's and 30 of Skate 2's and Skate 3's the wrong way (`marquee_deck_texture`): gone.
+- 63 of those pros' boards stood on their head in the menu's pictures: turned, and the picture tool takes decks nose first as the game's own are.
+- Saved skaters are built again by themselves (`foreign_cosmetics_build_version` 13: a branch that raises it too needs the higher one plus one). HD packs still fit.
+- Checked from the game files alone: every deck and pros' board mesh of the three games, 145 pros' boards drawn from their own meshes, 53 Skate 1 decks with the turn (each where its
+  own game has it; with the old code none was).
+- NOT checked yet, queued in the shared queue: that it compiles, the tests (new: `puppet_board`'s graphics, `foreign_cosmetics`, `hd_textures`), pictures in the running game, online, an
+  HD pack's deck in the game.
+- State: on main by the user's word (2027-01-01, "just push it"), before it was built.
 RAY QUALITY'S LEVELS DIFFER IN SPEED, MAPS LOAD FASTER WITH RAYS ON (2027-01-01, branch `claude/ray-tracing-7eb622`; side session of Core: S3CE; user: "do a full proformance audit of the ray
   tracing system and make the low mid high presets make an actuall dif in prof", then "do more"). research/RAY_TRACING.md 2, 6 and 9.
 - High / Medium / Low at 2560 x 1440, everything on, dusk, still camera: University 106 / 144 / 162 fps (before 93 / 93), San Vanelona 91 / 143 / 171 (76 / 79), Industrial 117 / 174 / 193 (98 / 101).

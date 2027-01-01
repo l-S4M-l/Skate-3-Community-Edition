@@ -149,6 +149,9 @@ std::string marquee_item_name(std::string_view model_name);
 // (Skate 3's deck part) takes the atlas at the same spot of the marquee deck (`board`'s points on SKATEBOARD_ROOT): the same face (grip,
 // graphic or edge, by the face's normal), the same place along and across the deck. `size`: the map's side.
 SkateTexture marquee_deck_texture(const SkateTexture& atlas, const CasPartGeometry& board, const CasPartGeometry& deck, std::uint32_t size = 512);
+// A Skate 1 deck's map (Create-A-Skater's, any of its channels) for Skate 3's deck, or back: the two decks' maps are laid out alike but for the
+// graphic, which Skate 1's deck has half a turn round on the map (user 2027-01-01: "the skate 1 boards are upside down"). `normal`: a bump map.
+void turn_skate1_deck(SkateTexture& map, bool normal = false);
 
 // ==== thumbnails ==== An item's picture in the Edit Skater grid. The key is the part's thumbnail as the movie names it after
 // "fe\cas\": "<skate2|skate1>/<material id, 16 hex>/<gender>/<slot>/<model>_<variant>" lower case ('/' for '\\'). Skate 2's is its own

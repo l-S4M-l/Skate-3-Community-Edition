@@ -11,7 +11,6 @@
 //                                                               or BC3 where it has alpha, with every mip, each locked to its
 //                                                               original (which is why the game files are read again)
 // Game files: a .big, a folder of them, a disc image (Skate 1's with its loose world streams); for `pack` also the folder of `worn`.
-#include "skate3/assets/bc_encode.hpp"
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/cas_sources.hpp"
@@ -316,17 +315,7 @@ int pack(int argc, char** argv) {
         if (!file || size[0] % original.width || size[1] % original.height || size[0] > 8192 || size[1] > 8192) { ++bad; std::fprintf(stderr, "%s: a bad size\n", id.c_str()); return; }
         std::vector<std::uint8_t> rgba(std::size_t{size[0]} * size[1] * 4);
         if (!file.read(reinterpret_cast<char*>(rgba.data()), static_cast<std::streamsize>(rgba.size()))) { ++bad; std::fprintf(stderr, "%s: cut short\n", id.c_str()); return; }
-        bool alpha = false;
-        for (std::size_t i = 3; i < rgba.size() && !alpha; i += 4) alpha = rgba[i] != 255;
-        std::uint32_t w = size[0], h = size[1], levels = 1;
-        while (std::max(w, h) >> levels) ++levels;
-        auto g = hd::blank(alpha ? GpuTextureFormat::bc3 : GpuTextureFormat::bc1, w, h, levels);
-        for (std::uint32_t l = 0; l < levels; ++l) {
-            const auto blocks = bc::encode(rgba.data(), w, h, alpha);
-            std::memcpy(g.data.data() + g.levels[l].offset, blocks.data(), std::min(blocks.size(), g.levels[l].face_size));
-            if (l + 1 < levels) { std::uint32_t nw, nh; rgba = bc::half(rgba.data(), w, h, nw, nh); w = nw, h = nh; }
-        }
-        writer.add(key, g);
+        writer.add(key, hd::encode_picture(std::move(rgba), size[0], size[1]));
     });
     std::printf("%zu pictures, %.1f MB\n", writer.finish(), double(fs::file_size(out)) / 1e6);
     for (const auto& id : missing) std::fprintf(stderr, "%s: not in these game files\n", id.c_str());
