@@ -69,7 +69,7 @@ void parallel_build_identical() {
                 static_cast<unsigned long long>(parallel.structure_fingerprint()));
 }
 // A custom map's collision is one mesh (bake_world_collision). On foot, the thick ground lines must find what they find in the same
-// triangles cut into compact runs, and without testing every triangle of the map (Prototype 2's city: 39 fps, frames of 0.8 s).
+// triangles cut into compact runs, and without testing every triangle of the map (a real city: 39 fps, frames of 0.8 s).
 void one_mesh_map() {
     skate3::CollisionAsset map;
     map.name = "one mesh";

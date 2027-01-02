@@ -47,7 +47,7 @@ PLAYTEST 151344 (2027-01-01, CE main d81489da; user: "makesure everything upstre
 - Joins 0.3.9 servers only. build-dist\playtest refreshed in place, signed (build-dist\sce-release-151344.sig). Not zipped.
 - Checked: full build and 301 of 301 tests on this code (without world_query_candidate). The packed game started hidden and offline on University and on a big custom map: right picture, clean exit, 0 validation messages. NOT checked: by hand, online, RTX 50 and older Intel cards, the packed launcher.
 
-CUSTOM MAPS: FAR LEVELS ACROSS TEXTURE SEAMS, AND A PHOTO FOR EACH TELEPORT (2027-01-01, branch `prototype2-fixes` = `lod-seams` + `teleport-photos` on
+CUSTOM MAPS: FAR LEVELS ACROSS TEXTURE SEAMS, AND A PHOTO FOR EACH TELEPORT (2027-01-01, branches `lod-seams` and `teleport-photos` on
   CE main 65309a66, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map session; user: "Yes, fix the LODs", "setup a build so we can get
   screenshots of all spawns for teleports", "Merge both"; merged into CE main 2027-01-01, not pushed)
 - Far levels: the packer locked every double corner, so a real town kept 99 % of its solid triangles far away; now about 72 %. From high above
