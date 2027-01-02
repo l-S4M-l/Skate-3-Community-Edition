@@ -23,12 +23,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 THE LEADERBOARDS SHOW OVERALL ONLY FOR COMMUNITY MAPS ON SKATE 2 AND 1 PHYSICS (2027-01-02, branch `records-community-boards` on CE main efafa015, worktree
-  `.CLAUDE WORKSPACES\skate3-ce-team-mode`, session "Online"; user, asked "Hide those empty tabs in the game's Leaderboards too?": "Hide them"; not merged, not pushed)
+  `.CLAUDE WORKSPACES\skate3-ce-team-mode`, session "Online"; user, asked "Hide those empty tabs in the game's Leaderboards too?": "Hide them"; merged into CE main 2027-01-02; not pushed)
 - SKATE.RECORDS changed on 2027-01-02: Smokey's Challenges, Bully and the other community maps (`game_id` "other" in `/api/game?id=skate-3`) have their other
   categories on Skate 3 Easy only. The game showed them on Skate 2 and 1 physics as empty tabs.
 - `RecordSpot::community`, and the Skate 1 / 2 maps' rule for it in `RecordsPage::categories` (viewer/examples/records_page.hpp). docs/rendering/PAUSE_MENU.md.
 - Checked: test `records_page_units`; the page's own code over the site's lists of the day, 322 spots on five physics: the same boards in the same order as `/api/maps`.
 - NOT checked: a full build and test run, the running game.
+
+CUSTOM MAPS: SEVERAL MAPS IN ONE FILE (2027-01-02, branch `map-sets` on CE main efafa015, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map
+  session; user: "pack all the things into the s3map instead of being 3 seperate maps", "Merge it"; merged into CE main 2027-01-02, not pushed)
+- A `.s3map` of version 3 is a map set: ordinary map packs, their teleports' photos (`photos/`) and challenge packs (`challenges/<pack>/`). It is mounted at
+  start like a disc image (`assets/game_volume.cpp`), so the map list, the photos, the challenge packs and demos read it as a folder.
+  `tools/make_map_set.py` writes one. research/CUSTOM_MAPS.md "Several maps in one file".
+- A game from before this lists such a file as one map with one teleport and cannot open it. A set put in while the game runs is found at the next start.
+- Checked: `game_volume` and `challenge_packs` tests. The program built from this code runs in the user's own game (build 151344 + this): three maps listed
+  with all their teleports, a photo on a page, the challenge headers, a challenge played with its ghost seconds. Merged at the user's word before the full
+  test run, which follows. NOT checked: a demo recorded on a map in a set, online, travel between two maps of a set.
 
 PLAYTEST 151344 (2027-01-01, CE main d81489da; user: "makesure everything upstream is in main and stuff is merged in, and then build playtest on highest priority").
   Replaces 955708, which the user published as release V.0.5.6 on 2026-12-31.

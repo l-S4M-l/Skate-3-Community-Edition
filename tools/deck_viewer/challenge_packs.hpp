@@ -27,6 +27,7 @@
 // game of its type with its start (every round's StartLocationRotation spot) and waiting spot (WaitLocationRotation) over the retail
 // ones and its turn time over TimeLimit. Its Party Play row travels to its world (a world record name, a WorldStream or a map stem,
 // world_directory.hpp WorldDirectory::find; Skate 2's SanVanelona and DLC streams) at its start.
+#include <skate3/assets/game_volume.hpp>
 #include <skate3/assets/skate_it_world.hpp>
 #include <skate3/io/long_path.hpp>
 #include <skate3/io/plain_name.hpp>
@@ -78,12 +79,15 @@ struct Pack {
 };
 
 // The folders a game looks in: the ones it was given (--challenges-dir; the playtest layout passes gamedata\challenges), else
-// `challenges` beside the exe (where the build copies Smokey's Challenges) and local\challenges.
+// `challenges` beside the exe (where the build copies Smokey's Challenges) and local\challenges; then challenges\ of every map set.
 inline std::vector<std::filesystem::path> roots(const std::vector<std::filesystem::path>& given, const std::filesystem::path& exe_dir) {
-    if (!given.empty()) return given;
-    std::vector<std::filesystem::path> r;
-    if (!exe_dir.empty()) r.push_back(exe_dir / "challenges");
-    r.push_back(std::filesystem::path("local") / "challenges");
+    std::vector<std::filesystem::path> r = given;
+    if (given.empty()) {
+        if (!exe_dir.empty()) r.push_back(exe_dir / "challenges");
+        r.push_back(std::filesystem::path("local") / "challenges");
+    }
+    for (const auto& set : skate3::assets::mounted_containers()) // ==== map sets ==== a set's own challenges come with its maps
+        if (set.kind == skate3::assets::ContainerKind::map_set) r.push_back(set.path / "challenges");
     return r;
 }
 

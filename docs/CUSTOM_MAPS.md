@@ -175,6 +175,10 @@ has the game pack the map into one file, `<map name>.s3map`, a *map pack*. The a
 (Edit > Preferences > Add-ons > Skate 3 Map Tools, as for Play in Game): the game does the packing. From a command line:
 `skate 3.exe --pack-map "<map>.blend" "<out>.s3map"`.
 
+A place too big for one map can be several maps in one file: put their packs in a folder, with the teleports' photos in
+`photos` and challenge packs in `challenges\<pack>` if it has any, and run
+`python tools/make_map_set.py "<folder>" "<name>.s3map"`. The game lists each map in it.
+
 - **Ready to play.** The game loads a pack as it is: no Blender needed and nothing to export, so a friend without
   Blender can play it, and it loads quicker.
 - **Small.** Identical vertices are merged, textures are stored the way the graphics card takes them (compressed, with

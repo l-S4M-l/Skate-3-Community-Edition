@@ -114,6 +114,21 @@ int main(int argc, char** argv) {
         check(r.size() == 2 && r[0] == exe / "challenges" && r[1] == std::filesystem::path("local") / "challenges" &&
                   cp::roots({root}, exe) == std::vector<std::filesystem::path>{root},
               "the folders: --challenges-dir's, else challenges beside the exe and local\\challenges");
+        { // ==== map sets ==== (the layout's own checks: game_volume_tests.cpp)
+            std::string set("S3MP\3", 5), files[] = {R"({"id": "north", "name": "City - North", "type": "challenges"})",
+                R"({"format": 1, "groups": [{"title": "", "challenges": [{"id": "roof", "world": "DIST_City - North", "ghost_seconds": true, "start": {"position": [0, 0, 0]}}]}]})"};
+            std::string meta = "name=City\nfile=" + std::to_string(files[0].size()) + " challenges/north/info.json\nfile=" + std::to_string(files[1].size()) + " challenges/north/mod/challenges.json\n";
+            set.resize(28);
+            set += {static_cast<char>(meta.size()), 0, 0, 0};
+            set += meta;
+            for (const auto& f : files) { set.resize((set.size() + 15) & ~std::size_t{15}); set += f; }
+            write(root / "City.s3map", set);
+            skate3::assets::mount_container(root / "City.s3map");
+            const auto in_set = cp::load(cp::roots({root}, exe), false);
+            const auto city = std::find_if(in_set.begin(), in_set.end(), [](const auto& p) { return p.id == "north"; });
+            check(in_set.size() == 4 && city != in_set.end() && city->challenges.size() == 1 && city->challenges[0].world == "DIST_City - North" && city->challenges[0].ghost_seconds,
+                  "a map set's challenges come with the folders' own");
+        }
         std::filesystem::remove_all(root);
     }
     { // ---- the Challenge Maker's own pack (challenge_maker.hpp): save, read back, edit, delete ----

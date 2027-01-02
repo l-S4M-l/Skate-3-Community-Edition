@@ -107,6 +107,10 @@ MapPackReport build_map_pack(const std::filesystem::path& blend, const std::file
 // The folder players put their maps in: "maps" in the working folder (a checkout); the game folder's start-up sets it to
 // <game folder>\maps (that exe works in gamedata\cache\files, where no maps are).
 inline std::filesystem::path& custom_maps_folder() { static std::filesystem::path dir = "maps"; return dir; }
+// ==== map sets ==== the .s3map files in `dir` that hold several maps (assets/game_volume.hpp), mounted: each
+// is a folder from then on, so find_custom_maps lists its maps, the Challenge Map finds its photos and the challenge packs its challenges.
+// shortcut: done once at start, so a set put there while the game runs is found at the next start.
+void mount_map_sets(const std::filesystem::path& dir);
 // The maps this run has loaded. One from outside the maps folder (the Blender add-on's Play in Game opens the .blend where it is)
 // is in every list of maps too: Party Play, online, New Park.
 inline std::set<std::filesystem::path>& opened_custom_maps() { static std::set<std::filesystem::path> maps; return maps; }

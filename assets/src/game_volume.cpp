@@ -10,10 +10,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwctype>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <shared_mutex>
+#include <sstream>
 #include <stdexcept>
 #include <streambuf>
 #include <unordered_map>
@@ -524,6 +526,52 @@ std::shared_ptr<const std::vector<std::uint32_t>> package_chain(const Volume& v,
     return chain;
 }
 
+// ---------------------------------------------------------------- map sets
+
+bool is_map_set_header(const std::uint8_t* head, std::size_t n) { return n >= 32 && std::memcmp(head, "S3MP", 4) == 0 && u32le(head + 4) == 3; }
+
+void mount_map_set(Volume& v, const RandomFile& file) {
+    v.info.kind = ContainerKind::map_set;
+    const auto head = file.bytes(0, 32);
+    const std::uint32_t meta_size = u32le(head.data() + 28);
+    if (meta_size > (1u << 20)) fail(v.path, "map set: it is damaged");
+    const auto meta = file.bytes(32, meta_size);
+    std::uint64_t at = 32ull + meta_size;
+    std::istringstream lines(std::string(meta.begin(), meta.end()));
+    for (std::string line; std::getline(lines, line);) {
+        if (!line.starts_with("file=")) continue;
+        std::istringstream row(line.substr(5));
+        std::uint64_t size = 0;
+        std::string name;
+        if (!(row >> size) || row.get() != ' ' || !std::getline(row, name)) fail(v.path, "map set: a damaged list of files");
+        at = (at + 15) & ~std::uint64_t{15};
+        if (at > file.size() || size > file.size() - at) fail(v.path, "map set: it is cut short");
+        std::uint32_t parent = 0;
+        const fs::path inner(std::u8string(name.begin(), name.end()));
+        for (auto part = inner.begin(); part != inner.end(); ++part) {
+            const std::wstring text = part->wstring();
+            if (unsafe_name(text)) fail(v.path, "map set: an unsafe file name");
+            const bool dir = std::next(part) != inner.end();
+            auto& children = v.nodes[parent].children;
+            const auto there = std::find_if(children.begin(), children.end(), [&](std::uint32_t c) { return lower(v.nodes[c].name) == lower(text); });
+            if (there != children.end()) {
+                if (!dir || !v.nodes[*there].dir) fail(v.path, "map set: a file is in it twice");
+                parent = *there;
+                continue;
+            }
+            const auto index = static_cast<std::uint32_t>(v.nodes.size());
+            children.push_back(index);
+            Node node;
+            node.name = text;
+            node.dir = dir;
+            if (!dir) { node.size = size; node.offset = at; }
+            v.nodes.push_back(std::move(node));
+            parent = index;
+        }
+        at += size;
+    }
+}
+
 // ---------------------------------------------------------------- reading one file
 
 class VolumeFile final : public std::streambuf {
@@ -600,7 +648,7 @@ private:
     std::uint64_t position() const { return base_ + static_cast<std::uint64_t>(gptr() - eback()); }
 
     std::size_t read_at(std::uint64_t at, char* out, std::size_t n) const {
-        if (volume_.info.kind == ContainerKind::disc_image) return file_.read(node_.offset + at, out, n);
+        if (volume_.info.kind != ContainerKind::package) return file_.read(node_.offset + at, out, n);
         std::size_t done = 0;
         while (done < n) {
             const std::uint64_t logical = at + done;
@@ -744,6 +792,7 @@ ContainerKind identify_container(const std::filesystem::path& path) {
         std::array<std::uint8_t, 0x380> head{};
         if (file.read(0, head.data(), head.size()) == head.size() && is_package_header(head.data(), head.size()))
             return ContainerKind::package;
+        if (is_map_set_header(head.data(), static_cast<std::size_t>(std::min<std::uint64_t>(file.size(), head.size())))) return ContainerKind::map_set;
         if (disc_partition(file) || wii_partition(file)) return ContainerKind::disc_image; // (a decrypted Wii disc: ==== skate it world ====)
     } catch (const std::exception&) {
     }
@@ -772,6 +821,8 @@ static MountedContainer mount_container_impl(const std::filesystem::path& path, 
         std::array<std::uint8_t, 0x380> head{};
         if (!gameplay_only && file.read(0, head.data(), head.size()) == head.size() && is_package_header(head.data(), head.size()))
             mount_package(*v, file);
+        else if (!gameplay_only && is_map_set_header(head.data(), static_cast<std::size_t>(std::min<std::uint64_t>(file.size(), head.size()))))
+            mount_map_set(*v, file);
         else
             mount_disc(*v, file);
     }
