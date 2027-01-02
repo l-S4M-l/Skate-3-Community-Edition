@@ -222,6 +222,7 @@ struct Config {
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
     std::optional<bool> no_invisible_walls;        // ==== no invisible walls ==== the undrawn walls at the map edges do not collide
     std::optional<bool> instant_marker_teleport;   // ==== instant marker teleport ==== Go To Marker with no hold and no static
+    std::optional<bool> no_far_cam;                // ==== no far cam ==== the camera keeps up above 40 m/s
     std::optional<bool> shader_notice;             // ==== shader notice ==== unset = on
     std::optional<bool> no_board_magnetism;        // ==== no board magnetism ==== an on-foot jump is not bent onto the board
     std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
@@ -282,6 +283,8 @@ inline constexpr const char* debug_camera_description =
 // ==== no board magnetism ==== (Mods > Other row and config.ini)
 inline constexpr const char* instant_marker_teleport_description =
     "Instant marker teleport (on / off): LB + D-pad up takes you back to your marker at once, with no hold and no static.";
+inline constexpr const char* no_far_cam_description =
+    "No far cam (on / off): at very high speed (above about 89 mph) the camera no longer falls behind your skater. Off = the real game.";
 inline constexpr const char* shader_notice_description =
     "Shader notice (on / off): the \"Compiling shaders\" words and bar at the top left while a map's shaders compile. Off hides them; the shaders still compile.";
 inline constexpr const char* no_board_magnetism_description =
@@ -570,6 +573,10 @@ inline const char* default_text =
     "\n"
     "# Instant marker teleport (on / off): LB + D-pad up takes you back to your marker at once, with no hold and no static.\n"
     "instant_marker_teleport = off\n"
+    "\n"
+    "# No far cam (on / off): at very high speed (above about 89 mph) the camera no longer falls behind your skater.\n"
+    "# Off = the real game.\n"
+    "no_far_cam = off\n"
     "\n"
     "# Shader notice (on / off): the \"Compiling shaders\" words and bar at the top left while a map's shaders compile. Off hides\n"
     "# them; the shaders still compile, and the picture is simpler until they are in.\n"
@@ -868,6 +875,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "instant_marker_teleport") { // ==== instant marker teleport ====
             config.instant_marker_teleport = parse_bool(value);
             if (!config.instant_marker_teleport) std::cout << "CONFIG line " << number << ": instant_marker_teleport needs on or off, got \"" << value << "\"\n";
+        } else if (key == "no_far_cam") { // ==== no far cam ====
+            config.no_far_cam = parse_bool(value);
+            if (!config.no_far_cam) std::cout << "CONFIG line " << number << ": no_far_cam needs on or off, got \"" << value << "\"\n";
         } else if (key == "shader_notice") { // ==== shader notice ====
             config.shader_notice = parse_bool(value);
             if (!config.shader_notice) std::cout << "CONFIG line " << number << ": shader_notice needs on or off, got \"" << value << "\"\n";

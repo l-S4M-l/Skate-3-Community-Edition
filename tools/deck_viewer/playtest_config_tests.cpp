@@ -51,6 +51,15 @@ int main() {
         // ==== no board magnetism ==== off in the default file; on reads
         require(config.no_board_magnetism && !*config.no_board_magnetism, "default file has no_board_magnetism = off");
         require(config.instant_marker_teleport && !*config.instant_marker_teleport, "default file has instant_marker_teleport = off");
+        { // ==== no far cam ==== off in the default file; on reads; a word that is neither stays unset
+            require(config.no_far_cam && !*config.no_far_cam, "default file has no_far_cam = off");
+            const auto far = dir / "far_cam.ini";
+            write_bytes(far, "no_far_cam = on\n");
+            const auto read = pc::load(far);
+            require(read.no_far_cam && *read.no_far_cam, "no_far_cam = on reads");
+            write_bytes(far, "no_far_cam = maybe\n");
+            require(!pc::load(far).no_far_cam, "a bad no_far_cam stays unset");
+        }
         {
             const auto on = dir / "magnet.ini";
             write_bytes(on, "no_board_magnetism = on\n");
