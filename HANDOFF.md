@@ -25,7 +25,7 @@ ENTRIES, NEWEST FIRST
 PLAYTEST 151344 (2027-01-01, CE main d81489da; user: "makesure everything upstream is in main and stuff is merged in, and then build playtest on highest priority").
   Replaces 955708, which the user published as release V.0.5.6 on 2026-12-31.
 - Everything merged after 955708: the entries between this one and PLAYTEST 955708. Notes since V.0.5.6: build-dist\discord-151344.md.
-- Not in it: `skate1-2-physics`, `linux-support`, `quick-pop-research`, `direct-read-inputs`. Main is ahead of GitHub main adb53742. Not pushed. `other_version` has no line for 955708 = V.0.5.6 yet, and a new release needs one too.
+- Not in it: `skate1-2-physics`, `linux-support`, `quick-pop-research`, `direct-read-inputs`. Main is ahead of GitHub main adb53742. Not pushed. `other_version` knows 955708 = V.0.5.6 since the commit after it; a new release needs its own line.
 - Joins 0.3.9 servers only. build-dist\playtest refreshed in place, signed (build-dist\sce-release-151344.sig). Not zipped.
 - Checked: full build and 301 of 301 tests on this code (without world_query_candidate). The packed game started hidden and offline on University and on a big custom map: right picture, clean exit, 0 validation messages. NOT checked: by hand, online, RTX 50 and older Intel cards, the packed launcher.
 

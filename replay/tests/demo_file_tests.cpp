@@ -70,6 +70,7 @@ int main() {
                 return demo::other_version(h, mine);
             };
             check(version("372339", false, "111111") == "an older version, V.0.3.4 (build 372339)", "an older release is named");
+            check(version("955708", true, "111111") == "an older version, V.0.5.6 (build 955708)", "a release that writes its scoring is named too");
             check(version("276649", false, "111111") == "an older version (build 276649)", "an older playtest build has its number");
             check(version("222222", true, "111111") == "another version (build 222222)", "a build that may be newer is not called older");
             check(version("111111", true, "111111").empty() && version("dev", true, "dev").empty(), "this build's own demo names none");

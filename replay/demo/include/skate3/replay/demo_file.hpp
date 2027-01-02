@@ -159,7 +159,7 @@ inline std::string other_version(const Header& header, std::string_view mine) {
     static constexpr std::pair<std::string_view, std::string_view> releases[]{
         {"547358", "v.0.1.9"}, {"619025", "v.0.2.0"}, {"323881", "v.0.2.1"}, {"234582", "v.0.2.2"}, {"307530", "v.0.2.3"}, {"645622", "v.0.2.5"}, {"875419", "v.0.2.7"},
         {"245557", "V0.2.9"}, {"844859", "v.0.3.0"}, {"280748", "v.0.3.1"}, {"997639", "V.0.3.2"}, {"372339", "V.0.3.4"}, {"665924", "v.0.4.0"}, {"125727", "v.0.4.1"},
-        {"563566", "v.0.5.0"}, {"552564", "v.0.5.1"}, {"931377", "V.0.5.2"}, {"463451", "v.0.5.2"}, {"373976", "V.0.5.3"}, {"951463", "V.0.5.4"}, {"825969", "V.0.5.5"}};
+        {"563566", "v.0.5.0"}, {"552564", "v.0.5.1"}, {"931377", "V.0.5.2"}, {"463451", "v.0.5.2"}, {"373976", "V.0.5.3"}, {"951463", "V.0.5.4"}, {"825969", "V.0.5.5"}, {"955708", "V.0.5.6"}};
     if (header.build == mine) return {};
     const std::string number = "build " + header.build;
     for (const auto& [build, tag] : releases) if (header.build == build) return "an older version, " + std::string(tag) + " (" + number + ")";
