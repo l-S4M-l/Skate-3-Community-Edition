@@ -46,6 +46,10 @@ CUSTOM MAPS: SEVERAL MAPS IN ONE FILE (2027-01-02, branch `map-sets` on CE main 
 - Checked: `game_volume` and `challenge_packs` tests. The program built from this code runs in the user's own game (build 151344 + this): three maps listed
   with all their teleports, a photo on a page, the challenge headers, a challenge played with its ghost seconds. Merged at the user's word before the full
   test run, which follows. NOT checked: a demo recorded on a map in a set, online, travel between two maps of a set.
+- The first merge (c82eed05) left the test programs unbuildable: `pause_menu_host.hpp` used the map sets without its own include. Fixed 2027-01-02; the
+  full build passes and 297 tests pass, 4 skipped (no Skate 1 discs). In the two runs before that one `other_settings`, `cas_dlc_tests` and
+  `audio_out_tests` failed now and then. The first two: Windows refuses to replace a file another program holds for a moment (`skate3::io::rename`);
+  `other_settings` does it in builds from before the map sets too. The game's own saves use the same call. NOT fixed.
 
 PLAYTEST 151344 (2027-01-01, CE main d81489da; user: "makesure everything upstream is in main and stuff is merged in, and then build playtest on highest priority").
   Replaces 955708, which the user published as release V.0.5.6 on 2026-12-31.
