@@ -6586,10 +6586,13 @@ private:
     static constexpr std::string_view kOwnPhotoPrefix="fe/ce/";
     static constexpr std::uint32_t kOwnPhotoWidth=512,kOwnPhotoHeight=256;
     // ==== custom maps ==== a custom map row's photo: <maps folder>\photos\<location_photo_name>.jpg or .png (the photo mode writes
-    // it there, SKATE3_LOCATION_PHOTOS_CUSTOM); "" when it has none
+    // it there, SKATE3_LOCATION_PHOTOS_CUSTOM), else the same in a map set's photos\; "" when it has none
     static std::filesystem::path custom_photo_file(std::string_view own){
         std::error_code ec;
-        for(const char* type:{".jpg",".png"})if(auto file=viewer::custom_maps_folder()/"photos"/(std::string(own)+type);skate3::io::is_regular_file(file,ec))return file;
+        std::vector<std::filesystem::path> places{viewer::custom_maps_folder()/"photos"};
+        for(const auto& set:assets::mounted_containers())if(set.kind==assets::ContainerKind::map_set)places.push_back(set.path/"photos"); // ==== map sets ====
+        for(const auto& place:places)
+            for(const char* type:{".jpg",".png"})if(auto file=place/(std::string(own)+type);skate3::io::is_regular_file(file,ec))return file;
         return {};
     }
     static std::string own_photo_resource(std::string_view key){return "LP_"+std::string(key.substr(kOwnPhotoPrefix.size()));}

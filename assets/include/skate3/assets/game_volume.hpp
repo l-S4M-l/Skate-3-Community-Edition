@@ -10,6 +10,13 @@
 // ==== skate it world ==== A Wii disc image whose game partition is stored decrypted (header +0x61 = 1, as Dolphin reads one; e.g. the
 // player's Skate It) mounts as a disc_image too, its partition's files under "<image>\". An encrypted Wii image is not read: no key.
 //
+// ==== map sets ==== (HOST, Community Edition; user 2027-01-01, a city in three maps: "pack all the things into the s3map instead of
+// being 3 seperate maps") A map set (.s3map) is one file with several custom maps in it, and what belongs to them: map packs (sealed, as
+// they are shared alone), the photos of their teleports (photos/) and challenge packs (challenges/<pack>/). Mounted, it is a folder of
+// them: <maps>\City.s3map\North.s3map. Made by tools/make_map_set.py: "S3MP", u32 3, 16 + 4 zero bytes, u32 META size, META (UTF-8 lines:
+// name=, title=, then file=<size> <path> for each file, '/' separated), then the files in that order, each on a 16-byte boundary. (A game
+// from before sets says "packed by a newer version of the game".)
+//
 // Formats as in tools/setup/xdvdfs.py and tools/setup/stfs.py (the SETUP readers, checked byte for byte against the
 // extracted files) and assets/src/stfs_package.cpp.
 #include <cstdint>
@@ -19,7 +26,7 @@
 
 namespace skate3::assets {
 
-enum class ContainerKind { none, disc_image, package };
+enum class ContainerKind { none, disc_image, package, map_set };
 
 struct MountedContainer {
     std::filesystem::path path;       // as given (plain form)
@@ -36,7 +43,7 @@ struct MountedContainer {
 ContainerKind identify_container(const std::filesystem::path& path);
 
 // Mounts `path` (once; a second call returns the same record) and installs the virtual file layer into skate3::io.
-// Throws std::runtime_error when it is not a disc image or package, or is damaged.
+// Throws std::runtime_error when it is not a disc image, package or map set, or is damaged.
 MountedContainer mount_container(const std::filesystem::path& path);
 
 std::vector<MountedContainer> mounted_containers();
