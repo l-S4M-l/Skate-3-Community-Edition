@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 198126 (2027-01-02, CE main c82eed05; user: "tell it to make the playtest ASAP").
+  Replaces 151344, which was no release. The latest release is V.0.5.6 = 955708.
+- New since 151344: several custom maps in one file, and Validate names V.0.5.6. Notes since V.0.5.6: build-dist\discord-198126.md.
+- Not in it: `skate1-2-physics`, `linux-support`, `quick-pop-research`, `direct-read-inputs`. Nor the Leaderboards tabs change (d9ba4b5f), which joined main while it was packed. Main was pushed to GitHub with this entry. A release needs its line in `other_version`.
+- Joins 0.3.9 servers only. build-dist\playtest refreshed in place, signed (build-dist\sce-release-198126.sig). Not zipped.
+- Checked: the packed game started hidden and offline on University and on a small file with two maps in it (both listed, one opened): right picture, clean exit, 0 validation messages. The full test run on this code was still going when this was written. NOT checked: by hand, online, RTX 50 and older Intel cards, the packed launcher.
+
 THE LEADERBOARDS SHOW OVERALL ONLY FOR COMMUNITY MAPS ON SKATE 2 AND 1 PHYSICS (2027-01-02, branch `records-community-boards` on CE main efafa015, worktree
   `.CLAUDE WORKSPACES\skate3-ce-team-mode`, session "Online"; user, asked "Hide those empty tabs in the game's Leaderboards too?": "Hide them"; merged into CE main 2027-01-02; not pushed)
 - SKATE.RECORDS changed on 2027-01-02: Smokey's Challenges, Bully and the other community maps (`game_id` "other" in `/api/game?id=skate-3`) have their other
