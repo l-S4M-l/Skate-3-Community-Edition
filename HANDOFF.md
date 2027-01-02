@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE LEADERBOARDS SHOW OVERALL ONLY FOR COMMUNITY MAPS ON SKATE 2 AND 1 PHYSICS (2027-01-02, branch `records-community-boards` on CE main efafa015, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-team-mode`, session "Online"; user, asked "Hide those empty tabs in the game's Leaderboards too?": "Hide them"; merged into CE main 2027-01-02; not pushed)
+- SKATE.RECORDS changed on 2027-01-02: Smokey's Challenges, Bully and the other community maps (`game_id` "other" in `/api/game?id=skate-3`) have their other
+  categories on Skate 3 Easy only. The game showed them on Skate 2 and 1 physics as empty tabs.
+- `RecordSpot::community`, and the Skate 1 / 2 maps' rule for it in `RecordsPage::categories` (viewer/examples/records_page.hpp). docs/rendering/PAUSE_MENU.md.
+- Checked: test `records_page_units`; the page's own code over the site's lists of the day, 322 spots on five physics: the same boards in the same order as `/api/maps`.
+- NOT checked: a full build and test run, the running game.
+
 CUSTOM MAPS: SEVERAL MAPS IN ONE FILE (2027-01-02, branch `map-sets` on CE main efafa015, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map
   session; user: "pack all the things into the s3map instead of being 3 seperate maps", "Merge it"; merged into CE main 2027-01-02, not pushed)
 - A `.s3map` of version 3 is a map set: ordinary map packs, their teleports' photos (`photos/`) and challenge packs (`challenges/<pack>/`). It is mounted at

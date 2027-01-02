@@ -36,6 +36,7 @@ int main() {
         {"id":11,"category":"Overall","type":"1-UP","name":"Library 1-Up (Round 2)"},{"id":9,"category":"Vert","type":"1-UP","name":"Aletown 1-Up (Round 3)"},
         {"id":8,"category":"Vert","type":"1-UP","name":"Aletown 1-Up (Round 2)"})J";
     for (int i = 0; i < 20; ++i) maps += ",{\"id\":" + std::to_string(100 + i) + ",\"category\":\"Overall\",\"type\":\"Revert\",\"name\":\"Spot " + std::to_string(i) + "\"}";
+    maps += R"J(,{"id":15,"game_id":"other","category":"Overall","type":"Bully","name":"Boxing Ring"},{"id":16,"game_id":"other","category":"5 Popping","type":"Bully","name":"Boxing Ring"})J";
     maps += R"J(,{"id":13,"category":"Revert","type":"Manual","name":"Rock Blocks"},{"id":14,"category":"Manual","type":"Manual","name":"Rock Blocks"})J";
     const std::string text = "{\"game\":{\"id\":\"skate-3\"},\"maps\":[" + maps + R"(],"runs":[
         {"id":1,"score":900,"rank":2,"physics":"skate-3","map_id":1,"player":"Mia","date":null},
@@ -51,7 +52,7 @@ int main() {
         {"id":7,"score":300,"rank":1,"physics":"skate-3","map_id":7,"player":"Ann","date":null},
         {"id":6,"score":5,"rank":1,"physics":"skate-3","map_id":999,"player":"Nobody","date":null}]})";
     const auto game = std::make_shared<const RecordGame>(parse_record_game(text));
-    check(game->spots.size() == 27 && game->spots[0].boards.size() == 5, "a spot's categories are its boards");
+    check(game->spots.size() == 28 && game->spots[0].boards.size() == 5, "a spot's categories are its boards");
     const auto& runs = game->spots[0].boards[0].runs.at("skate-3");
     check(runs.size() == 2 && runs[0].player == "Bob" && runs[0].score == 1234567 && runs[0].date == "28 Jan 2025" && runs[1].player == "Mia",
           "runs by rank; a player's older run and a run on no map left out");
@@ -142,6 +143,9 @@ int main() {
     check(!page.next_round(), "a spot battle has no rounds");
     check(page.turn(-1) && page.select() && page.next_physics() && page.step_tab(1) && page.describe().find("Skate 3 Normal | Rock Blocks 1/1 | Manual |") != std::string::npos, "a spot without an Overall keeps its boards on Normal: " + page.describe());
     check(page.next_physics() && page.next_physics() && page.next_physics() && page.back() && page.turn(1), "back to the spot battles");
+    check(page.turn(-1) && page.turn(-1) && page.select() && page.step_tab(1) && page.describe().find("Skate 3 Easy | Boxing Ring 1/1 | 5 Popping |") != std::string::npos, "a community map has its others on Easy: " + page.describe());
+    check(page.next_physics() && page.next_physics() && page.next_physics() && page.describe().find("Skate 2 Physics | Boxing Ring 1/1 | Overall |") != std::string::npos && !page.step_tab(1), "and Overall only on the older games' physics: " + page.describe());
+    check(page.next_physics() && page.back() && page.turn(1) && page.turn(1), "back to the spot battles again");
     check(page.turn(1) && page.describe().find("1-Up | Skate 3 Easy | Aletown 1-Up (Round 1) 1/2") != std::string::npos, "the next kind of spot: " + page.describe());
     draw("the 1-Ups");
     check(rows() == 2, "a 1-Up is one row");

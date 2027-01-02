@@ -39,7 +39,7 @@ struct RecordRun {
     std::string from;  // the 1st in Overall: the spot's other boards that have it ("Classic (3 tricking)")
 };
 struct RecordBoard { std::string category; std::map<std::string, std::vector<RecordRun>> runs; }; // by physics ("skate-3"), best first
-struct RecordSpot { std::string type, name; std::vector<RecordBoard> boards; };
+struct RecordSpot { std::string type, name; std::vector<RecordBoard> boards; bool community = false; }; // (community: a custom map's, the site's game "other")
 struct RecordGame { std::vector<RecordSpot> spots; }; // in the site's order
 
 // "2025-01-28" as "28 Jan 2025"; "" when it is not a date.
@@ -74,7 +74,7 @@ inline RecordGame parse_record_game(std::string_view text) {
     for (const auto& m : maps->a) {
         std::string type = words(m, "type"), name = words(m, "name");
         const auto [at, fresh] = spots.try_emplace({type, name}, game.spots.size());
-        if (fresh) game.spots.push_back({std::move(type), std::move(name), {}});
+        if (fresh) game.spots.push_back({std::move(type), std::move(name), {}, m.string("game_id") == "other"});
         auto& spot = game.spots[at->second];
         boards[static_cast<std::int64_t>(m.number("id", -1))] = {at->second, spot.boards.size()};
         spot.boards.push_back({words(m, "category"), {}});
@@ -481,17 +481,18 @@ private:
     }
     const RecordBoard* board() const { return spot() ? &spot()->boards[static_cast<std::size_t>(category_)] : nullptr; }
     // The open spot's boards on the chosen physics, as the site has them (2026-12-29): Overall on every physics; the others not on Normal and
-    // Hardcore, and a Skate 1 / 2 spot's on Easy only, but for Old School: Skate 2's only. A spot without an Overall (Rock Blocks) has all on all.
+    // Hardcore, and a Skate 1 / 2 spot's and (2027-01-02) a community map's on Easy only, but for Old School: Skate 2's only. A spot without an
+    // Overall (Rock Blocks) has all on all.
     // shortcut: the site's rule written out here, ask its /api/maps?game=&physics= when it changes again
     std::vector<int> categories() const {
         std::vector<int> out;
         if (!spot()) return out;
         const auto& boards = spot()->boards;
         const std::string_view id = game(), physics = physics_list_.empty() ? std::string_view("skate-3") : std::string_view(physics_list_[static_cast<std::size_t>(physics_)]);
-        const bool old_game = id == "skate-1" || id == "skate-2", no_overall = boards.front().category != "Overall"; // (the site lists it first)
+        const bool easy_only = id == "skate-1" || id == "skate-2" || spot()->community, no_overall = boards.front().category != "Overall"; // (the site lists it first)
         for (std::size_t i = 0; i < boards.size(); ++i) {
             const auto& c = boards[i].category;
-            if (no_overall || c == "Overall" || (old_game ? physics == (c == "Old School" ? "skate-2" : "skate-3") : !physics.starts_with("skate-3-"))) out.push_back(static_cast<int>(i));
+            if (no_overall || c == "Overall" || (easy_only ? physics == (c == "Old School" ? "skate-2" : "skate-3") : !physics.starts_with("skate-3-"))) out.push_back(static_cast<int>(i));
         }
         return out;
     }
