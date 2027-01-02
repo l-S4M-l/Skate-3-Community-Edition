@@ -18,6 +18,7 @@
 #include "skate3/assets/hud_style.hpp" // ==== HUD Style ====
 #include "skate3/assets/custom_fonts.hpp" // ==== Custom Font ====
 #include "skate3/assets/font_raster.hpp"
+#include "skate3/assets/game_volume.hpp" // ==== map sets ==== their photos
 #include "ce_mods_icon.hpp"
 #include "ce_challenge_options_icon.hpp"
 #include "ce_pbs_icon.hpp" // ==== PB Leaderboard ==== the PBs row's icon
