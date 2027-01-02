@@ -824,6 +824,7 @@ void shot_interpolate(ShotParams& out, const ShotParams& from, const ShotParams&
 struct CameraRig::Impl {
     float host_height{1.f}, host_distance{1.f}; // ==== Realistic Mod ==== set_host_framing
     float host_shake_amplitude{1.f}, host_shake_frequency{1.f}, host_free_cam_elevation{1.f}, host_far{1.f}; // ==== Realistic Mod ==== set_host_shake
+    bool host_no_far_cam{}; // ==== no far cam ==== set_host_no_far_cam
     float host_orbit{1.f}; // ==== Realistic Mod ==== set_host_orbit
     CameraProfile profile;
     CameraSettings S;
@@ -1223,7 +1224,7 @@ struct CameraRig::Impl {
         const float input = clamp_fraction(S.input_curve.evaluate(std::fma(-rig.input_time, 2.f, 1.f))) * S.input_scale;
         float smoothing = 0.f;
         if (!(s.wiping_out || (rig.flags_517 & 0x40))) smoothing = (latch - input >= 0.f ? latch : input) * clamp_fraction((length(rig.velocity) - 8.f) * -0.25f);
-        rig.anchor_p.speed = S.anchor_speed; rig.anchor_p.accel_min = rig.anchor_p.accel_max = S.anchor_accel; rig.anchor_p.smooth_min = rig.anchor_p.smooth_max = smoothing;
+        rig.anchor_p.speed = host_no_far_cam ? std::max(S.anchor_speed, 99999.f) : S.anchor_speed; /* ==== no far cam ==== */ rig.anchor_p.accel_min = rig.anchor_p.accel_max = S.anchor_accel; rig.anchor_p.smooth_min = rig.anchor_p.smooth_max = smoothing;
         V target = rig.anchor; target[1] = rig.reference_height;
         rig.anchor_t.update(dt, target, rig.anchor_p);
     }
@@ -1897,6 +1898,7 @@ void CameraRig::set_host_shake(float amplitude, float frequency, float free_cam_
     impl_->host_free_cam_elevation = free_cam_elevation;
     impl_->host_far = far;
 }
+void CameraRig::set_host_no_far_cam(bool on) { impl_->host_no_far_cam = on; } // ==== no far cam ====
 void CameraRig::set_shake_samples(int index, const std::vector<std::array<float, 8>>& rows) { if (index == 0 || index == 1) impl_->shake_samples[index] = ShakeSamples::from_rows(rows); }
 bool CameraRig::load_shake_file(int index, const std::filesystem::path& path) {
     skate3::io::ifstream in(path);

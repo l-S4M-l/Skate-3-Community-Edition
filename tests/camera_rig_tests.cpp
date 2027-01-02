@@ -124,6 +124,22 @@ int main(int argc, char** argv) {
         check(road_b < chase_b - 0.5f && road_a < chase_a, "at speed on a road the camera sits closer and lower than the chase (road_fast)");
     }
 
+    { // ==== no far cam ==== camera/subject_tracker SubjectTrackerMaxSpeed: above 40 m/s the followed point, and the camera with it, falls behind
+        check(profile.settings.anchor_speed == 40.f, "SubjectTrackerMaxSpeed is 40 m/s");
+        const auto behind_after = [&](float speed, int ticks, bool no_far_cam) {
+            CameraRig r(profile); r.set_host_no_far_cam(no_far_cam); float rz = 0.f;
+            for (int i = 0; i < ticks; ++i) { rz += speed / 60.f; r.update(ride(rz, speed), 1.f / 60.f); }
+            return rz - r.view().position[2];
+        };
+        for (const float speed : {4.5f, 20.f, 39.f})
+            check(behind_after(speed, 300, true) == behind_after(speed, 300, false), "no far cam: below 40 m/s the camera is exactly TU3's");
+        const float two = behind_after(60.f, 120, false), ten = behind_after(60.f, 600, false);
+        const float two_on = behind_after(60.f, 120, true), ten_on = behind_after(60.f, 600, true), usual = behind_after(39.f, 600, false);
+        std::printf("FAR_CAM 60 m/s behind: off 2 s %.2f 10 s %.2f | on 2 s %.2f 10 s %.2f | 39 m/s %.2f\n", two, ten, two_on, ten_on, usual);
+        check(ten > two + 100.f, "TU3: at 60 m/s the camera keeps falling behind");
+        check(std::fabs(ten_on - two_on) < 0.1f && std::fabs(ten_on - usual) < 0.5f, "no far cam: at 60 m/s the camera keeps its usual distance");
+    }
+
     if (argc > 3) { // differential vs the Rust skate-core CameraMan on the shared scenarios
         std::ifstream sc(argv[2]), rs(argv[3]);
         std::string line;

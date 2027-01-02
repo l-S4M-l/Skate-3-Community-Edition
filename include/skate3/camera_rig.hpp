@@ -224,6 +224,9 @@ public:
     // ==== Realistic Mod ==== HOST (Krinsher's camera tunables): x the speed shake's amplitude and frequency, x the free cam's elevation
     // speed (the right stick off the board), x the distance at speed (blended in from 10 to 20 m/s). 1 = TU3.
     void set_host_shake(float amplitude, float frequency, float free_cam_elevation, float far);
+    // ==== no far cam ==== HOST (Mods > Other): the point the camera follows has no top speed. TU3 caps it at SubjectTrackerMaxSpeed
+    // (40 m/s, 89 mph), so above that the camera falls further behind every tick. Off = TU3.
+    void set_host_no_far_cam(bool on);
     void set_host_orbit(float rate); // x the off-board orbit's turn rate (the right stick; 1 = TU3)
     // ==== Classic Look ==== another game's camera in the running rig: its shots and settings, and its graph (empty: Skate 3's).
     // Trackers, heading, collision, shake samples and the view stay, and the next tick blends the shot on screen into the new

@@ -87,7 +87,7 @@ CATEGORIES = (
     ("Display", ("fullscreen", "resolution", "resolution_scale", "exposure_ev", "colour_grade", "classic_effects", "motion_blur", "msaa", "fov_percent", "hdr", "hdr_white", "hdr_peak", "hdr_hud")),
     ("Performance", ("max_fps", "vsync", "background_fps", "gpu_limit", "performance_mode", "fps_counter",
                      "show_low_fps", "show_gpu", "show_cpu", "show_ping", "show_packet_loss", "shader_notice", "vulkan")),
-    ("Skating", ("online_speed", "online_physics", "clean_landings", "score_multiplier", "v10_bounce_pop", "no_board_magnetism", "instant_marker_teleport", "world_dmos",
+    ("Skating", ("online_speed", "online_physics", "clean_landings", "score_multiplier", "v10_bounce_pop", "no_board_magnetism", "instant_marker_teleport", "no_far_cam", "world_dmos",
                  "no_invisible_walls", "skate_out_of_bounds", "skate_barrier_break")),
     ("Online", ("online_name", "online_server", "online_challenge", "online_free_roam", "online_replay_editor", "online_custom_item_mb", "online_custom_mesh_triangles",
                 "spectate_notice", "discord_status")),
@@ -115,7 +115,7 @@ HIDDEN_KEYS = {"online", "road_camera"}
 # Names for keys whose comment does not start with one ("Frame-rate cap (frames per second). 0 = ..."): else the key as words.
 TITLES = {"max_fps": "Frame-rate cap", "fps_counter": "FPS counter", "exposure_ev": "Brightness", "ps3_files": "PS3 game files",
           "skate_barrier_break": "S.K.A.T.E. barrier break", "skate_out_of_bounds": "Skate out of bounds",
-          "no_invisible_walls": "No invisible walls", "no_board_magnetism": "No board magnetism",
+          "no_invisible_walls": "No invisible walls", "no_board_magnetism": "No board magnetism", "no_far_cam": "No far cam",
           "online_free_roam": "Online free roam", "resolution": "Resolution", "background_fps": "Background frame-rate cap",
           "performance_mode": "Performance mode", "gpu_limit_on": "Use GPU limit"}
 TEXTS = {"fps_counter": "Shows the frames per second on screen while you play."}  # where config.ini has no comment
