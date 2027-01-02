@@ -4,6 +4,7 @@
 #include "skate3/viewer/map_pack.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/game_data.hpp"
+#include "skate3/assets/game_volume.hpp"
 #include "skate3/assets/skaterxl_map.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
@@ -711,6 +712,18 @@ MapPackReport build_map_pack(const fs::path& blend_in, const fs::path& out, Cust
         report.picture += std::string(" (the game's picture could not be put in: ") + e.what() + ")";
     }
     return report;
+}
+
+void mount_map_sets(const fs::path& dir) {
+    std::error_code ec;
+    for (io::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto& p = it->path();
+        if (!it->is_regular_file() || !is_map_pack(p) || assets::identify_container(p) != assets::ContainerKind::map_set) continue;
+        try {
+            const auto set = assets::mount_container(io::plain_path(p));
+            std::cout << "MAPS set " << io::name_text(p.filename()) << ": " << set.files << " files\n";
+        } catch (const std::exception& e) { std::cout << "MAPS set left out: " << e.what() << '\n'; }
+    }
 }
 
 std::vector<fs::path> find_custom_maps(const fs::path& dir) {

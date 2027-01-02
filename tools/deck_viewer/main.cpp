@@ -753,6 +753,8 @@ static std::optional<std::filesystem::path> demo_recorded_map(const std::filesys
     for(const auto& name:names)
         for(const auto& candidate:{folder/name.stem()/name,folder/name,map.parent_path()/name})
             if(skate3::io::exists(candidate,ec))return viewer::custom_map_newest(candidate);
+    for(const auto& set:skate3::assets::mounted_containers()) // ==== map sets ====
+        if(set.kind==skate3::assets::ContainerKind::map_set&&skate3::io::exists(set.path/recorded,ec))return set.path/recorded;
     why="its map "+recorded+" is not in the maps folder ("+folder.string()+")";
     return std::nullopt;
 }
@@ -29838,6 +29840,7 @@ int main(int argc,char** argv){
     auto layout=restart_dev?std::optional<playtest_layout::Layout>{}:playtest_layout::detect(restart_game?1:argc,argv,playtest_build);
     if(!layout){
         if(controller_only)return open_controller_settings({},hidden)?0:1;
+        skate3::viewer::mount_map_sets(skate3::viewer::custom_maps_folder()); // ==== map sets ====
         const int dev_code=deck_viewer_main(argc,argv);
         return skate3::render::end_process_if_compiles_left( // ==== closing ==== a compile left running ends with the process
             !dev_code&&!g_demo_restart_arguments.empty()?demo_restart_process(g_demo_restart_arguments,hidden,false):dev_code);
@@ -29872,6 +29875,7 @@ int main(int argc,char** argv){
             if(skate3::io::is_directory(old_place,ec)&&!skate3::io::exists(place,ec)){skate3::io::rename(old_place,place,ec);
                 if(!ec)std::cout<<"PLAYTEST moved "<<name<<"\\ into gamedata\\"<<name<<'\n';}}
         skate3::viewer::custom_maps_folder()=layout->gamedata/"maps";
+        skate3::viewer::mount_map_sets(skate3::viewer::custom_maps_folder()); // ==== map sets ====
     }catch(const std::exception& e){
         std::cout<<"PLAYTEST cannot start: "<<e.what()<<'\n'<<std::flush;
         if(!hidden)playtest_layout::message_box(e.what(),true);

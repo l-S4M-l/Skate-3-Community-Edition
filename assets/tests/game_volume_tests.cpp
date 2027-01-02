@@ -183,6 +183,47 @@ void synthetic(const fs::path& tmp) {
     check(mount_container(pack).files == 2 && mounted_containers().size() == 3, "mounting again is a no-op");
 }
 
+// ==== map sets ==== laid out as tools/make_map_set.py writes one
+Bytes make_map_set(const std::string& meta, const std::vector<Bytes>& files) {
+    Bytes b(32, 0);
+    std::memcpy(b.data(), "S3MP", 4);
+    put32le(b, 4, 3);
+    put32le(b, 28, static_cast<std::uint32_t>(meta.size()));
+    b.insert(b.end(), meta.begin(), meta.end());
+    for (const Bytes& f : files) {
+        b.resize((b.size() + 15) & ~std::size_t{15});
+        b.insert(b.end(), f.begin(), f.end());
+    }
+    return b;
+}
+bool refused(const fs::path& p, const Bytes& b) {
+    write(p, b);
+    try { mount_container(p); } catch (const std::exception&) { return true; }
+    return false;
+}
+void map_set(const fs::path& tmp) {
+    const Bytes north = pattern(70001, 5), photo = pattern(33, 9), list = pattern(5, 2);
+    const std::string meta = "name=City\ntitle=City\nfile=70001 City - North.s3map\nfile=33 photos/a.jpg\nfile=5 challenges/north/mod/challenges.json\n";
+    const Bytes whole = make_map_set(meta, {north, photo, list});
+    const fs::path set = tmp / "City.s3map";
+    write(set, whole);
+    check(identify_container(set) == ContainerKind::map_set && mount_container(set).files == 3, "a map set mounts with its files");
+    check(read_all(set / "City - North.s3map") == north && read_all(set / "photos" / "A.jpg") == photo &&
+              read_all(set / "challenges" / "north" / "mod" / "challenges.json") == list, "its files read unchanged, in their folders");
+    check(read_range(set / "City - North.s3map", 69990, 50) == Bytes(north.end() - 11, north.end()), "a read stops at the file's own end");
+    std::error_code ec;
+    check(io::equivalent(set / "City - North.s3map", set / "city - north.s3map", ec) && !io::equivalent(set / "City - North.s3map", set / "photos" / "a.jpg", ec),
+          "a map in a set is itself and no other file");
+    Bytes pack = whole;
+    put32le(pack, 4, 2);
+    write(tmp / "plain.s3map", pack);
+    check(identify_container(tmp / "plain.s3map") == ContainerKind::none, "an ordinary map pack is no set");
+    check(refused(tmp / "short.s3map", Bytes(whole.begin(), whole.end() - 1)), "a set cut short is refused");
+    check(refused(tmp / "out.s3map", make_map_set("file=1 ../out.txt\n", {Bytes(1)})), "a name that leaves the set is refused");
+    check(refused(tmp / "twice.s3map", make_map_set("file=1 a\nfile=1 A\n", {Bytes(1), Bytes(1)})), "the same file twice is refused");
+    check(refused(tmp / "huge.s3map", make_map_set("file=18446744073709551600 a\n", {Bytes(1)})), "a size past the end is refused");
+}
+
 // The player's own files against SETUP's extraction.
 void real(const fs::path& iso, const fs::path& prepared_game, const fs::path& dlc_packages, const fs::path& prepared_dlc) {
     const MountedContainer m = mount_container(iso);
@@ -243,6 +284,7 @@ int main(int argc, char** argv) {
     io::create_directories(tmp);
     try {
         synthetic(tmp);
+        map_set(tmp);
         if (argc >= 3 && io::exists(argv[1]) && io::exists(argv[2]))
             real(argv[1], argv[2], argc >= 5 ? fs::path(argv[3]) : fs::path(), argc >= 5 ? fs::path(argv[4]) : fs::path());
         else

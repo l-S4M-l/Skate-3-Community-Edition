@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CUSTOM MAPS: SEVERAL MAPS IN ONE FILE (2027-01-02, branch `map-sets` on CE main efafa015, worktree `.CLAUDE WORKSPACES\skate3-ce-baked-maps`, custom map
+  session; user: "pack all the things into the s3map instead of being 3 seperate maps", "Merge it"; merged into CE main 2027-01-02, not pushed)
+- A `.s3map` of version 3 is a map set: ordinary map packs, their teleports' photos (`photos/`) and challenge packs (`challenges/<pack>/`). It is mounted at
+  start like a disc image (`assets/game_volume.cpp`), so the map list, the photos, the challenge packs and demos read it as a folder.
+  `tools/make_map_set.py` writes one. research/CUSTOM_MAPS.md "Several maps in one file".
+- A game from before this lists such a file as one map with one teleport and cannot open it. A set put in while the game runs is found at the next start.
+- Checked: `game_volume` and `challenge_packs` tests. The program built from this code runs in the user's own game (build 151344 + this): three maps listed
+  with all their teleports, a photo on a page, the challenge headers, a challenge played with its ghost seconds. Merged at the user's word before the full
+  test run, which follows. NOT checked: a demo recorded on a map in a set, online, travel between two maps of a set.
+
 PLAYTEST 151344 (2027-01-01, CE main d81489da; user: "makesure everything upstream is in main and stuff is merged in, and then build playtest on highest priority").
   Replaces 955708, which the user published as release V.0.5.6 on 2026-12-31.
 - Everything merged after 955708: the entries between this one and PLAYTEST 955708. Notes since V.0.5.6: build-dist\discord-151344.md.

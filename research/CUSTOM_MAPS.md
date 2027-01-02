@@ -542,6 +542,22 @@ packs survive the Rust port's version raises. The release key itself never reach
 build without the release key seals with all zero: its packs open only in such builds (the packer says so). `main` hands the
 key to `viewer::set_map_pack_key` first thing.
 
+### Several maps in one file: map sets (2027-01-01)
+
+User, of a city cut into three maps: "pack all the things into the s3map instead of being 3 seperate maps". A map set is a
+`.s3map` of version 3: `"S3MP"`, `u32 3`, 20 zero bytes, `u32 META size`, META (`name=`, `title=`, then `file=<size> <path>`
+per file), then the files in that order on 16-byte boundaries. Inside are ordinary map packs (each keeps its own seal; the set
+itself is not sealed), `photos/` (the teleports' pictures, named as the photo mode names them) and `challenges/<pack>/`
+(`info.json`, `mod/challenges.json`). `python tools/make_map_set.py <folder> "<City>.s3map"` writes one from a folder.
+
+`mount_map_sets` mounts the sets of the maps folder at start, the way a disc image is mounted (`assets/game_volume.cpp`), so a
+set is a folder for everything that reads through `skate3::io`: `find_custom_maps` lists its maps one folder deep,
+`custom_photo_file` and `challenge_packs::roots` look in each set as well, a demo finds its map in it. A challenge's `world` is
+`DIST_<the map's file name>` as ever; a pack's name is its header in the list, so one pack per map gives a header per map. The
+maps stay maps of their own (travel between them loads): one world holds at most 65,535 grind pieces. Limits: a set put into
+the folder while the game runs is found at the next start; the map picture camera cannot write into a set; an older game
+says the file was packed by a newer version.
+
 ### Online: the gameplay hash
 
 SHA-256 of a map's `MATS`, `COLL`, `RAIL` and `OBJS` chunks (each tag, size and payload, in that order) as the export wrote
